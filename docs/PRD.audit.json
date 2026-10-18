@@ -1,0 +1,30 @@
+{
+  "prd": "C:\\Users\\CooperRich\\OneDrive - Enriched Life Medical\\Documents\\ChatGPT\\Tyson\\docs\\PRD.md",
+  "passed": true,
+  "summary": {
+    "sections": 9,
+    "requirements": 5,
+    "errors": 0,
+    "warnings": 3
+  },
+  "findings": [
+    {
+      "severity": "warning",
+      "code": "possible-compound-requirement",
+      "location": "REQ-001 \u2014 Run the demo locally",
+      "message": "Confirm the statement is atomic or split it into separate requirements"
+    },
+    {
+      "severity": "warning",
+      "code": "possible-compound-requirement",
+      "location": "REQ-002 \u2014 Present the guide\u2019s service information",
+      "message": "Confirm the statement is atomic or split it into separate requirements"
+    },
+    {
+      "severity": "warning",
+      "code": "possible-compound-requirement",
+      "location": "REQ-005 \u2014 Use HTML without CSS",
+      "message": "Confirm the statement is atomic or split it into separate requirements"
+    }
+  ]
+}

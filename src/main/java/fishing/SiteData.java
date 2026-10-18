@@ -16,9 +16,14 @@ final class SiteData {
         new PriceField("package.electronics-setup.price", "Electronics set-up", "Personal appointment on the customer’s boat", 1),
         new PriceField("party.extra-one", "One additional angler", "Added to the fishing trip’s base price", 0),
         new PriceField("party.extra-two", "Two additional anglers", "Total added for both extra anglers", 0));
-    record Product(String id, String name, String description, int cents, String image, boolean published) {
+    record Product(String id, String name, String description, int cents, List<String> images,
+                   List<String> colors, List<String> sizes, boolean published, boolean archived) {
+        Product { images = List.copyOf(images); colors = List.copyOf(colors); sizes = List.copyOf(sizes); }
+        String image() { return images.getFirst(); }
+        boolean available() { return published && !archived; }
         String price() { return "$" + BigDecimal.valueOf(cents, 2).toPlainString() + " USD"; }
     }
+    record Photo(byte[] bytes, String extension) {}
     record State(Map<String, Integer> prices, List<Product> products) {
         State { prices = Map.copyOf(prices); products = List.copyOf(products); }
     }
@@ -26,6 +31,7 @@ final class SiteData {
     private volatile State state;
 
     private SiteData(Path directory, State state) { this.directory = directory; this.state = state; }
+    Path directory() { return directory; }
     static SiteData memory() { return new SiteData(null, new State(Map.of(), List.of())); }
     static SiteData open(Path directory) throws IOException {
         Path root = directory.toAbsolutePath().normalize();
@@ -49,11 +55,16 @@ final class SiteData {
                 String name = data.getProperty(prefix + "name", "");
                 String description = data.getProperty(prefix + "description", "");
                 int cents = Integer.parseInt(data.getProperty(prefix + "cents"));
-                String image = data.getProperty(prefix + "image", "");
-                if (name.isBlank() || name.length() > 80 || description.length() > 500 || cents < 1 || cents > 10_000_000 || !imageName(image))
+                // Original one-photo records load without changing or discarding their uploads.
+                List<String> images = list(data.getProperty(prefix + "images", data.getProperty(prefix + "image", "")));
+                List<String> colors = options(data.getProperty(prefix + "colors", ""));
+                List<String> sizes = options(data.getProperty(prefix + "sizes", ""));
+                if (name.isBlank() || name.length() > 80 || description.length() > 500 || cents < 1 || cents > 10_000_000
+                    || images.isEmpty() || images.size() > 6 || images.stream().anyMatch(image -> !imageName(image)))
                     throw new IllegalArgumentException("Invalid stored merchandise");
-                if (!Files.isRegularFile(root.resolve("uploads").resolve(image))) throw new IOException("Merchandise photo is missing: " + image);
-                products.add(new Product(id, name, description, cents, image, Boolean.parseBoolean(data.getProperty(prefix + "published", "false"))));
+                for (String image : images) if (!Files.isRegularFile(root.resolve("uploads").resolve(image))) throw new IOException("Merchandise photo is missing: " + image);
+                products.add(new Product(id, name, description, cents, images, colors, sizes,
+                    Boolean.parseBoolean(data.getProperty(prefix + "published", "false")), Boolean.parseBoolean(data.getProperty(prefix + "archived", "false"))));
             }
             if (products.size() > 100) throw new IllegalArgumentException("Too many merchandise items");
             return new SiteData(root, new State(prices, products));
@@ -62,10 +73,18 @@ final class SiteData {
     Optional<Integer> price(String key) { return Optional.ofNullable(state.prices().get(key)); }
     List<Product> products() { return state.products(); }
     Optional<Product> product(String id) { return state.products().stream().filter(p -> p.id().equals(id)).findFirst(); }
-    List<Product> published() { return state.products().stream().filter(Product::published).toList(); }
+    List<Product> published() { return state.products().stream().filter(Product::available).toList(); }
+    static List<String> list(String value) { return value.isBlank() ? List.of() : Arrays.stream(value.split("[,\\r\\n]", -1)).map(String::trim).filter(s -> !s.isEmpty()).toList(); }
+    static List<String> options(String value) {
+        List<String> values = list(value);
+        if (values.size() > 20 || values.stream().anyMatch(s -> s.length() > 40 || s.chars().anyMatch(Character::isISOControl))
+            || values.stream().map(s -> s.toLowerCase(Locale.ROOT)).distinct().count() != values.size())
+            throw new IllegalArgumentException("Use up to 20 different choices, each 40 characters or fewer, separated by commas.");
+        return values;
+    }
     static boolean imageName(String name) { return name != null && name.matches("[a-f0-9-]{36}\\.(jpg|png)"); }
-    boolean publicImage(String name) { return published().stream().anyMatch(p -> p.image().equals(name)); }
-    boolean knownImage(String name) { return products().stream().anyMatch(p -> p.image().equals(name)); }
+    boolean publicImage(String name) { return published().stream().anyMatch(p -> p.images().contains(name)); }
+    boolean knownImage(String name) { return products().stream().anyMatch(p -> p.images().contains(name)); }
     byte[] image(String name) throws IOException {
         if (directory == null || !imageName(name)) throw new FileNotFoundException("Photo not found");
         return Files.readAllBytes(directory.resolve("uploads").resolve(name));
@@ -77,21 +96,43 @@ final class SiteData {
         }
         commit(new State(values, state.products()));
     }
-    synchronized void saveProduct(String id, String name, String description, int cents, boolean published, byte[] photo, String extension) throws IOException {
+    synchronized void saveProduct(String id, String name, String description, int cents, boolean published,
+                                  List<String> colors, List<String> sizes, List<String> remove, List<Photo> photos) throws IOException {
         Product previous = id.isEmpty() ? null : product(id).orElseThrow(() -> new IllegalArgumentException("Item not found"));
         if (previous == null && state.products().size() >= 100) throw new IllegalArgumentException("This demo supports up to 100 merchandise items. Update an existing item to continue.");
         if (directory == null) throw new IOException("Photo storage requires the application’s local data directory.");
         String itemId = previous == null ? UUID.randomUUID().toString() : previous.id();
-        String image = photo != null ? UUID.randomUUID() + "." + extension : previous == null ? "" : previous.image();
-        if (!imageName(image)) throw new IllegalArgumentException("Choose a JPEG or PNG photo.");
-        Path newPhoto = photo == null ? null : directory.resolve("uploads").resolve(image);
-        if (newPhoto != null) Files.write(newPhoto, photo, StandardOpenOption.CREATE_NEW);
-        List<Product> products = new ArrayList<>(state.products());
-        Product updated = new Product(itemId, name, description, cents, image, published);
-        if (previous == null) products.add(updated); else products.set(products.indexOf(previous), updated);
-        try { commit(new State(state.prices(), products)); }
-        catch (IOException e) { if (newPhoto != null) Files.deleteIfExists(newPhoto); throw e; }
+        List<String> images = new ArrayList<>(previous == null ? List.of() : previous.images());
+        if (!images.containsAll(remove)) throw new IllegalArgumentException("Refresh this item before changing its photos.");
+        images.removeAll(remove);
+        if (images.size() + photos.size() < 1 || images.size() + photos.size() > 6) throw new IllegalArgumentException("Keep between one and six photos per item.");
+        List<Path> created = new ArrayList<>();
+        try {
+            for (Photo photo : photos) {
+                String image = UUID.randomUUID() + "." + photo.extension();
+                if (!imageName(image)) throw new IllegalArgumentException("Choose JPEG or PNG photos.");
+                Path file = directory.resolve("uploads").resolve(image);
+                Files.write(file, photo.bytes(), StandardOpenOption.CREATE_NEW); created.add(file); images.add(image);
+            }
+            List<Product> products = new ArrayList<>(state.products());
+            Product updated = new Product(itemId, name, description, cents, images, colors, sizes, published, previous != null && previous.archived());
+            if (previous == null) products.add(updated); else products.set(products.indexOf(previous), updated);
+            commit(new State(state.prices(), products));
+        } catch (IOException | RuntimeException e) {
+            for (Path file : created) try { Files.deleteIfExists(file); } catch (IOException cleanup) { e.addSuppressed(cleanup); }
+            throw e;
+        }
         // Previous photos remain on disk for recovery, but only current, published photos are public.
+    }
+    synchronized void changeProduct(String id, String action) throws IOException {
+        Product p = product(id).orElseThrow(() -> new IllegalArgumentException("That merchandise item no longer exists."));
+        List<Product> products = new ArrayList<>(state.products());
+        if (action.equals("delete")) products.remove(p);
+        else if (Set.of("archive", "restore").contains(action)) products.set(products.indexOf(p),
+            new Product(p.id(), p.name(), p.description(), p.cents(), p.images(), p.colors(), p.sizes(),
+                action.equals("restore") ? false : p.published(), action.equals("archive")));
+        else throw new IllegalArgumentException("Unknown merchandise action.");
+        commit(new State(state.prices(), products));
     }
     private void commit(State next) throws IOException {
         if (directory != null) {
@@ -103,6 +144,9 @@ final class SiteData {
                 data.setProperty(prefix + "name", p.name()); data.setProperty(prefix + "description", p.description());
                 data.setProperty(prefix + "cents", Integer.toString(p.cents())); data.setProperty(prefix + "image", p.image());
                 data.setProperty(prefix + "published", Boolean.toString(p.published()));
+                data.setProperty(prefix + "images", String.join(",", p.images()));
+                data.setProperty(prefix + "colors", String.join(",", p.colors())); data.setProperty(prefix + "sizes", String.join(",", p.sizes()));
+                data.setProperty(prefix + "archived", Boolean.toString(p.archived()));
             }
             Path temporary = Files.createTempFile(directory, "site-", ".tmp");
             try {

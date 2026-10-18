@@ -19,11 +19,16 @@ public final class Main implements AutoCloseable {
     private final GuideAccess guideAccess;
     private final GuidePages guidePages;
     private final GuideEdits guideEdits;
+    private final MerchOrders merchOrders;
+    private final ShoppingCart carts;
+    private final MerchPages merchPages;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     public Main(int port, Catalog catalog, String password) throws IOException {
         this.catalog = catalog; this.pages = new Pages(catalog); this.inquiries = new Inquiries(catalog); this.guideAccess = new GuideAccess(password);
         this.guidePages = new GuidePages(catalog); this.guideEdits = new GuideEdits(catalog.data());
+        this.merchOrders = new MerchOrders(catalog.data().directory());
+        this.carts = new ShoppingCart(catalog.data(), merchOrders); this.merchPages = new MerchPages(catalog);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.setExecutor(executor);
         server.createContext("/", this::handle);
@@ -44,7 +49,7 @@ public final class Main implements AutoCloseable {
         app.start();
         System.out.println("Fishing guide demo: " + app.address());
         System.out.println("Guide workspace: /guide (username: guide; default password: lake-demo-only unless DEMO_GUIDE_PASSWORD is set)");
-        System.out.println("Trip prices and merchandise persist in: " + Path.of(dataDirectory).toAbsolutePath().normalize());
+        System.out.println("Trip prices, merchandise, and unpaid merchandise orders persist in: " + Path.of(dataDirectory).toAbsolutePath().normalize());
         System.out.println("Press Ctrl+C or type stop and Enter to stop. Inquiries clear on restart.");
         Thread.ofPlatform().daemon().name("demo-console").start(() -> {
             try {
@@ -70,6 +75,17 @@ public final class Main implements AutoCloseable {
                 }
                 String path = exchange.getRequestURI().getPath();
                 String method = exchange.getRequestMethod();
+                // One gate covers every current and future guide workspace route and private image.
+                if ((path.equals("/guide") || path.startsWith("/guide/")) && !path.equals("/guide/login")
+                    && !guideAccess.authorized(exchange.getRequestHeaders().getFirst("Cookie"))) {
+                    redirect(exchange, "/guide/login"); return;
+                }
+                if (path.equals("/merch") || path.startsWith("/merch/")) { shop(exchange, path, method); return; }
+                if (path.equals("/guide/merch/action") || path.equals("/guide/orders/status")) {
+                    if (method.equals("POST")) guideAction(exchange, path);
+                    else { exchange.getResponseHeaders().set("Allow", "POST"); error(exchange, 405, "Use the guide form", "Make changes from your guide workspace."); }
+                    return;
+                }
                 if ((path.equals("/guide/prices") && method.equals("POST")) || path.equals("/guide/merch/save")) {
                     if (method.equals("POST")) guideEdit(exchange, path);
                     else { exchange.getResponseHeaders().set("Allow", "POST"); error(exchange, 405, "Use the merchandise form", "Save items from the guide workspace."); }
@@ -92,6 +108,15 @@ public final class Main implements AutoCloseable {
                 if (path.startsWith("/assets/")) { asset(exchange, path); return; }
                 if (path.startsWith("/merch-images/") || path.startsWith("/guide/images/")) { merchandiseImage(exchange, path); return; }
                 Map<String, String> query = parameters(exchange.getRequestURI().getRawQuery());
+                if (path.equals("/guide/orders")) {
+                    html(exchange, 200, "Merchandise orders", path, GuideOrdersPage.render(merchOrders.all(), guideAccess.csrf(exchange.getRequestHeaders().getFirst("Cookie")), query.containsKey("saved"))); return;
+                }
+                if (path.equals("/guide/merch/delete")) {
+                    var product = catalog.data().product(query.getOrDefault("id", ""));
+                    if (product.isEmpty()) error(exchange, 404, "Item not found", "Choose an item from Merchandise in the guide workspace.");
+                    else html(exchange, 200, "Delete merchandise", "/guide/merch", GuideMerchPage.delete(product.get(), guideAccess.csrf(exchange.getRequestHeaders().getFirst("Cookie"))));
+                    return;
+                }
                 if (path.equals("/guide/prices") || path.equals("/guide/merch")) {
                     String cookies = exchange.getRequestHeaders().getFirst("Cookie");
                     if (!guideAccess.authorized(cookies)) { redirect(exchange, "/guide/login"); return; }
@@ -108,7 +133,6 @@ public final class Main implements AutoCloseable {
                 if (path.equals("/about/seasonal-trips")) { html(exchange, 200, "Seasonal Trips", path, pages.seasonal()); return; }
                 if (path.equals("/book-a-trip")) { html(exchange, 200, "Book a Trip", path, pages.book()); return; }
                 if (path.equals("/faq")) { html(exchange, 200, "Frequently Asked Questions", path, pages.faq()); return; }
-                if (path.equals("/merch")) { html(exchange, 200, "Merch", path, pages.merch()); return; }
                 if (path.startsWith("/lakes/")) {
                     var lake = catalog.lake(path.substring(7));
                     if (lake.isPresent()) html(exchange, 200, lake.get().name(), path, pages.lake(lake.get()));
@@ -187,7 +211,7 @@ public final class Main implements AutoCloseable {
         boolean prices = path.equals("/guide/prices");
         Map<String, String> fields = Map.of();
         try {
-            byte[] photo = null;
+            List<byte[]> photos = List.of();
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
             if (prices) {
                 if (contentType == null || !contentType.split(";", 2)[0].trim().equalsIgnoreCase("application/x-www-form-urlencoded"))
@@ -197,10 +221,10 @@ public final class Main implements AutoCloseable {
                 fields = parameters(new String(body, StandardCharsets.UTF_8));
             } else {
                 var form = MultipartForm.read(contentType, exchange.getRequestBody());
-                fields = form.fields(); photo = form.photo();
+                fields = form.fields(); photos = form.photos();
             }
             if (!guideAccess.validCsrf(cookies, fields.get("csrf"))) { error(exchange, 403, "Refresh the guide page", "Your form has expired. Reopen the guide workspace and try again."); return; }
-            Map<String, String> errors = prices ? guideEdits.prices(fields) : guideEdits.merchandise(fields, photo);
+            Map<String, String> errors = prices ? guideEdits.prices(fields) : guideEdits.merchandise(fields, photos);
             if (errors.isEmpty()) { redirect(exchange, prices ? "/guide/prices?saved=1" : "/guide/merch?saved=1"); return; }
             guideEditError(exchange, cookies, prices, fields, errors, 422);
         } catch (IllegalArgumentException e) { guideEditError(exchange, cookies, prices, fields, Map.of(prices ? "prices" : "photo", e.getMessage()), 422); }
@@ -226,6 +250,88 @@ public final class Main implements AutoCloseable {
             exchange.getResponseHeaders().set("Content-Type", name.endsWith(".png") ? "image/png" : "image/jpeg");
             send(exchange, 200, photo);
         } catch (NoSuchFileException e) { error(exchange, 404, "Photo not found", "Ask the guide to update this item’s photo."); }
+    }
+
+    private void guideAction(HttpExchange exchange, String path) throws IOException {
+        Map<String, String> fields = localForm(exchange);
+        String cookies = exchange.getRequestHeaders().getFirst("Cookie");
+        if (!guideAccess.validCsrf(cookies, fields.get("csrf"))) { error(exchange, 403, "Refresh the workspace", "Reopen the guide page before saving changes."); return; }
+        try {
+            if (path.equals("/guide/orders/status")) {
+                merchOrders.status(fields.getOrDefault("id", ""), fields.getOrDefault("status", ""));
+                redirect(exchange, "/guide/orders?saved=1#order-" + fields.get("id"));
+            } else {
+                String action = fields.getOrDefault("action", "");
+                if (action.equals("delete") && !fields.getOrDefault("confirm", "").equals("yes")) {
+                    error(exchange, 422, "Confirm deletion", "Review the item and select the confirmation box before deleting it."); return;
+                }
+                catalog.data().changeProduct(fields.getOrDefault("id", ""), action);
+                redirect(exchange, "/guide/merch?saved=1");
+            }
+        } catch (IllegalArgumentException e) { error(exchange, 422, "Check your change", e.getMessage()); }
+        catch (IOException e) { error(exchange, 503, "Unable to save", "Your previous records are unchanged. Please try again from the guide workspace."); }
+    }
+
+    private void shop(HttpExchange exchange, String path, String method) throws IOException {
+        var visit = carts.visit(exchange.getRequestHeaders().getFirst("Cookie"));
+        var session = visit.session();
+        if (!visit.cookie().isEmpty()) exchange.getResponseHeaders().add("Set-Cookie", visit.cookie());
+        if (method.equals("POST")) {
+            if (!Set.of("/merch/cart/add", "/merch/cart/update", "/merch/checkout").contains(path)) {
+                exchange.getResponseHeaders().set("Allow", "GET, HEAD"); error(exchange, 405, "Use the shop links", "Open merchandise to choose an item."); return;
+            }
+            Map<String, String> fields = localForm(exchange);
+            if (!ShoppingCart.validCsrf(session, fields.get("csrf"))) { error(exchange, 403, "Reopen your cart", "Your shopping session expired. Return to Merch and open your cart to continue."); return; }
+            if (path.equals("/merch/checkout")) {
+                Map<String, String> errors = new LinkedHashMap<>(MerchOrders.contactErrors(fields));
+                if (!fields.getOrDefault("acknowledge", "").equals("yes")) errors.put("acknowledge", "Confirm that this is an unpaid order requiring Tyson’s confirmation.");
+                if (errors.isEmpty()) try {
+                    var order = carts.checkout(session, fields);
+                    redirect(exchange, "/merch/receipt?id=" + order.id()); return;
+                } catch (IllegalArgumentException e) { errors.put("cart", e.getMessage()); }
+                catch (IOException e) { errors.put("storage", "Your order could not be saved. Your cart is still here; please try again or call Tyson."); }
+                html(exchange, errors.containsKey("storage") ? 503 : 422, "Review your order", path, merchPages.checkout(session, carts.quote(session), fields, errors)); return;
+            }
+            try {
+                if (path.endsWith("/add")) carts.add(session, fields); else carts.update(session, fields);
+                redirect(exchange, "/merch/cart?updated=1");
+            } catch (IllegalArgumentException e) {
+                var product = catalog.data().product(fields.getOrDefault("id", "")).filter(SiteData.Product::available);
+                if (path.endsWith("/add") && product.isPresent()) html(exchange, 422, "Choose item options", "/merch/item", merchPages.product(product.get(), session, carts.quote(session).count(), fields, e.getMessage()));
+                else html(exchange, 422, "Review your cart", "/merch/cart", merchPages.cart(session, carts.quote(session), "", e.getMessage()));
+            }
+            return;
+        }
+        if (!method.equals("GET") && !method.equals("HEAD")) {
+            exchange.getResponseHeaders().set("Allow", "GET, HEAD, POST"); error(exchange, 405, "Use the shop forms", "Browse merchandise using the site links."); return;
+        }
+        Map<String, String> query = parameters(exchange.getRequestURI().getRawQuery());
+        var quote = carts.quote(session);
+        switch (path) {
+            case "/merch" -> html(exchange, 200, "Merch", path, merchPages.browse(quote.count()));
+            case "/merch/item" -> {
+                var product = catalog.data().product(query.getOrDefault("id", "")).filter(SiteData.Product::available);
+                if (product.isEmpty()) error(exchange, 404, "Item unavailable", "This item is no longer available. Browse the Merch page for current items.");
+                else html(exchange, 200, product.get().name(), path, merchPages.product(product.get(), session, quote.count(), Map.of(), ""));
+            }
+            case "/merch/cart" -> html(exchange, 200, "Your cart", path, merchPages.cart(session, quote, query.containsKey("updated") ? "Cart updated." : "", ""));
+            case "/merch/checkout" -> html(exchange, 200, "Checkout", path, merchPages.checkout(session, quote, Map.of(), Map.of()));
+            case "/merch/receipt" -> {
+                var order = carts.receipt(session, query.getOrDefault("id", ""));
+                if (order.isEmpty()) error(exchange, 404, "Order receipt unavailable", "Receipts are available only in the browser session that placed the order. Call Tyson with any questions.");
+                else html(exchange, 200, "Order request received", path, merchPages.receipt(order.get(), quote.count()));
+            }
+            default -> error(exchange, 404, "Shop page not found", "Open Merch to browse the current collection.");
+        }
+    }
+    private Map<String, String> localForm(HttpExchange exchange) throws IOException {
+        String origin = exchange.getRequestHeaders().getFirst("Origin");
+        if (origin != null && !Set.of(address(), "http://localhost:" + port()).contains(origin)) throw new IllegalArgumentException("Use a form on this local website.");
+        String type = exchange.getRequestHeaders().getFirst("Content-Type");
+        if (type == null || !type.split(";", 2)[0].trim().equalsIgnoreCase("application/x-www-form-urlencoded")) throw new IllegalArgumentException("Use the website’s form.");
+        byte[] body = exchange.getRequestBody().readNBytes(16385);
+        if (body.length > 16384) throw new IllegalArgumentException("Form is too large.");
+        return parameters(new String(body, StandardCharsets.UTF_8));
     }
 
     private void redirect(HttpExchange exchange, String path) throws IOException {

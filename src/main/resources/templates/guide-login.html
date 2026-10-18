@@ -4,13 +4,13 @@
     <span class="guide-lock" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="10" width="14" height="11" rx="3"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path><path d="M12 14v3"></path></svg></span>
     <p class="eyebrow">GUIDE WORKSPACE</p>
     <h1 id="guide-login-title">Welcome back.</h1>
-    <p class="guide-login-intro">Review inquiries, edit trip prices, and manage merchandise.</p>
+    <p class="guide-login-intro">Review inquiries and merchandise orders, edit trip prices, and manage your collection.</p>
     {{error}}
     <form action="/guide/login" method="post">
       <div class="field"><label for="guide-username">Username</label><input id="guide-username" name="username" autocomplete="username" maxlength="100" required value="{{username}}" autocapitalize="none" spellcheck="false"></div>
       <div class="field"><label for="guide-password">Password</label><input id="guide-password" name="password" type="password" autocomplete="current-password" maxlength="1024" required{{passwordError}}></div>
       <button class="button button-primary" type="submit">Sign in to workspace <span aria-hidden="true">↗</span></button>
     </form>
-    <p class="guide-login-note">Your prices and merchandise are saved on this computer. Sessions and demo inquiries clear on restart.</p>
+    <p class="guide-login-note">Prices, merchandise, and merch orders are saved on this computer. Sessions and trip inquiries clear on restart.</p>
   </div>
 </section>

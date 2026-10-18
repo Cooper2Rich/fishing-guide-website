@@ -24,7 +24,7 @@ final class GuideEdits {
         if (errors.isEmpty()) data.savePrices(prices);
         return Map.copyOf(errors);
     }
-    Map<String, String> merchandise(Map<String, String> fields, byte[] photo) throws IOException {
+    Map<String, String> merchandise(Map<String, String> fields, List<byte[]> uploads) throws IOException {
         Map<String, String> errors = new LinkedHashMap<>();
         String id = fields.getOrDefault("id", "");
         String name = fields.getOrDefault("name", "");
@@ -40,13 +40,20 @@ final class GuideEdits {
             cents = new BigDecimal(value).movePointRight(2).intValueExact();
             if (cents < 1 || cents > 10_000_000) throw new NumberFormatException();
         } catch (ArithmeticException | NumberFormatException e) { errors.put("price", "Enter a USD price from $0.01 to $100,000, using at most two decimal places."); }
-        String extension = "";
-        if (photo == null && id.isEmpty()) errors.put("photo", "Choose a JPEG or PNG photo for this item.");
-        if (photo != null) {
-            try { extension = photoExtension(photo); }
-            catch (IOException | IllegalArgumentException e) { errors.put("photo", "Choose a valid JPEG or PNG photo, up to 8 MB and 20 megapixels."); }
+        List<String> colors = List.of(), sizes = List.of(), remove = SiteData.list(fields.getOrDefault("remove", ""));
+        try { colors = SiteData.options(fields.getOrDefault("colors", "")); } catch (IllegalArgumentException e) { errors.put("colors", "Colors: " + e.getMessage()); }
+        try { sizes = SiteData.options(fields.getOrDefault("sizes", "")); } catch (IllegalArgumentException e) { errors.put("sizes", "Sizes: " + e.getMessage()); }
+        SiteData.Product previous = data.product(id).orElse(null);
+        List<String> existing = previous == null ? List.of() : previous.images();
+        int imageCount = existing.size() - remove.size() + uploads.size();
+        if (!existing.containsAll(remove)) errors.put("photo", "Refresh this item before changing its photos.");
+        if (imageCount < 1 || imageCount > 6) errors.put("photo", "Keep between one and six photos. New uploads are added after the photos you keep.");
+        List<SiteData.Photo> photos = new ArrayList<>();
+        for (byte[] photo : uploads) {
+            try { photos.add(new SiteData.Photo(photo, photoExtension(photo))); }
+            catch (IOException | IllegalArgumentException e) { errors.put("photo", "Use valid JPEG or PNG photos, each up to 8 MB and 20 megapixels."); }
         }
-        if (errors.isEmpty()) data.saveProduct(id, name, description, cents, fields.getOrDefault("published", "").equals("yes"), photo, extension);
+        if (errors.isEmpty()) data.saveProduct(id, name, description, cents, fields.getOrDefault("published", "").equals("yes"), colors, sizes, remove, photos);
         return Map.copyOf(errors);
     }
     private static String photoExtension(byte[] bytes) throws IOException {

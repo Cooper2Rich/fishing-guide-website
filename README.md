@@ -14,7 +14,7 @@ One extra angler costs $75; two extra anglers cost $200 total. These charges app
 
 ## Booking, lake recommendations, and FAQs
 
-The header has direct Home, Lakes, About, Client Testimonials, Book a Trip, Merch, and FAQ tabs, always visible with horizontal scrolling on narrow screens. `/book-a-trip` offers online inquiries or a call to (903) 286-3878. The homepage also includes Book online / Call buttons. Fishing and electronics inquiries require a phone number so Tyson can call back; the number is validated in the browser and by the server, preserved when correcting a form, and shown on the receipt and in the guide inbox. Lake recommendations retain an optional phone field. `/merch` shows published items and remains a coming-soon page when none are published. There is no checkout.
+The header has direct Home, Lakes, About, Client Testimonials, Book a Trip, Merch, and FAQ tabs, always visible with horizontal scrolling on narrow screens. `/book-a-trip` offers online inquiries or a call to (903) 286-3878. The homepage also includes Book online / Call buttons. Fishing and electronics inquiries require a phone number so Tyson can call back; the number is validated in the browser and by the server, preserved when correcting a form, and shown on the receipt and in the guide inbox. Lake recommendations retain an optional phone field. `/merch` shows published, unarchived items and a coming-soon message when none are available. Merchandise supports a cart and unpaid checkout as described below.
 
 `/lakes/other-texas` accepts a lake recommendation and contact details without selecting a package, date, or price. The dropdown covers 41 East Texas waters, with an Other lake field for smaller or unlisted waters. Tyson reviews feasibility and uses the contact details to discuss next steps. Recommendations share the protected, bounded, in-memory inbox with trip inquiries. Nothing is messaged automatically.
 
@@ -55,14 +55,24 @@ Inquiries are held in memory, up to 500 entries. They disappear when the server 
 
 ### Edit prices and merchandise
 
-After signing in, use the **Inquiries**, **Trip prices**, and **Merchandise** workspace tabs:
+After signing in, use the **Inquiries**, **Trip prices**, **Merchandise**, and **Orders** workspace tabs:
 
 - `/guide/prices`: edit half-day/full-day bass and crappie rates, the separate White Bass / Hybrids half-day rate, electronics set-up, and the two additional-angler tiers. Prices are whole USD amounts. Saved changes immediately feed public pages, policies, FAQs, booking summaries, and new inquiry totals. Previously accepted inquiries keep their original package prices.
-- `/guide/merch`: add a name, USD price, optional description, and JPEG/PNG photo. Save as a draft or select **Show this item on the public Merch page**. Edit an existing item to change its price/details, replace the photo, or hide it. Photos are validated by their decoded format and dimensions, not their filenames. Limits: 8 MB, 20 megapixels, 8,000 pixels on either side, and 100 items. No sample products have been added.
+- `/guide/merch`: add a name, USD price, description, and one to six JPEG/PNG photos. Add optional comma-separated colors and sizes (up to 20 of each, 40 characters per choice); the same price applies to every combination. Customers must select each offered option. Save a draft or select **Show this item on the public Merch page**. Existing photos remain unless their **Remove photo** checkbox is selected; new photos append after those kept. The first kept photo is the cover. Photos are validated by decoded format and dimensions. Limits: 8 MB per photo, 24 MB per upload, 20 megapixels, 8,000 pixels per side, and 100 items. No sample products have been added.
+- **Archive** immediately hides an item from customers while retaining its details, options, and photos. **Restore as draft** returns it to the active collection without publishing it. **Delete** opens a separate confirmation page, then permanently removes the item record. Previous order snapshots remain readable. Unreferenced uploads are retained locally for recovery, but cannot be served through public or private photo routes.
+- `/guide/orders`: review customer contact details, quantities, selected options, and original item prices. Mark follow-up status **New**, **Contacted**, **Completed**, or **Cancelled**. These are internal workflow labels; they do not collect payment or send customer messages. All `/guide` routes, including action endpoints, order records, and private images, require the guide login.
 
-Guide edits survive restart in `.data/site.properties` and `.data/uploads/`. `run.ps1` fixes this folder next to the checkout; when running the JAR directly, `.data/` is relative to the working directory. `DEMO_DATA_DIR` overrides the location. **Back up the entire data folder** when moving the demo to another computer. Runtime settings and uploaded photos are not pushed to Git. Replaced photos stay on disk for recovery, but are not served publicly. Draft/current private previews require the guide session; public image URLs work only for current published items.
+Guide edits survive restart in `.data/site.properties` and `.data/uploads/`; unpaid merchandise orders persist separately in `.data/orders.properties`. Existing one-photo merchandise records load without resetting their content or images. `run.ps1` fixes this folder next to the checkout; when running the JAR directly, `.data/` is relative to the working directory. `DEMO_DATA_DIR` overrides the location. **Back up the entire data folder** when moving the demo to another computer. Runtime settings, uploaded photos, and customer order/contact records are not pushed to Git. Replaced photos stay on disk for recovery, but are not served publicly. Draft/archived current private previews require the guide session; public image URLs work only for current published, unarchived items.
 
 Settings use atomic file replacement and are published in memory after a successful write. Invalid forms leave existing settings unchanged. Guide edit forms require both the existing sign-in session and its CSRF token. Sign-ins and inquiries still clear on restart. `content.properties` contains fallback prices; saved guide prices override those defaults. A failed or corrupt settings-file load stops startup while preserving the file instead of silently resetting the guide’s edits.
+
+### Customer cart and unpaid checkout
+
+`/merch/item?id=…` offers all current photos, optional color/size selectors, and quantity. `/merch/cart` supports quantity changes and removal. A separate random HttpOnly, SameSite=Strict customer cookie identifies the cart; it grants no guide access. Carts expire after 24 hours and clear on restart, with limits of 20 different selections and 20 units per selection. The shop works without JavaScript; JavaScript adds keyboard-accessible photo switching and upload feedback.
+
+`/merch/checkout` requires a name, email, callback phone, and acknowledgment that the order is unpaid and requires Tyson’s confirmation. Orders arrive only in the protected guide Orders tab. No card data, payment, shipping promise, automatic email, or automatic SMS is involved. The displayed amount is the **item subtotal in USD**; Tyson confirms any applicable taxes, delivery costs, availability, payment, and fulfillment directly before payment.
+
+Java validates products, publication/archive state, quantities, and the exact offered options, and calculates prices from the current catalog. Deleted/hidden items or removed choices block checkout until the cart is corrected. If a cart or price changes after checkout is displayed, the customer must review the updated subtotal and submit again. Accepted orders keep immutable item/option/price snapshots; repeat submissions of the same checkout do not create duplicate orders. A receipt is restricted to the browser session that submitted it and expires with that session; private order records survive restart. Storage supports up to 2,000 orders. Cart, checkout, and guide changes require session CSRF tokens and local-origin forms.
 
 ## Verify
 
@@ -98,6 +108,9 @@ The generated images have been removed. Photographs are stored locally, and auth
 - `GuidePages` and `GuideEdits`: authenticated price/merchandise forms, validation, and photo checks.
 - `SiteData`: atomic local settings storage and merchandise records/photos.
 - `MultipartForm`: bounded native HTML photo-upload parsing.
+- `ShoppingCart` and `MerchPages`: separate customer sessions, server-priced cart, option selection, unpaid checkout, and private receipts.
+- `MerchOrders` and `GuideOrdersPage`: atomic private order storage, price snapshots, and guide follow-up statuses.
+- `GuideMerchPage`: multiple photos, colors/sizes, archive/restore, and confirmed deletion.
 - `Pages` and HTML templates: document rendering with escaped visitor input.
 - `BookingPage`: fishing and customer-boat electronics inquiry pages and pricing summaries.
 - `TripRequirements`: Texas license and lake guidance with official TPWD links.
@@ -105,7 +118,7 @@ The generated images have been removed. Photographs are stored locally, and auth
 - `Main`: loopback HTTP server, routes, inquiry handler, receipt access, and guide authentication.
 - `assets/app.js`: native horizontal galleries, package selection, compatible lake lists, equipment fields, and live pricing summaries. Package cards update without clearing typed details. Reduced-motion settings suppress automatic playback and transitions. Navigation uses direct HTML links. With JavaScript disabled, links and gallery entries stay readable and booking still works.
 
-This implementation retains REQ-004 with prototype guide access and uses volatile inquiry storage, as selected by the user on 2026-10-17. Hosting, production accounts, live calendars, payments, and customer messages remain future PRD work.
+This implementation retains REQ-004 with prototype guide access and uses volatile trip inquiry storage, as selected by the user on 2026-10-17. Unpaid merchandise orders persist locally, as selected on 2026-10-18. Hosting, production accounts, live calendars, payment collection, and customer messages remain future PRD work. No tests were added or run for the merchandise/cart update; the package build skips tests.
 
 The Windows runner and Maven test process point Java's temporary Unix-domain sockets at the existing user profile directory. This avoids packaged desktop app redirection of Windows TEMP; Java removes these temporary socket files when they close.
 

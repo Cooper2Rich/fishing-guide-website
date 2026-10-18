@@ -1,5 +1,17 @@
 # Modern demo implementation and verification
 
+## Merchandise lifecycle, options, and unpaid checkout — October 18, 2026
+
+The client selected an unpaid order request for Tyson to confirm. Public `/merch`, `/merch/item`, `/merch/cart`, `/merch/checkout`, and session-private `/merch/receipt` now implement that flow. No payment provider, card collection, external messages, inventory guarantee, shipping charge, or tax amount has been invented. Checkout requires name, email, callback phone, and an explicit unpaid-request acknowledgment. Any applicable tax/delivery cost and fulfillment are confirmed directly by Tyson.
+
+`ShoppingCart` isolates bounded, expiring customer sessions from guide access, with a separate HttpOnly/SameSite cookie and CSRF token. It validates published/unarchived items, exact color/size choices, quantity bounds, and server catalog prices. Unavailable items/options are retained visibly for customer correction and block checkout. A SHA-256 fingerprint of length-prefixed server-priced lines requires review after a price/cart change. A checkout key provides idempotence; successful receipt access requires the same customer session. Carts/receipts clear on restart. `MerchOrders` stores up to 2,000 unpaid requests atomically in ignored `.data/orders.properties`, preserving contact details and immutable item/option/price snapshots independently of the volatile fishing inbox.
+
+The Merchandise workspace offers archive, restore-as-draft, and deletion via a separate confirmation page. Archived products and images disappear publicly. Editing permits six images, selective photo removal, and up to 20 comma-separated colors and sizes per item. Native multipart uploads allow repeated `photos` and `remove` fields with bounded counts and bytes; filenames remain generated and actual JPEG/PNG images are decoded before saving. Upload bounds are 8 MB per photo, 24 MB total, 20 megapixels, and 8,000 pixels per side. Existing legacy `.image` records load into the new image list with no data reset. Old unreferenced uploads remain local but are no longer served.
+
+A central gate requires login for all `/guide` routes except the sign-in form. Guide CSRF checks also protect archive/delete/restore and order-status changes. The new Orders tab exposes contact details and internal New/Contacted/Completed/Cancelled follow-up statuses only after login; no automatic messages or payments occur. Customer option selection, cart updates, and checkout also work without JavaScript; JavaScript enhances the photo gallery with keyboard controls. Reduced-motion preferences remain respected. Source/run files are pushed to Git; private runtime data stays ignored and must be backed up separately.
+
+The current package build skips tests. No tests were added or run for this change.
+
 ## Guide pricing and merchandise management — October 18, 2026
 
 FAQ now follows Merch. The existing guide session protects `/guide/prices`, `/guide/merch`, their mutation routes, and private photo previews. Workspace tabs connect those editors to the existing inquiry inbox. Sessions include an independent random CSRF token; changes require that token and a local-origin form. Authentication, request limits, validation, and image decoding precede writes. No credentials changed.

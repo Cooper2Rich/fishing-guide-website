@@ -77,15 +77,7 @@ public final class Pages {
         values.put("phone", text("service.phone")); values.put("phoneLink", text("service.phone-link"));
         return template("faq", values);
     }
-    public String merch() {
-        var products = catalog.data().published();
-        if (products.isEmpty()) return template("merch", Map.of());
-        String cards = products.stream().map(p -> "<article class=\"merch-card\"><img src=\"/merch-images/" + escape(p.image())
-            + "\" alt=\"" + escape(p.name()) + "\" loading=\"lazy\"><div><h2>" + escape(p.name()) + "</h2><p class=\"merch-price\">"
-            + p.price() + "</p><p>" + escape(p.description()) + "</p></div></article>").collect(Collectors.joining());
-        return "<section class=\"page-heading container\"><p class=\"eyebrow\">TYSON RICH OUTDOORS</p><h1>Merch.</h1><p class=\"page-description\">Cast. Hook. Remember.</p></section>"
-            + "<section class=\"container merch-grid\" aria-label=\"Merchandise\">" + cards + "</section>";
-    }
+    public String merch() { return new MerchPages(catalog).browse(0); }
     public String otherWaters(Map<String, String> fields, Map<String, String> errors) {
         return new LakeRecommendationPage(catalog).render(fields, errors);
     }

@@ -17,7 +17,7 @@ The repository now includes a Java 21 application, HTML templates, plain JavaScr
 ### Runnable repository, booking phone, and Merch update — 2026-10-18
 
 - Commit the current runnable demo, local assets and licenses, editable content, setup/run scripts, Maven build configuration, existing verification sources, and documentation to the repository’s `main` branch and push it to origin. Tool downloads, generated classes/packages, logs, inquiry data, and local secrets are not source artifacts.
-- Fishing and electronics inquiries include an optional phone number. Validate its format, retain it when correcting a form, store it with the inquiry, and show it on the receipt and in the protected guide inbox. Existing lake recommendations retain the same optional phone behavior.
+- Fishing and electronics booking inquiries require a phone number so Tyson can call people back about their trip. Enforce presence in both HTML and server validation, validate its format, retain it when correcting a form, store it with the inquiry, and show it on the receipt and in the protected guide inbox. Existing lake recommendations retain an optional phone number.
 - Add a direct **Merch** navigation tab at `/merch`. Render an empty coming-soon page, with no merchandise, prices, cart, or checkout.
 
 ### Seasonal Trips update — 2026-10-18

@@ -14,7 +14,7 @@ One extra angler costs $75; two extra anglers cost $200 total. These charges app
 
 ## Booking, lake recommendations, and FAQs
 
-The header has direct Home, Lakes, About, Client Testimonials, Book a Trip, FAQ, and Merch tabs, always visible with horizontal scrolling on narrow screens. `/book-a-trip` offers online inquiries or a call to (903) 286-3878. The homepage also includes Book online / Call buttons. Fishing and electronics inquiries include an optional phone field; the number is validated, preserved when correcting a form, and shown on the receipt and in the guide inbox. `/merch` is a coming-soon page with no products or checkout.
+The header has direct Home, Lakes, About, Client Testimonials, Book a Trip, FAQ, and Merch tabs, always visible with horizontal scrolling on narrow screens. `/book-a-trip` offers online inquiries or a call to (903) 286-3878. The homepage also includes Book online / Call buttons. Fishing and electronics inquiries require a phone number so Tyson can call back; the number is validated in the browser and by the server, preserved when correcting a form, and shown on the receipt and in the guide inbox. Lake recommendations retain an optional phone field. `/merch` is a coming-soon page with no products or checkout.
 
 `/lakes/other-texas` accepts a lake recommendation and contact details without selecting a package, date, or price. The dropdown covers 41 East Texas waters, with an Other lake field for smaller or unlisted waters. Tyson reviews feasibility and uses the contact details to discuss next steps. Recommendations share the protected, bounded, in-memory inbox with trip inquiries. Nothing is messaged automatically.
 

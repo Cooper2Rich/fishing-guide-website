@@ -29,7 +29,7 @@ class HttpTest {
         return client.send(HttpRequest.newBuilder(URI.create(app.address() + "/guide")).header("Cookie", cookie).build(), HttpResponse.BodyHandlers.ofString());
     }
     private static Map<String, String> valid() {
-        return new LinkedHashMap<>(Map.of("name", "Demo Angler", "email", "demo@example.com", "date", LocalDate.now().plusDays(7).toString(),
+        return new LinkedHashMap<>(Map.of("name", "Demo Angler", "email", "demo@example.com", "phone", "(903) 555-0123", "date", LocalDate.now().plusDays(7).toString(),
             "duration", "half-day", "type", "crappie", "partySize", "2", "lake", "lake-athens", "notes", "Sample outing"));
     }
     private HttpResponse<String> post(Map<String, String> fields) throws Exception {

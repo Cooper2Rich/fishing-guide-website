@@ -2,7 +2,7 @@
 
 ## Repository handoff, inquiry phone, and Merch — October 18, 2026
 
-Fishing and electronics booking forms now collect an optional phone number with `type=tel` and phone autocomplete. Common inquiry validation applies the existing recommendation-phone format and length rules to every inquiry. Phone is stored with the contact fields rather than a specific trip kind, preserved on validation errors, escaped in receipts, and visible in the protected guide inbox. No automatic calls or messages are sent.
+Fishing and electronics booking forms require a phone number with `type=tel`, `required`, and phone autocomplete so Tyson can call guests back. Java also rejects missing or blank booking phone numbers, including submissions made without JavaScript or browser validation. Common inquiry validation applies the existing phone format and length rules to every inquiry. Lake recommendations retain an optional phone number. Phone is stored with the contact fields rather than a specific trip kind, preserved on validation errors, escaped in receipts, and visible in the protected guide inbox. No automatic calls or messages are sent.
 
 The shared navigation and footer include Merch at `/merch`, an empty coming-soon page with no products, sales, or checkout.
 

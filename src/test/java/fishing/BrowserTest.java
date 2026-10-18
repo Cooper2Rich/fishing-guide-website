@@ -135,6 +135,7 @@ class BrowserTest {
             plain.navigate(app.address() + "/book-a-trip/full-day?type=bass");
             assertThat(plain.locator("#type")).hasValue("bass");
             plain.locator("#name").fill("Fallback Angler"); plain.locator("#email").fill("fallback@example.com");
+            plain.locator("#phone").fill("(903) 555-0123");
             plain.locator("#date").fill(LocalDate.now().plusDays(10).toString()); plain.locator("button[type=submit]").click();
             assertThat(plain.locator("h1")).hasText("Demo inquiry received");
             assertThat(plain.locator("main")).containsText("Full-Day Bass Fishing");
@@ -168,6 +169,7 @@ class BrowserTest {
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Compare Full-Day Trip options")).click();
         assertThat(page.locator("#package-summary")).containsText("$650"); assertThat(page.locator("#type")).hasValue("bass");
         page.locator("#name").fill("Browser Demo"); page.locator("#email").fill("browser@example.com");
+        page.locator("#phone").fill("(903) 555-0123");
         page.locator("#type").selectOption("crappie");
         assertThat(page.locator("#package-summary")).containsText("$650"); assertThat(page.locator("#name")).hasValue("Browser Demo");
         assertThat(page.locator("[data-package=crappie]")).hasClass(java.util.regex.Pattern.compile(".*is-selected.*"));

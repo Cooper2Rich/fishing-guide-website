@@ -24,7 +24,7 @@ public final class Inquiries {
         boolean lakeRequest = fields.getOrDefault("kind", "trip").equals("lake-recommendation");
         if (!Set.of("trip", "lake-recommendation").contains(fields.getOrDefault("kind", "trip")))
             errors.put("kind", "Choose a trip inquiry or lake recommendation.");
-        for (String key : lakeRequest ? List.of("name", "email", "water") : List.of("name", "email", "date", "duration", "type", "partySize")) {
+        for (String key : lakeRequest ? List.of("name", "email", "water") : List.of("name", "email", "phone", "date", "duration", "type", "partySize")) {
             if (fields.getOrDefault(key, "").isBlank()) errors.put(key, "This field is required.");
         }
         String name = fields.getOrDefault("name", "");
@@ -35,7 +35,8 @@ public final class Inquiries {
         if (fields.getOrDefault("notes", "").length() > 2000) errors.put("notes", "Use 2,000 characters or fewer.");
         String phone = fields.getOrDefault("phone", "");
         if (!phone.isBlank() && (phone.length() > 40 || !phone.matches("[+()0-9 .-]{7,40}") || phone.replaceAll("\\D", "").length() < 7))
-            errors.put("phone", "Enter a phone number such as (903) 555-0123, or leave this optional field blank.");
+            errors.put("phone", "Enter a phone number such as (903) 555-0123.");
+        if (!lakeRequest && phone.isBlank()) errors.put("phone", "Enter a phone number so Tyson can call you about your trip.");
         if (lakeRequest) {
             String water = fields.getOrDefault("water", "");
             String otherWater = fields.getOrDefault("otherWater", "");

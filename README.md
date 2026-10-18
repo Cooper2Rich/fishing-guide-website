@@ -2,7 +2,7 @@
 
 A locally runnable implementation of [the PRD](docs/PRD.md), built with HTML, local CSS, Java 21, and plain JavaScript. The modern responsive design uses the supplied logo, “Cast. Hook. Remember.” brand message, local Geist typography, real lake photography, and a guided inquiry flow. No JavaScript framework, database, or application dependencies are required. The name, logo, phone, Texas destinations, and prices were supplied by the client; Tyson’s personal story is pending.
 
-## Services and destinations
+## Default services and destinations
 
 - **Contact:** (903) 286-3878, supplied in the client’s logo.
 - **Lakes:** Lake Athens, Purtis Creek, Cedar Creek, and Other East Texas Waters depending on the trip. The previous fictional lakes have been removed.
@@ -14,7 +14,7 @@ One extra angler costs $75; two extra anglers cost $200 total. These charges app
 
 ## Booking, lake recommendations, and FAQs
 
-The header has direct Home, Lakes, About, Client Testimonials, Book a Trip, FAQ, and Merch tabs, always visible with horizontal scrolling on narrow screens. `/book-a-trip` offers online inquiries or a call to (903) 286-3878. The homepage also includes Book online / Call buttons. Fishing and electronics inquiries require a phone number so Tyson can call back; the number is validated in the browser and by the server, preserved when correcting a form, and shown on the receipt and in the guide inbox. Lake recommendations retain an optional phone field. `/merch` is a coming-soon page with no products or checkout.
+The header has direct Home, Lakes, About, Client Testimonials, Book a Trip, Merch, and FAQ tabs, always visible with horizontal scrolling on narrow screens. `/book-a-trip` offers online inquiries or a call to (903) 286-3878. The homepage also includes Book online / Call buttons. Fishing and electronics inquiries require a phone number so Tyson can call back; the number is validated in the browser and by the server, preserved when correcting a form, and shown on the receipt and in the guide inbox. Lake recommendations retain an optional phone field. `/merch` shows published items and remains a coming-soon page when none are published. There is no checkout.
 
 `/lakes/other-texas` accepts a lake recommendation and contact details without selecting a package, date, or price. The dropdown covers 41 East Texas waters, with an Other lake field for smaller or unlisted waters. Tyson reviews feasibility and uses the contact details to discuss next steps. Recommendations share the protected, bounded, in-memory inbox with trip inquiries. Nothing is messaged automatically.
 
@@ -45,13 +45,24 @@ Open **http://127.0.0.1:8080**. Stop with **Ctrl+C**, or type **stop** and press
 
 The setup script downloads checksum-verified Eclipse Temurin JDK 21 and Apache Maven into ignored `.tools/`. It does not change system Java settings. Internet access is needed for initial tool and verification dependency downloads. The running website uses only local files and Java.
 
-All application source, templates, styles, JavaScript, photographs, logo, font/license, editable content, photo provenance, Maven configuration, and setup/run scripts are stored in this repository. `.tools/`, `.build/`, `target/`, logs, and local environment files are ignored. The setup and run commands recreate downloaded tools and compiled output; no file from the original developer’s Downloads folder is needed. The app starts locally; pushing source does not deploy a public website.
+All application source, templates, styles, JavaScript, photographs, logo, font/license, editable content, photo provenance, Maven configuration, and setup/run scripts are stored in this repository. `.tools/`, `.build/`, `.data/`, `target/`, logs, and local environment files are ignored. The setup and run commands recreate downloaded tools and compiled output; no file from the original developer’s Downloads folder is needed. The app starts locally; pushing source does not deploy a public website.
 
-## Guide inbox and inquiries
+## Guide workspace and inquiries
 
 Open `/guide` and use the page’s sign-in form. Prototype credentials: username **guide**, password **lake-demo-only**. To override the password, set `$env:DEMO_GUIDE_PASSWORD` before starting. Sign-in creates a random session in an HttpOnly, SameSite=Strict cookie scoped to `/guide`. Sessions expire after eight hours, can be ended with **Sign out**, and clear on restart. The server is bound only to `127.0.0.1`; this is a local prototype access method. No browser authentication popup is required, and sign-in works without JavaScript.
 
 Inquiries are held in memory, up to 500 entries. They disappear when the server stops or restarts. Each successful submission redirects to an unlisted receipt, so refreshing the receipt does not submit twice. Receipts expire on restart. Use fictional contact information for demonstrations. Nothing is emailed, charged, or confirmed automatically.
+
+### Edit prices and merchandise
+
+After signing in, use the **Inquiries**, **Trip prices**, and **Merchandise** workspace tabs:
+
+- `/guide/prices`: edit half-day/full-day bass and crappie rates, the separate White Bass / Hybrids half-day rate, electronics set-up, and the two additional-angler tiers. Prices are whole USD amounts. Saved changes immediately feed public pages, policies, FAQs, booking summaries, and new inquiry totals. Previously accepted inquiries keep their original package prices.
+- `/guide/merch`: add a name, USD price, optional description, and JPEG/PNG photo. Save as a draft or select **Show this item on the public Merch page**. Edit an existing item to change its price/details, replace the photo, or hide it. Photos are validated by their decoded format and dimensions, not their filenames. Limits: 8 MB, 20 megapixels, 8,000 pixels on either side, and 100 items. No sample products have been added.
+
+Guide edits survive restart in `.data/site.properties` and `.data/uploads/`. `run.ps1` fixes this folder next to the checkout; when running the JAR directly, `.data/` is relative to the working directory. `DEMO_DATA_DIR` overrides the location. **Back up the entire data folder** when moving the demo to another computer. Runtime settings and uploaded photos are not pushed to Git. Replaced photos stay on disk for recovery, but are not served publicly. Draft/current private previews require the guide session; public image URLs work only for current published items.
+
+Settings use atomic file replacement and are published in memory after a successful write. Invalid forms leave existing settings unchanged. Guide edit forms require both the existing sign-in session and its CSRF token. Sign-ins and inquiries still clear on restart. `content.properties` contains fallback prices; saved guide prices override those defaults. A failed or corrupt settings-file load stops startup while preserving the file instead of silently resetting the guide’s edits.
 
 ## Verify
 
@@ -84,6 +95,9 @@ The generated images have been removed. Photographs are stored locally, and auth
 - `Catalog`: editable content and server-authoritative packages.
 - `Inquiries`: validation and bounded in-memory storage.
 - `GuideAccess`: password checking and bounded, expiring in-memory guide sessions.
+- `GuidePages` and `GuideEdits`: authenticated price/merchandise forms, validation, and photo checks.
+- `SiteData`: atomic local settings storage and merchandise records/photos.
+- `MultipartForm`: bounded native HTML photo-upload parsing.
 - `Pages` and HTML templates: document rendering with escaped visitor input.
 - `BookingPage`: fishing and customer-boat electronics inquiry pages and pricing summaries.
 - `TripRequirements`: Texas license and lake guidance with official TPWD links.

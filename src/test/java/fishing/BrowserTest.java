@@ -182,7 +182,7 @@ class BrowserTest {
         try (var guide = browser.newContext()) {
             var inbox = guide.newPage(); inbox.navigate(app.address() + "/guide");
             inbox.locator("#guide-username").fill("guide"); inbox.locator("#guide-password").fill("test-secret");
-            inbox.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign in to inbox")).click();
+            inbox.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign in to workspace")).click();
             assertThat(inbox.locator("main")).containsText("Browser Demo"); assertThat(inbox.locator("main")).containsText("Unconfirmed request");
         }
         modernStyles(page);

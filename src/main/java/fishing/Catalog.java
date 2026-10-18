@@ -24,11 +24,15 @@ public final class Catalog {
 
     private final Properties content;
     private final List<Lake> lakes;
+    private final SiteData data;
 
     public Catalog() throws IOException { this(load()); }
 
-    Catalog(Properties content) {
+    Catalog(SiteData data) throws IOException { this(load(), data); }
+    Catalog(Properties content) { this(content, SiteData.memory()); }
+    private Catalog(Properties content, SiteData data) {
         this.content = content;
+        this.data = data;
         lakes = list("lakes").stream().map(slug -> new Lake(slug,
             text("lake." + slug + ".name"), text("lake." + slug + ".overview"),
             list("lake." + slug + ".types"), list("lake." + slug + ".images"))).toList();
@@ -43,7 +47,14 @@ public final class Catalog {
         return result;
     }
 
-    public String text(String key) { return content.getProperty(key, "Awaiting client details"); }
+    SiteData data() { return data; }
+    public String text(String key) {
+        String value = data.price(key).map(Object::toString).orElseGet(() -> content.getProperty(key, "Awaiting client details"));
+        if (!value.contains("@")) return value;
+        return value.replace("@electronicsPrice@", text("package.electronics-setup.price"))
+            .replace("@whiteBassPrice@", text("package.half-day.white-bass-hybrids.price"))
+            .replace("@extraOne@", text("party.extra-one")).replace("@extraTwo@", text("party.extra-two"));
+    }
     public List<String> list(String key) {
         String value = content.getProperty(key, "").trim();
         return value.isEmpty() ? List.of() : Arrays.stream(value.split(",")).map(String::trim).toList();
@@ -70,7 +81,8 @@ public final class Catalog {
         if (!durations().contains(duration) || !typesFor(duration).contains(type)) return Optional.empty();
         String key = "package." + duration + ".";
         boolean fishing = !duration.equals("electronics-setup");
-        return Optional.of(new Package(duration, type, Integer.parseInt(content.getProperty(key + type + ".price", text(key + "price"))),
+        String priceKey = content.containsKey(key + type + ".price") || data.price(key + type + ".price").isPresent() ? key + type + ".price" : key + "price";
+        return Optional.of(new Package(duration, type, Integer.parseInt(text(priceKey)),
             fishing ? 4 : 1, text("duration." + duration + ".hours"),
             fishing ? Integer.parseInt(text("party.extra-one")) : 0,
             fishing ? Integer.parseInt(text("party.extra-two")) : 0));

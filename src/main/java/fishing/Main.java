@@ -4,6 +4,7 @@ import com.sun.net.httpserver.*;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,10 +17,13 @@ public final class Main implements AutoCloseable {
     private final Pages pages;
     private final Inquiries inquiries;
     private final GuideAccess guideAccess;
+    private final GuidePages guidePages;
+    private final GuideEdits guideEdits;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     public Main(int port, Catalog catalog, String password) throws IOException {
         this.catalog = catalog; this.pages = new Pages(catalog); this.inquiries = new Inquiries(catalog); this.guideAccess = new GuideAccess(password);
+        this.guidePages = new GuidePages(catalog); this.guideEdits = new GuideEdits(catalog.data());
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.setExecutor(executor);
         server.createContext("/", this::handle);
@@ -34,11 +38,13 @@ public final class Main implements AutoCloseable {
         int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]);
         String password = System.getenv().getOrDefault("DEMO_GUIDE_PASSWORD", "lake-demo-only");
         if (password.isBlank()) throw new IllegalArgumentException("DEMO_GUIDE_PASSWORD must not be blank.");
-        Main app = new Main(port, new Catalog(), password);
+        String dataDirectory = System.getenv().getOrDefault("DEMO_DATA_DIR", System.getProperty("fishing.data.dir", ".data"));
+        Main app = new Main(port, new Catalog(SiteData.open(Path.of(dataDirectory))), password);
         Runtime.getRuntime().addShutdownHook(new Thread(app::close));
         app.start();
         System.out.println("Fishing guide demo: " + app.address());
-        System.out.println("Guide inbox: /guide (username: guide; default password: lake-demo-only unless DEMO_GUIDE_PASSWORD is set)");
+        System.out.println("Guide workspace: /guide (username: guide; default password: lake-demo-only unless DEMO_GUIDE_PASSWORD is set)");
+        System.out.println("Trip prices and merchandise persist in: " + Path.of(dataDirectory).toAbsolutePath().normalize());
         System.out.println("Press Ctrl+C or type stop and Enter to stop. Inquiries clear on restart.");
         Thread.ofPlatform().daemon().name("demo-console").start(() -> {
             try {
@@ -64,6 +70,11 @@ public final class Main implements AutoCloseable {
                 }
                 String path = exchange.getRequestURI().getPath();
                 String method = exchange.getRequestMethod();
+                if ((path.equals("/guide/prices") && method.equals("POST")) || path.equals("/guide/merch/save")) {
+                    if (method.equals("POST")) guideEdit(exchange, path);
+                    else { exchange.getResponseHeaders().set("Allow", "POST"); error(exchange, 405, "Use the merchandise form", "Save items from the guide workspace."); }
+                    return;
+                }
                 if (path.equals("/inquiries")) {
                     if (!method.equals("POST")) { exchange.getResponseHeaders().set("Allow", "POST"); error(exchange, 405, "Use the inquiry form", "Submit inquiries from a trip page."); }
                     else submit(exchange);
@@ -79,7 +90,18 @@ public final class Main implements AutoCloseable {
                     exchange.getResponseHeaders().set("Allow", "GET, HEAD"); error(exchange, 405, "Method not allowed", "Use the links to explore this demo."); return;
                 }
                 if (path.startsWith("/assets/")) { asset(exchange, path); return; }
+                if (path.startsWith("/merch-images/") || path.startsWith("/guide/images/")) { merchandiseImage(exchange, path); return; }
                 Map<String, String> query = parameters(exchange.getRequestURI().getRawQuery());
+                if (path.equals("/guide/prices") || path.equals("/guide/merch")) {
+                    String cookies = exchange.getRequestHeaders().getFirst("Cookie");
+                    if (!guideAccess.authorized(cookies)) { redirect(exchange, "/guide/login"); return; }
+                    if (path.equals("/guide/merch") && query.containsKey("id") && catalog.data().product(query.get("id")).isEmpty()) {
+                        error(exchange, 404, "Item not found", "Open Merchandise in the guide workspace to choose an item."); return;
+                    }
+                    String body = path.equals("/guide/prices") ? guidePages.prices(guideAccess.csrf(cookies), Map.of(), Map.of(), query.containsKey("saved"))
+                        : guidePages.merchandise(guideAccess.csrf(cookies), Map.of("id", query.getOrDefault("id", "")), Map.of(), query.containsKey("saved"));
+                    html(exchange, 200, path.equals("/guide/prices") ? "Edit trip prices" : "Manage merchandise", path, body); return;
+                }
                 if (path.equals("/")) { html(exchange, 200, "Home", path, pages.home()); return; }
                 if (path.equals("/lakes")) { html(exchange, 200, "East Texas Lakes", path, pages.lakes()); return; }
                 if (path.equals("/about")) { html(exchange, 200, "About Tyson Rich Outdoors", path, pages.about()); return; }
@@ -153,6 +175,57 @@ public final class Main implements AutoCloseable {
             exchange.getResponseHeaders().set("Set-Cookie", cookie);
             redirect(exchange, "/guide");
         }
+    }
+
+    private void guideEdit(HttpExchange exchange, String path) throws IOException {
+        String cookies = exchange.getRequestHeaders().getFirst("Cookie");
+        if (!guideAccess.authorized(cookies)) { redirect(exchange, "/guide/login"); return; }
+        String origin = exchange.getRequestHeaders().getFirst("Origin");
+        if (origin != null && !Set.of(address(), "http://localhost:" + port()).contains(origin)) {
+            error(exchange, 403, "Use the guide workspace", "Save your changes from this local website."); return;
+        }
+        boolean prices = path.equals("/guide/prices");
+        Map<String, String> fields = Map.of();
+        try {
+            byte[] photo = null;
+            String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+            if (prices) {
+                if (contentType == null || !contentType.split(";", 2)[0].trim().equalsIgnoreCase("application/x-www-form-urlencoded"))
+                    throw new IllegalArgumentException("Use the trip price form.");
+                byte[] body = exchange.getRequestBody().readNBytes(16385);
+                if (body.length > 16384) throw new IllegalArgumentException("Price form is too large.");
+                fields = parameters(new String(body, StandardCharsets.UTF_8));
+            } else {
+                var form = MultipartForm.read(contentType, exchange.getRequestBody());
+                fields = form.fields(); photo = form.photo();
+            }
+            if (!guideAccess.validCsrf(cookies, fields.get("csrf"))) { error(exchange, 403, "Refresh the guide page", "Your form has expired. Reopen the guide workspace and try again."); return; }
+            Map<String, String> errors = prices ? guideEdits.prices(fields) : guideEdits.merchandise(fields, photo);
+            if (errors.isEmpty()) { redirect(exchange, prices ? "/guide/prices?saved=1" : "/guide/merch?saved=1"); return; }
+            guideEditError(exchange, cookies, prices, fields, errors, 422);
+        } catch (IllegalArgumentException e) { guideEditError(exchange, cookies, prices, fields, Map.of(prices ? "prices" : "photo", e.getMessage()), 422); }
+        catch (IOException e) {
+            System.err.println("Guide settings could not be saved: " + e.getMessage());
+            guideEditError(exchange, cookies, prices, fields, Map.of("storage", "Unable to save changes on this computer. Your previous settings are unchanged. Please try again."), 503);
+        }
+    }
+    private void guideEditError(HttpExchange exchange, String cookies, boolean prices, Map<String, String> fields, Map<String, String> errors, int status) throws IOException {
+        String path = prices ? "/guide/prices" : "/guide/merch";
+        String body = prices ? guidePages.prices(guideAccess.csrf(cookies), fields, errors, false) : guidePages.merchandise(guideAccess.csrf(cookies), fields, errors, false);
+        html(exchange, status, "Check your changes", path, body);
+    }
+    private void merchandiseImage(HttpExchange exchange, String path) throws IOException {
+        boolean privateImage = path.startsWith("/guide/images/");
+        if (privateImage && !guideAccess.authorized(exchange.getRequestHeaders().getFirst("Cookie"))) { redirect(exchange, "/guide/login"); return; }
+        String name = path.substring(privateImage ? "/guide/images/".length() : "/merch-images/".length());
+        if (!SiteData.imageName(name) || !(privateImage ? catalog.data().knownImage(name) : catalog.data().publicImage(name))) {
+            error(exchange, 404, "Photo not found", "Choose a current merchandise item."); return;
+        }
+        try {
+            byte[] photo = catalog.data().image(name);
+            exchange.getResponseHeaders().set("Content-Type", name.endsWith(".png") ? "image/png" : "image/jpeg");
+            send(exchange, 200, photo);
+        } catch (NoSuchFileException e) { error(exchange, 404, "Photo not found", "Ask the guide to update this item’s photo."); }
     }
 
     private void redirect(HttpExchange exchange, String path) throws IOException {

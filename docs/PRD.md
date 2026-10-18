@@ -14,6 +14,15 @@ The repository now includes a Java 21 application, HTML templates, plain JavaScr
 
 ## Scope
 
+### Guide price and merchandise management — 2026-10-18
+
+- Put **FAQ immediately to the right of Merch** in the shared navigation.
+- The existing guide login opens a workspace with Inquiries, Trip prices, and Merchandise tabs. All price and merchandise mutations require authentication and a per-session CSRF token.
+- Let the guide edit the half-day/full-day fishing base rates, separate White Bass / Hybrids half-day rate, electronics appointment rate, and additional-angler tiers. Update public price copy, FAQs, booking selections, and newly accepted inquiry totals immediately. Existing inquiries retain their quoted package snapshot.
+- Let the guide add and edit merchandise names, descriptions, USD prices, and uploaded photos; replace photos; save drafts; publish or hide items. The public Merch page shows only published items and remains empty until the guide supplies items. Do not add sample merchandise or checkout.
+- Accept bounded, decoded JPEG/PNG photos with server-generated filenames. Draft previews require guide access. Public photo routes expose only current published item images.
+- Persist guide-managed prices, merchandise, and images locally across restarts, using an ignored `.data/` folder with documented backup/relocation. Sessions and inquiries retain their original in-memory lifetime. Include the complete implementation in the repository; runtime guide data is not committed.
+
 ### Runnable repository, booking phone, and Merch update — 2026-10-18
 
 - Commit the current runnable demo, local assets and licenses, editable content, setup/run scripts, Maven build configuration, existing verification sources, and documentation to the repository’s `main` branch and push it to origin. Tool downloads, generated classes/packages, logs, inquiry data, and local secrets are not source artifacts.
@@ -78,8 +87,8 @@ The primary navigation appears on every public page in this order:
 | About | Direct link | About landing page, linking to Seasonal Trips, Bass Fishing, and Guide’s Origin |
 | Client Testimonials | Direct link; no dropdown | Client/trip photo testimonials with horizontal automatic playback |
 | Book a Trip | Direct link | Online/call booking landing page with Half-Day, Full-Day, Electronics Set-up, and lake recommendation entry points |
+| Merch | Direct link | Published merchandise, or the coming-soon state when no items are published |
 | FAQ | Direct link | License, equipment, preparation, instruction, season, and booking answers |
-| Merch | Direct link | Coming-soon page with no products |
 
 ### Proposed routes
 
@@ -211,7 +220,7 @@ FAQ has a dedicated page and navigation tab. Preparation and policy details also
 
 #### Acceptance criteria
 
-- [x] Every public page shows Home, Lakes, About, Client Testimonials, Book a Trip, FAQ, and Merch in that order.
+- [x] Every public page shows Home, Lakes, About, Client Testimonials, Book a Trip, Merch, and FAQ in that order.
 - [x] Every tab is a direct link, with the current page or section indicated visually and accessibly.
 - [x] Lakes, About, and Book a Trip open landing pages linking to their deeper destinations.
 - [x] On small screens, tabs stay visible and scroll horizontally where needed.

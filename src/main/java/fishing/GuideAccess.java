@@ -12,7 +12,8 @@ final class GuideAccess {
     private static final int SESSION_SECONDS = 8 * 60 * 60;
     private final byte[] credentials;
     private final SecureRandom random = new SecureRandom();
-    private final Map<String, Instant> sessions = new LinkedHashMap<>();
+    private record Session(Instant expires, String csrf) {}
+    private final Map<String, Session> sessions = new LinkedHashMap<>();
 
     GuideAccess(String password) {
         if (password == null || password.isBlank()) throw new IllegalArgumentException("Guide password must not be blank.");
@@ -21,9 +22,9 @@ final class GuideAccess {
 
     synchronized boolean authorized(String cookies) {
         String token = token(cookies);
-        Instant expires = sessions.get(token);
-        if (expires == null) return false;
-        if (expires.isAfter(Instant.now())) return true;
+        Session session = sessions.get(token);
+        if (session == null) return false;
+        if (session.expires().isAfter(Instant.now())) return true;
         sessions.remove(token);
         return false;
     }
@@ -32,14 +33,21 @@ final class GuideAccess {
         byte[] supplied = (username + ":" + password).getBytes(StandardCharsets.UTF_8);
         if (!MessageDigest.isEqual(credentials, supplied) || !username.equals("guide")) return null;
         Instant now = Instant.now();
-        sessions.values().removeIf(expires -> !expires.isAfter(now));
+        sessions.values().removeIf(session -> !session.expires().isAfter(now));
         sessions.remove(token(previousCookies));
         while (sessions.size() >= 128) sessions.remove(sessions.keySet().iterator().next());
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        sessions.put(token, now.plusSeconds(SESSION_SECONDS));
+        String token = randomToken();
+        sessions.put(token, new Session(now.plusSeconds(SESSION_SECONDS), randomToken()));
         return cookie(token, SESSION_SECONDS);
+    }
+    synchronized String csrf(String cookies) { return authorized(cookies) ? sessions.get(token(cookies)).csrf() : ""; }
+    synchronized boolean validCsrf(String cookies, String supplied) {
+        String expected = csrf(cookies);
+        return !expected.isEmpty() && supplied != null && MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII), supplied.getBytes(StandardCharsets.UTF_8));
+    }
+    private String randomToken() {
+        byte[] bytes = new byte[32]; random.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     synchronized String signOut(String cookies) {

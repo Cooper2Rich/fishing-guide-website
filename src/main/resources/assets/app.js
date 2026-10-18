@@ -1,5 +1,6 @@
 "use strict";
 document.documentElement.classList.add("js");
+document.querySelector("#guide-errors")?.focus();
 
 function enhanceGallery(gallery) {
   const viewport = gallery.querySelector("[data-gallery-viewport]");

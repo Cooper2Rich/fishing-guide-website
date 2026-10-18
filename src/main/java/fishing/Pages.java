@@ -19,7 +19,7 @@ public final class Pages {
     public String navigation(String path) {
         StringBuilder nav = new StringBuilder("<nav id=\"primary-navigation\" class=\"site-nav\" aria-label=\"Main navigation\"><ul>");
         for (var entry : List.of(Map.entry("/", "Home"), Map.entry("/lakes", "Lakes"), Map.entry("/about", "About"),
-            Map.entry("/testimonials", "Client Testimonials"), Map.entry("/book-a-trip", "Book a Trip"), Map.entry("/faq", "FAQ"), Map.entry("/merch", "Merch")))
+            Map.entry("/testimonials", "Client Testimonials"), Map.entry("/book-a-trip", "Book a Trip"), Map.entry("/merch", "Merch"), Map.entry("/faq", "FAQ")))
             nav.append("<li>").append(navLink(entry.getKey(), entry.getValue(), path)).append("</li>");
         return nav.append("</ul></nav>").toString();
     }
@@ -54,6 +54,7 @@ public final class Pages {
         values.put("halfDayPrice", catalog.tripPackage("half-day", "crappie").orElseThrow().price());
         values.put("fullDayPrice", catalog.tripPackage("full-day", "crappie").orElseThrow().price());
         values.put("electronicsPrice", catalog.tripPackage("electronics-setup", "electronics").orElseThrow().price());
+        values.put("whiteBassPrice", catalog.tripPackage("half-day", "white-bass-hybrids").orElseThrow().price());
         values.put("extraOne", catalog.text("party.extra-one")); values.put("extraTwo", catalog.text("party.extra-two"));
         return values;
     }
@@ -71,9 +72,20 @@ public final class Pages {
         return template("book", values);
     }
     public String faq() {
-        return template("faq", Map.of("license", new TripRequirements(catalog).general(), "phone", text("service.phone"), "phoneLink", text("service.phone-link")));
+        var values = tripPrices();
+        values.put("license", new TripRequirements(catalog).general());
+        values.put("phone", text("service.phone")); values.put("phoneLink", text("service.phone-link"));
+        return template("faq", values);
     }
-    public String merch() { return template("merch", Map.of()); }
+    public String merch() {
+        var products = catalog.data().published();
+        if (products.isEmpty()) return template("merch", Map.of());
+        String cards = products.stream().map(p -> "<article class=\"merch-card\"><img src=\"/merch-images/" + escape(p.image())
+            + "\" alt=\"" + escape(p.name()) + "\" loading=\"lazy\"><div><h2>" + escape(p.name()) + "</h2><p class=\"merch-price\">"
+            + p.price() + "</p><p>" + escape(p.description()) + "</p></div></article>").collect(Collectors.joining());
+        return "<section class=\"page-heading container\"><p class=\"eyebrow\">TYSON RICH OUTDOORS</p><h1>Merch.</h1><p class=\"page-description\">Cast. Hook. Remember.</p></section>"
+            + "<section class=\"container merch-grid\" aria-label=\"Merchandise\">" + cards + "</section>";
+    }
     public String otherWaters(Map<String, String> fields, Map<String, String> errors) {
         return new LakeRecommendationPage(catalog).render(fields, errors);
     }
@@ -197,11 +209,11 @@ public final class Pages {
     }
     public String guide(List<Inquiries.Inquiry> inquiries) {
         return "<section class=\"container guide-inbox\"><div class=\"guide-toolbar\"><p class=\"eyebrow\">GUIDE WORKSPACE</p>"
-            + "<form action=\"/guide/logout\" method=\"post\"><button class=\"button button-secondary\" type=\"submit\">Sign out</button></form></div><h1>Guide inquiry inbox</h1>"
+            + "<form action=\"/guide/logout\" method=\"post\"><button class=\"button button-secondary\" type=\"submit\">Sign out</button></form></div>" + GuidePages.tabs("/guide") + "<h1>Guide inquiry inbox</h1>"
             + "<p>Review incoming trip requests. All inquiries are unconfirmed and clear when the demo restarts.</p>"
             + "<p>" + inquiries.size() + (inquiries.size() == 1 ? " inquiry" : " inquiries") + "</p>"
             + (inquiries.isEmpty() ? "<div class=\"guide-empty\"><span class=\"eyebrow\">READY FOR YOUR NEXT DAY OUT</span><h2>No inquiries yet.</h2><p>New trip requests will appear here.</p>"
-                + "<a class=\"button button-primary\" href=\"/book-a-trip/half-day\">Create a demo inquiry <span aria-hidden=\"true\">↗</span></a></div>"
+            + "<a class=\"button button-primary\" href=\"/book-a-trip/half-day\">Create a demo inquiry <span aria-hidden=\"true\">↗</span></a></div>"
             : inquiries.stream().map(i -> "<article><h2>" + escape(i.name()) + " — " + escape(i.request().label()) + "</h2>" + inquiryDetails(i) + "</article>").collect(Collectors.joining()))
             + "</section>";
     }

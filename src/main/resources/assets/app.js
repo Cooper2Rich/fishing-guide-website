@@ -94,7 +94,7 @@ if (form) {
     const party = Number.isInteger(supplied) && supplied >= 1 && supplied <= 4 ? supplied : 2;
     const extra = fishing ? party === 3 ? extraOne : party === 4 ? extraTwo : 0 : 0;
     const total = base + extra;
-    document.querySelector("#package-summary").textContent = label + " · $" + total + " USD · Guide confirmation required.";
+    document.querySelector("#package-summary").textContent = label + " · $" + total + " USD · I’ll confirm the details with you.";
     document.querySelector("#summary-title").textContent = label;
     document.querySelector("#summary-price").textContent = "$" + total;
     if (fishing) {
@@ -116,7 +116,7 @@ if (form) {
         const recommendation = document.createElement("a");
         recommendation.href = "/lakes/other-texas";
         recommendation.textContent = "send a lake recommendation";
-        help.append(recommendation, " for Tyson to review first.");
+        help.append(recommendation, " for me to review first.");
       }
       lakeHelp.replaceChildren(help);
       document.querySelector("#summary-base-price").textContent = "$" + base;

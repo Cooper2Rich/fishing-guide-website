@@ -30,7 +30,7 @@ final class TripRequirements {
 
     String booking(String selectedLake, boolean fishing, String type) {
         StringBuilder result = new StringBuilder("<section class=\"trip-requirements\" aria-labelledby=\"requirements-title\"><p class=\"eyebrow\">TEXAS WATERS</p><h3 id=\"requirements-title\">Before your trip</h3>");
-        if (!fishing) result.append("<p>Tyson comes aboard your boat in the Athens, Texas area. Confirm the launch or meeting point and share your boat and electronics details. If you also plan to fish, the relevant Texas license and lake rules apply.</p>");
+        if (!fishing) result.append("<p>I’ll come aboard your boat in the Athens, Texas area. Confirm the launch or meeting point and share your boat and electronics details. If you also plan to fish, the relevant Texas license and lake rules apply.</p>");
         // Both variants remain available for instant experience changes; only the relevant one is visible.
         result.append("<div data-general-requirements=\"standard\"").append(Catalog.seasonal(type) ? " hidden" : "").append(">").append(general()).append("</div>")
             .append("<div data-general-requirements=\"seasonal\"").append(Catalog.seasonal(type) ? "" : " hidden").append(">").append(general("crappie")).append("</div><div id=\"lake-requirements\">");
@@ -41,6 +41,6 @@ final class TripRequirements {
             .append(lake.slug().equals(selectedLake) ? " open" : "").append("><summary>").append(escape(lake.name())).append(" requirements</summary>")
             .append(lake(lake)).append("</details>");
         }
-        return result.append("</div><p class=\"requirements-date\">TPWD guidance checked October 17, 2026. Review current rules and access before your trip. Meeting arrangements are confirmed by Tyson.</p></section>").toString();
+        return result.append("</div><p class=\"requirements-date\">TPWD guidance checked October 17, 2026. Review current rules and access before your trip. Meeting arrangements are confirmed with me.</p></section>").toString();
     }
 }

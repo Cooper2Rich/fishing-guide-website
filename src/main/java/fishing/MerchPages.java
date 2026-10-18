@@ -20,7 +20,7 @@ final class MerchPages {
             + "\"><img src=\"/merch-images/" + p.image() + "\" alt=\"" + escape(p.name()) + "\" loading=\"lazy\"></a><div><h2><a href=\"/merch/item?id=" + p.id()
             + "\">" + escape(p.name()) + "</a></h2><p class=\"merch-price\">" + p.price() + "</p><p>" + escape(p.description()) + "</p>"
             + "<a class=\"text-link\" href=\"/merch/item?id=" + p.id() + "\">" + (p.colors().isEmpty() && p.sizes().isEmpty() ? "View item" : "Choose options") + " ↗</a></div></article>").collect(Collectors.joining());
-        return header("Made for your next adventure.", "Gear from Tyson Rich Outdoors. Send an unpaid order and Tyson will confirm availability and arrangements with you.", count)
+        return header("Made for your next adventure.", "Gear from Tyson Rich Outdoors. Send me an unpaid order and I’ll confirm availability and arrangements with you.", count)
             + (cards.isEmpty() ? empty("Something good is on the way.", "New merchandise will appear here when it’s ready.", "/", "Back to Home") : "<div class=\"merch-grid\">" + cards + "</div>") + "</section>";
     }
     String product(SiteData.Product p, ShoppingCart.Session s, int count, Map<String, String> fields, String error) {
@@ -39,11 +39,11 @@ final class MerchPages {
             + select("color", "Color", p.colors(), fields.getOrDefault("color", "")) + select("size", "Size", p.sizes(), fields.getOrDefault("size", ""))
             + "<div class=\"field quantity-field\"><label for=\"quantity\">Quantity</label><input type=\"number\" id=\"quantity\" name=\"quantity\" min=\"1\" max=\"20\" step=\"1\" required value=\""
             + escape(fields.getOrDefault("quantity", "1")) + "\"></div><button class=\"button button-primary\" type=\"submit\">Add to cart ↗</button></form>"
-            + "<div class=\"shop-note\"><strong>Your order, personally confirmed.</strong><p>No payment is collected online. Tyson confirms availability, payment, and pickup or delivery arrangements directly.</p></div>"
+            + "<div class=\"shop-note\"><strong>Your order, personally confirmed.</strong><p>No payment is collected online. I’ll confirm availability, payment, and pickup or delivery arrangements directly.</p></div>"
             + "<a class=\"text-link\" href=\"/merch\">← All merchandise</a></div></div></section>";
     }
     String cart(ShoppingCart.Session s, ShoppingCart.Quote quote, String message, String error) {
-        String head = header("Your cart.", "Choose your favorites. Tyson takes care of the next steps with you.", quote.count()) + notice(message) + error(error);
+        String head = header("Your cart.", "Choose your favorites. I’ll take care of the next steps with you.", quote.count()) + notice(message) + error(error);
         if (quote.items().isEmpty()) return head + empty("Your next adventure starts here.", "Your cart is empty. Browse the latest merchandise to add an item.", "/merch", "Explore merchandise") + "</section>";
         StringBuilder items = new StringBuilder();
         for (ShoppingCart.Item item : quote.items()) {
@@ -62,39 +62,39 @@ final class MerchPages {
                 .append("<strong class=\"cart-line-total\">").append(item.valid() ? money(item.total()) : "Unavailable").append("</strong></article>");
         }
         String summary = "<aside class=\"shop-summary\"><p class=\"eyebrow\">YOUR ORDER</p><h2>Ready when you are.</h2><div class=\"shop-total\"><span>Item subtotal</span><strong>" + money(quote.total())
-            + "</strong></div><p>USD. Any applicable tax or delivery costs will be confirmed by Tyson before payment. No payment is collected here.</p>"
+            + "</strong></div><p>USD. Any applicable tax or delivery costs will be confirmed with me before payment. No payment is collected here.</p>"
             + (quote.ready() ? "<a class=\"button button-primary\" href=\"/merch/checkout\">Continue to checkout ↗</a>" : "<p class=\"shop-problem\">Remove unavailable selections to continue.</p>")
             + "<a class=\"text-link\" href=\"/merch\">Continue shopping</a></aside>";
         return head + "<div class=\"cart-layout\"><div class=\"cart-items\">" + items + "</div>" + summary + "</div></section>";
     }
     String checkout(ShoppingCart.Session s, ShoppingCart.Quote quote, Map<String, String> fields, Map<String, String> errors) {
-        String head = header("Let’s make it yours.", "Send your order to Tyson. He’ll call to confirm availability and arrange payment and fulfillment.", quote.count());
+        String head = header("Let’s make it yours.", "Send me your order. I’ll call to confirm availability and arrange payment and fulfillment.", quote.count());
         if (!quote.ready()) return head + error("Your cart needs attention before checkout.") + "<a class=\"button button-primary\" href=\"/merch/cart\">Review cart ↗</a></section>";
         String errorList = errors.isEmpty() ? "" : "<section class=\"shop-errors\" id=\"shop-errors\" tabindex=\"-1\" role=\"alert\"><h2>Check your order.</h2><ul>"
             + errors.values().stream().map(v -> "<li>" + escape(v) + "</li>").collect(Collectors.joining()) + "</ul></section>";
         return head + "<div class=\"cart-layout\"><div class=\"checkout-details\">" + errorList
             + "<form action=\"/merch/checkout\" method=\"post\" class=\"checkout-form\">" + hidden("csrf", s.csrf) + hidden("checkout", s.checkoutKey) + hidden("quote", quote.fingerprint())
-            + "<h2>How can Tyson reach you?</h2><div class=\"form-grid\">"
+            + "<h2>How can I reach you?</h2><div class=\"form-grid\">"
             + field("name", "Your name", "text", "name", 100, fields, errors) + field("phone", "Phone number", "tel", "tel", 40, fields, errors)
             + field("email", "Email address", "email", "email", 254, fields, errors)
             + "<div class=\"field field-wide\"><label for=\"order-notes\">Order notes <span>Optional</span></label><textarea id=\"order-notes\" name=\"notes\" rows=\"3\" maxlength=\"1000\">" + escape(fields.getOrDefault("notes", ""))
-            + "</textarea><p class=\"field-help\">Questions or pickup preferences? Leave them here. Tyson will confirm the arrangements.</p></div></div>"
+            + "</textarea><p class=\"field-help\">Questions or pickup preferences? Leave them here. I’ll confirm the arrangements.</p></div></div>"
             + "<label class=\"shop-acknowledge\"><input type=\"checkbox\" name=\"acknowledge\" value=\"yes\" required" + (fields.getOrDefault("acknowledge", "").equals("yes") ? " checked" : "")
-            + "> I understand this is an unpaid order request and Tyson must confirm it.</label><button class=\"button button-primary\" type=\"submit\">Send unpaid order to Tyson ↗</button>"
-            + "<p class=\"field-help\">Your contact details go to Tyson’s private guide workspace. Nothing is charged or confirmed automatically.</p></form></div>"
+            + "> I understand this is an unpaid order request that requires guide confirmation.</label><button class=\"button button-primary\" type=\"submit\">Send unpaid order ↗</button>"
+            + "<p class=\"field-help\">Your contact details come directly to my private guide workspace. Nothing is charged or confirmed automatically.</p></form></div>"
             + summary(quote.lines(), quote.total(), "Order request") + "</div><a class=\"text-link\" href=\"/merch/cart\">← Back to cart</a></section>";
     }
     String receipt(MerchOrders.Order o, int count) {
-        return header("You’re on Tyson’s list.", "Your unpaid order request has been received. Tyson will contact you to confirm the details.", count)
+        return header("Your request is with me.", "Your unpaid order request has been received. I’ll contact you to confirm the details.", count)
             + "<div class=\"cart-layout\"><div class=\"shop-receipt\"><p class=\"pill\">UNPAID · REQUIRES CONFIRMATION</p><h2>Thanks, " + escape(o.name()) + ".</h2>"
-            + "<p>Order reference <strong>" + o.reference() + "</strong></p><p>Tyson can reach you at <strong>" + escape(o.phone()) + "</strong> or <strong>" + escape(o.email())
+            + "<p>Order reference <strong>" + o.reference() + "</strong></p><p>I can reach you at <strong>" + escape(o.phone()) + "</strong> or <strong>" + escape(o.email())
             + "</strong>. Availability, any applicable taxes or delivery charges, and payment arrangements will be confirmed directly.</p><p>No payment has been collected.</p>"
             + "<a class=\"button button-primary\" href=\"/merch\">Keep exploring ↗</a></div>" + summary(o.lines(), o.total(), "Request received") + "</div></section>";
     }
     static String summary(List<MerchOrders.Line> lines, long total, String title) {
         return "<aside class=\"shop-summary\"><p class=\"eyebrow\">" + escape(title) + "</p><h2>The details.</h2><ul class=\"order-lines\">"
             + lines.stream().map(l -> "<li><div><strong>" + escape(l.name()) + " × " + l.quantity() + "</strong><span>" + escape(l.options()) + "</span></div><span>" + money(l.total()) + "</span></li>").collect(Collectors.joining())
-            + "</ul><div class=\"shop-total\"><span>Item subtotal</span><strong>" + money(total) + "</strong></div><p>USD · Unpaid. Tyson confirms the final total and fulfillment before payment.</p></aside>";
+            + "</ul><div class=\"shop-total\"><span>Item subtotal</span><strong>" + money(total) + "</strong></div><p>USD · Unpaid. I’ll confirm the final total and fulfillment before payment.</p></aside>";
     }
     static String hidden(String name, String value) { return "<input type=\"hidden\" name=\"" + name + "\" value=\"" + escape(value) + "\">"; }
     static String error(String message) { return message.isEmpty() ? "" : "<p class=\"shop-errors\" id=\"shop-errors\" tabindex=\"-1\" role=\"alert\">" + escape(message) + "</p>"; }

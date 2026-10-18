@@ -10,7 +10,7 @@ final class GuidePages {
     GuidePages(Catalog catalog) { this.catalog = catalog; }
     static String tabs(String active) {
         StringBuilder nav = new StringBuilder("<nav class=\"guide-tabs\" aria-label=\"Guide workspace\">");
-        for (var entry : List.of(Map.entry("/guide", "Inquiries"), Map.entry("/guide/prices", "Trip prices"), Map.entry("/guide/merch", "Merchandise"), Map.entry("/guide/orders", "Orders")))
+        for (var entry : List.of(Map.entry("/guide", "Inquiries"), Map.entry("/guide/prices", "Trip prices"), Map.entry("/guide/testimonials", "Testimonials"), Map.entry("/guide/merch", "Merchandise"), Map.entry("/guide/orders", "Orders")))
             nav.append("<a href=\"").append(entry.getKey()).append("\"").append(entry.getKey().equals(active) ? " aria-current=\"page\"" : "").append(">").append(entry.getValue()).append("</a>");
         return nav.append("</nav>").toString();
     }

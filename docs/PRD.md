@@ -1,5 +1,7 @@
 # Product Requirements Document: Fishing guide service website demo
 
+For current design/content planning of the live website, use the new [Website Design PRD](WEBSITE-DESIGN-PRD.md). This earlier document retains its requirement IDs and technical implementation history.
+
 - **Status:** Modern demo with client identity, Texas destinations, rates, and personal electronics trips implemented; automated verification not rerun for this update
 - **Source:** “Plan fishing guide website” task; current conversation, including the detailed navigation/page request and approval of JavaScript for interactions
 - **Last updated:** 2026-10-18

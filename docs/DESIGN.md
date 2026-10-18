@@ -1,16 +1,20 @@
 # Modern demo redesign
 
+The editable product/design brief for the live website is now [WEBSITE-DESIGN-PRD.md](WEBSITE-DESIGN-PRD.md). It captures the complete current experience and open content decisions without choosing implementation languages.
+
+Public narration uses Tyson’s first-person voice: “I,” “me,” and “my.” The business name remains intact, client quotations retain their own perspective, and customer acknowledgment labels stay written from the customer’s viewpoint. Testimonials now have one photo and a short caption/transcript, editable in the private guide workspace. Two explicitly labeled representative-photo entries demonstrate scrolling until real client stories are supplied.
+
 The latest user feedback replaces the earlier no-CSS constraint. The requested direction is a modern, Vercel-inspired interface with clean visual hierarchy, clear navigation, and seamless transitions. The implementation keeps the existing Java server and booking validation and rebuilds the presentation in plain HTML, local CSS, and JavaScript.
 
 ## Design decisions
 
 - Large, tightly spaced Geist headlines, the supplied logo’s black/white/lime palette, generous whitespace, fine borders, and consistent controls.
-- A compact sticky header with accessible dropdowns and a dedicated phone navigation drawer.
+- A compact sticky header with direct Home, Lakes, About, Client Testimonials, Book a Trip, Merch, and FAQ tabs. Narrow screens retain visible, horizontally scrollable tabs.
 - An editorial homepage: introduction, actual lake photographs, Texas destinations, trip types, guide story, and booking entry point.
 - Booking follows a visible sequence: choose an experience, supply details, review policies. Selecting a package updates its state and a live summary while retaining typed contact details. Desktop summary stays in view; phone layout adapts to one column.
 - Native scrolling galleries replace iframes. Complete image/caption groups scroll together. Playback, focus/hover pause, manual controls, and reduced motion remain supported.
 - Native cross-document view transitions provide a short fade where supported. Hover and menu transitions remain restrained. Reduced motion disables animation and automatic playback by default.
-- No invented credentials, star ratings, client counts, or endorsements. Rates and destinations were supplied by the client. The guide story and real client testimonials remain pending. All current website photographs are sourced real photography.
+- No invented credentials, star ratings, client counts, or endorsements. Rates and destinations were supplied by the client. The guide story and real client testimonials remain pending; labeled placeholders demonstrate the testimonial gallery. All current website photographs are sourced real photography or uploaded by the guide.
 
 The reference direction was the user's description and the [Vercel website](https://vercel.com/). The layout and fishing identity are original to this demo.
 

@@ -1,5 +1,7 @@
 # Tyson Rich Outdoors demo
 
+For planning the live website, edit the new [Website Design PRD](docs/WEBSITE-DESIGN-PRD.md). It captures the current branding, first-person voice, pages, rates, customer journeys, guide workspace, and open launch decisions in product/design language. The earlier technical [PRD](docs/PRD.md) remains available as implementation history.
+
 A locally runnable implementation of [the PRD](docs/PRD.md), built with HTML, local CSS, Java 21, and plain JavaScript. The modern responsive design uses the supplied logo, “Cast. Hook. Remember.” brand message, local Geist typography, real lake photography, and a guided inquiry flow. No JavaScript framework, database, or application dependencies are required. The name, logo, phone, Texas destinations, and prices were supplied by the client; Tyson’s personal story is pending.
 
 ## Default services and destinations
@@ -55,12 +57,13 @@ Inquiries are held in memory, up to 500 entries. They disappear when the server 
 
 ### Edit prices and merchandise
 
-After signing in, use the **Inquiries**, **Trip prices**, **Merchandise**, and **Orders** workspace tabs:
+After signing in, use the **Inquiries**, **Trip prices**, **Testimonials**, **Merchandise**, and **Orders** workspace tabs:
 
 - `/guide/prices`: edit half-day/full-day bass and crappie rates, the separate White Bass / Hybrids half-day rate, electronics set-up, and the two additional-angler tiers. Prices are whole USD amounts. Saved changes immediately feed public pages, policies, FAQs, booking summaries, and new inquiry totals. Previously accepted inquiries keep their original package prices.
 - `/guide/merch`: add a name, USD price, description, and one to six JPEG/PNG photos. Add optional comma-separated colors and sizes (up to 20 of each, 40 characters per choice); the same price applies to every combination. Customers must select each offered option. Save a draft or select **Show this item on the public Merch page**. Existing photos remain unless their **Remove photo** checkbox is selected; new photos append after those kept. The first kept photo is the cover. Photos are validated by decoded format and dimensions. Limits: 8 MB per photo, 24 MB per upload, 20 megapixels, 8,000 pixels per side, and 100 items. No sample products have been added.
 - **Archive** immediately hides an item from customers while retaining its details, options, and photos. **Restore as draft** returns it to the active collection without publishing it. **Delete** opens a separate confirmation page, then permanently removes the item record. Previous order snapshots remain readable. Unreferenced uploads are retained locally for recovery, but cannot be served through public or private photo routes.
 - `/guide/orders`: review customer contact details, quantities, selected options, and original item prices. Mark follow-up status **New**, **Contacted**, **Completed**, or **Cancelled**. These are internal workflow labels; they do not collect payment or send customer messages. All `/guide` routes, including action endpoints, order records, and private images, require the guide login.
+- `/guide/testimonials`: add or edit a client name/story title (80 characters), a short caption/transcript (500 characters), and exactly one JPEG/PNG photo. Leave the upload empty when editing to keep the existing photo. Save drafts or publish, and mark demo entries explicitly. Photos use the same 8 MB / 20 megapixel validation as merchandise. Saved entries survive restart. Two labeled demo entries use the existing real family and Lake Athens photos to demonstrate scrolling; they are not presented as client reviews or guided-trip photographs. Edit or hide them when authentic client content is supplied.
 
 Guide edits survive restart in `.data/site.properties` and `.data/uploads/`; unpaid merchandise orders persist separately in `.data/orders.properties`. Existing one-photo merchandise records load without resetting their content or images. `run.ps1` fixes this folder next to the checkout; when running the JAR directly, `.data/` is relative to the working directory. `DEMO_DATA_DIR` overrides the location. **Back up the entire data folder** when moving the demo to another computer. Runtime settings, uploaded photos, and customer order/contact records are not pushed to Git. Replaced photos stay on disk for recovery, but are not served publicly. Draft/archived current private previews require the guide session; public image URLs work only for current published, unarchived items.
 
@@ -92,7 +95,7 @@ Reports: `target/surefire-reports/`; process startup evidence: `target/startup-v
 
 Edit `src/main/resources/content.properties` for identity, phone text, lake descriptions, requirements and official links, image assignments, testimonials, the three service base rates, additional-angler tiers, schedule text, equipment, policies, and the gallery interval in milliseconds. Prices come from this catalog for pages, validation, and receipts. Images live in `src/main/resources/assets/`; register approved replacements in the catalog using lowercase names with letters, numbers, and hyphens. Templates live in `src/main/resources/templates/`. Restart after edits.
 
-The supplied phone number has clickable `tel:` links. The public testimonial list is empty, and Tyson’s story is marked coming soon. Gallery examples exist only inside verification fixtures. Historical automated navigation checks target the previous dropdown layout and need updating before a future verification run; no tests were added or run for the direct-tab update.
+The supplied phone number has clickable `tel:` links. The testimonial gallery contains two clearly labeled demo placeholders, and Tyson’s story is marked coming soon. The guide can replace or hide the placeholders and add real client stories. Historical automated navigation checks target the previous dropdown layout and need updating before a future verification run; no tests were added or run for the direct-tab update.
 
 ## Real photographs
 
@@ -111,6 +114,7 @@ The generated images have been removed. Photographs are stored locally, and auth
 - `ShoppingCart` and `MerchPages`: separate customer sessions, server-priced cart, option selection, unpaid checkout, and private receipts.
 - `MerchOrders` and `GuideOrdersPage`: atomic private order storage, price snapshots, and guide follow-up statuses.
 - `GuideMerchPage`: multiple photos, colors/sizes, archive/restore, and confirmed deletion.
+- `TestimonialsPage`: public one-photo stories and a login-protected photo/caption editor with explicit demo labels.
 - `Pages` and HTML templates: document rendering with escaped visitor input.
 - `BookingPage`: fishing and customer-boat electronics inquiry pages and pricing summaries.
 - `TripRequirements`: Texas license and lake guidance with official TPWD links.

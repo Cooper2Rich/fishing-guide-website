@@ -30,7 +30,7 @@ final class MerchOrders {
     synchronized Order accept(String key, Map<String, String> fields, List<Line> lines) throws IOException {
         var previous = orders.stream().filter(o -> o.checkoutKey().equals(key)).findFirst();
         if (previous.isPresent()) return previous.get();
-        if (orders.size() >= 2000) throw new IllegalArgumentException("The order inbox is full. Please call Tyson to order.");
+        if (orders.size() >= 2000) throw new IllegalArgumentException("The order inbox is full. Please call me to order.");
         UUID.fromString(key);
         if (lines.isEmpty() || lines.size() > 20 || !contactErrors(fields).isEmpty()) throw new IllegalArgumentException("Check your order details.");
         Order order = new Order(UUID.randomUUID().toString(), key, Instant.now(), fields.get("name"), fields.get("email"), fields.get("phone"),
@@ -51,7 +51,7 @@ final class MerchOrders {
         if (name.isBlank() || name.length() > 100) errors.put("name", "Enter your name, up to 100 characters.");
         if (email.length() > 254 || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) errors.put("email", "Enter a valid email address.");
         long digits = phone.chars().filter(Character::isDigit).count();
-        if (phone.length() > 40 || digits < 7 || !phone.matches("[+0-9(). xX-]+")) errors.put("phone", "Enter a phone number Tyson can call, including the area code.");
+        if (phone.length() > 40 || digits < 7 || !phone.matches("[+0-9(). xX-]+")) errors.put("phone", "Enter a phone number where I can reach you, including the area code.");
         if (fields.getOrDefault("notes", "").length() > 1000) errors.put("notes", "Keep your notes within 1,000 characters.");
         return Map.copyOf(errors);
     }

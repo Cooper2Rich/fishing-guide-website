@@ -93,9 +93,9 @@ public final class Pages {
         }).collect(Collectors.joining());
         return template("lake", Map.of("lake", escape(lakeName(lake)), "overview", escape(lake.overview()), "slug", escape(lake.slug()),
             "types", lake.types().stream().map(t -> link(Catalog.seasonal(t) ? "/about/seasonal-trips#" + t : "/about/" + t + "-fishing", Catalog.experienceLabel(t))).collect(Collectors.joining(" · ")),
-            "tripDescription", escape(lake.slug().equals("purtis-creek") ? "Learn a new approach or master this lake on a bass fishing trip. Choose a half-day or full day, and tell Tyson what you have in mind."
+            "tripDescription", escape(lake.slug().equals("purtis-creek") ? "Learn a new approach or master this lake on a bass fishing trip. Choose a half-day or full day, and tell me what you have in mind."
                 : lake.slug().equals("cedar-creek") ? "Choose a half-day or full-day bass or spring crappie trip. Seasonal White Bass / Hybrids half-day trips are also offered here. Bring the family and enjoy time catching fish together."
-                : "Choose a half-day or full-day bass trip, or bring the family for spring crappie fishing. Tyson will help plan your time on Lake Athens."),
+                : "Choose a half-day or full-day bass trip, or bring the family for spring crappie fishing. I’ll help plan your time on Lake Athens."),
             "gallery", gallery(lakeName(lake) + " trip gallery", figures),
             "location", escape(catalog.text("lake." + lake.slug() + ".location")), "requirements", new TripRequirements(catalog).lake(lake)));
     }
@@ -107,7 +107,7 @@ public final class Pages {
         values.put("photoLabel", type.equals("bass") ? "CEDAR CREEK RESERVOIR · TEXAS" : "LAKE ATHENS · TEXAS");
         values.put("description", type.equals("crappie")
             ? "Springtime bites. Shared smiles. Bring the family for crappie fishing on Cedar Creek or Lake Athens."
-            : "Learn a new approach or master a lake. Build confidence with a technique or get to know the water with Tyson.");
+            : "Learn a new approach or master a lake. Build confidence with a technique or get to know the water with me.");
         values.put("approachTitle", type.equals("crappie") ? "Good company." : "Learn a new approach.");
         values.put("approachSubtitle", type.equals("crappie") ? "Great fish stories." : "Or master a lake.");
         values.put("expectations", type.equals("crappie")
@@ -139,7 +139,11 @@ public final class Pages {
                 + "<p class=\"trip-description\">" + escape(trip.description()) + "</p>"
                 + "</figcaption></figure>";
         }).collect(Collectors.joining());
-        return template("testimonials", Map.of("gallery", figures.isEmpty()
+        if (catalog.trips().isEmpty()) figures = TestimonialsPage.figures(catalog.data());
+        String introduction = catalog.data().testimonials().stream().anyMatch(t -> t.published() && t.placeholder())
+            ? "Demo entries below show the scrolling layout. They are not client reviews or photographs of my trips."
+            : "A few memories from time on the water together.";
+        return template("testimonials", Map.of("introduction", escape(introduction), "gallery", figures.isEmpty()
             ? "<div class=\"guide-empty\" data-gallery-empty><p class=\"eyebrow\">STORIES TO COME</p><h2>Real stories. Coming soon.</h2><p>Client testimonials and trip photographs will be added when supplied.</p></div>"
             : gallery("Client trip stories", figures)));
     }
@@ -159,8 +163,8 @@ public final class Pages {
         boolean recommendation = inquiry.request() instanceof Inquiries.LakeRequest;
         return "<section class=\"receipt-panel\"><span class=\"receipt-success\" aria-hidden=\"true\">✓</span><p class=\"eyebrow\">A GOOD DAY STARTS HERE</p>"
             + "<h1>" + (recommendation ? "Lake recommendation received" : "Demo inquiry received") + "</h1><p><strong>"
-            + (recommendation ? "Tyson will review your lake and determine whether a trip is possible. He can use the contact details below to discuss it with you."
-                : "This is an unconfirmed request. Availability and the trip require guide confirmation.") + "</strong></p>"
+            + (recommendation ? "I’ll review your lake and check whether a trip is possible, then use the details below to discuss it with you."
+                : "Your request is unconfirmed. I’ll confirm availability and the trip details with you before we head out.") + "</strong></p>"
             + "<p>No customer message has been sent. No payment has been collected.</p>" + inquiryDetails(inquiry)
             + (inquiry.request() instanceof Inquiries.TripRequest request && request.tripPackage().fishing() ? "<div class=\"receipt-requirements\"><h2>Before your trip</h2>"
                 + catalog.lake(request.lake()).map(lake -> new TripRequirements(catalog).lake(lake)).orElseGet(() -> new TripRequirements(catalog).general(request.tripPackage().type())) + "</div>" : "")
@@ -169,9 +173,9 @@ public final class Pages {
     }
     private String inquiryDetails(Inquiries.Inquiry inquiry) {
         String details = switch (inquiry.request()) {
-            case Inquiries.LakeRequest request -> "<dt>Request type</dt><dd>Lake recommendation · Awaiting Tyson’s review</dd>"
+            case Inquiries.LakeRequest request -> "<dt>Request type</dt><dd>Lake recommendation · Awaiting my review</dd>"
                 + "<dt>Requested lake</dt><dd>" + escape(request.lake())
-                + "</dd><dt>Next step</dt><dd>Tyson determines whether a trip can work and contacts the requester. No package, date, or rate has been agreed.</dd>";
+                + "</dd><dt>Next step</dt><dd>I’ll check whether a trip can work and contact you. No package, date, or rate has been agreed.</dd>";
             case Inquiries.TripRequest request -> tripDetails(request);
         };
         return "<dl class=\"inquiry-details\"><dt>Inquiry reference</dt><dd>" + escape(inquiry.id()) + "</dd><dt>Status</dt><dd>Unconfirmed request</dd>" + details
@@ -188,8 +192,8 @@ public final class Pages {
             + "<dt>Trip total</dt><dd>$" + request.totalDollars() + " USD</dd><dt>Schedule</dt><dd>" + escape(trip.hours())
             + "</dd><dt>Preferred date</dt><dd>" + request.date() + "</dd>"
             + (trip.fishing() ? "<dt>Number of anglers</dt><dd>" + request.partySize() + "</dd><dt>Fishing equipment</dt><dd>"
-                + (request.equipment().equals("personal") ? "Personal equipment requested — Tyson must approve. " + escape(request.equipmentNotes())
-                    : trip.type().equals("white-bass-hybrids") ? "Trip equipment to be confirmed with Tyson." : "Use the provided gear.") + "</dd>"
+                + (request.equipment().equals("personal") ? "Personal equipment requested — I’ll need to approve your equipment. " + escape(request.equipmentNotes())
+                    : trip.type().equals("white-bass-hybrids") ? "Trip equipment to be confirmed with me." : "Use the provided gear.") + "</dd>"
                 : "<dt>Service area</dt><dd>Your boat · Athens, Texas area</dd>")
             + "<dt>Preferred lake / location</dt><dd>" + escape(!trip.fishing() && request.lake().equals("other-texas") ? "Other Athens-area meeting point" : lake) + "</dd>"
             + (Catalog.seasonal(trip.type()) ? "<dt>Season &amp; waters</dt><dd>" + escape(catalog.text("experience." + trip.type() + ".note")) + "</dd>" : "");

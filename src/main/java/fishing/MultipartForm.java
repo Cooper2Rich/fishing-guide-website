@@ -12,7 +12,7 @@ final class MultipartForm {
     record Form(Map<String, String> fields, List<byte[]> photos) {}
     static Form read(String contentType, InputStream input) throws IOException {
         if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("multipart/form-data;"))
-            throw new IllegalArgumentException("Use the merchandise form to upload a photo.");
+            throw new IllegalArgumentException("Use the guide’s photo upload form.");
         var boundaryMatch = Pattern.compile("(?:^|;)\\s*boundary=(?:\"([^\"]+)\"|([^;\\s]+))", Pattern.CASE_INSENSITIVE).matcher(contentType);
         if (!boundaryMatch.find()) throw new IllegalArgumentException("The upload boundary is missing. Select your photo again.");
         String boundary = boundaryMatch.group(1) != null ? boundaryMatch.group(1) : boundaryMatch.group(2);
@@ -55,7 +55,7 @@ final class MultipartForm {
                 if (!SiteData.imageName(value) || remove.contains(value)) throw new IllegalArgumentException("Invalid photo removal.");
                 remove.add(value);
             } else {
-                if (!Set.of("csrf", "id", "name", "description", "price", "published", "colors", "sizes").contains(name) || valueEnd - valueStart > 4096)
+                if (!Set.of("csrf", "id", "name", "description", "price", "published", "colors", "sizes", "title", "transcript", "placeholder").contains(name) || valueEnd - valueStart > 4096)
                     throw new IllegalArgumentException("Invalid merchandise field.");
                 String value = new String(body, valueStart, valueEnd - valueStart, StandardCharsets.UTF_8).trim();
                 if (fields.putIfAbsent(name, value) != null) throw new IllegalArgumentException("Repeated merchandise field.");

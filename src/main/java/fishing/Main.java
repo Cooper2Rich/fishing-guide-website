@@ -86,7 +86,7 @@ public final class Main implements AutoCloseable {
                     else { exchange.getResponseHeaders().set("Allow", "POST"); error(exchange, 405, "Use the guide form", "Make changes from your guide workspace."); }
                     return;
                 }
-                if ((path.equals("/guide/prices") && method.equals("POST")) || path.equals("/guide/merch/save")) {
+                if ((path.equals("/guide/prices") && method.equals("POST")) || path.equals("/guide/merch/save") || path.equals("/guide/testimonials/save")) {
                     if (method.equals("POST")) guideEdit(exchange, path);
                     else { exchange.getResponseHeaders().set("Allow", "POST"); error(exchange, 405, "Use the merchandise form", "Save items from the guide workspace."); }
                     return;
@@ -106,7 +106,7 @@ public final class Main implements AutoCloseable {
                     exchange.getResponseHeaders().set("Allow", "GET, HEAD"); error(exchange, 405, "Method not allowed", "Use the links to explore this demo."); return;
                 }
                 if (path.startsWith("/assets/")) { asset(exchange, path); return; }
-                if (path.startsWith("/merch-images/") || path.startsWith("/guide/images/")) { merchandiseImage(exchange, path); return; }
+                if (path.startsWith("/merch-images/") || path.startsWith("/guide/images/") || path.startsWith("/testimonial-images/") || path.startsWith("/guide/testimonial-images/")) { merchandiseImage(exchange, path); return; }
                 Map<String, String> query = parameters(exchange.getRequestURI().getRawQuery());
                 if (path.equals("/guide/orders")) {
                     html(exchange, 200, "Merchandise orders", path, GuideOrdersPage.render(merchOrders.all(), guideAccess.csrf(exchange.getRequestHeaders().getFirst("Cookie")), query.containsKey("saved"))); return;
@@ -117,15 +117,16 @@ public final class Main implements AutoCloseable {
                     else html(exchange, 200, "Delete merchandise", "/guide/merch", GuideMerchPage.delete(product.get(), guideAccess.csrf(exchange.getRequestHeaders().getFirst("Cookie"))));
                     return;
                 }
-                if (path.equals("/guide/prices") || path.equals("/guide/merch")) {
+                if (path.equals("/guide/prices") || path.equals("/guide/merch") || path.equals("/guide/testimonials")) {
                     String cookies = exchange.getRequestHeaders().getFirst("Cookie");
                     if (!guideAccess.authorized(cookies)) { redirect(exchange, "/guide/login"); return; }
                     if (path.equals("/guide/merch") && query.containsKey("id") && catalog.data().product(query.get("id")).isEmpty()) {
                         error(exchange, 404, "Item not found", "Open Merchandise in the guide workspace to choose an item."); return;
                     }
-                    String body = path.equals("/guide/prices") ? guidePages.prices(guideAccess.csrf(cookies), Map.of(), Map.of(), query.containsKey("saved"))
-                        : guidePages.merchandise(guideAccess.csrf(cookies), Map.of("id", query.getOrDefault("id", "")), Map.of(), query.containsKey("saved"));
-                    html(exchange, 200, path.equals("/guide/prices") ? "Edit trip prices" : "Manage merchandise", path, body); return;
+                    if (path.equals("/guide/testimonials") && query.containsKey("id") && catalog.data().testimonial(query.get("id")).isEmpty()) {
+                        error(exchange, 404, "Testimonial not found", "Choose a story from Testimonials in the guide workspace."); return;
+                    }
+                    html(exchange, 200, "Guide workspace", path, guideEditor(path, guideAccess.csrf(cookies), Map.of("id", query.getOrDefault("id", "")), Map.of(), query.containsKey("saved"))); return;
                 }
                 if (path.equals("/")) { html(exchange, 200, "Home", path, pages.home()); return; }
                 if (path.equals("/lakes")) { html(exchange, 200, "East Texas Lakes", path, pages.lakes()); return; }
@@ -209,6 +210,8 @@ public final class Main implements AutoCloseable {
             error(exchange, 403, "Use the guide workspace", "Save your changes from this local website."); return;
         }
         boolean prices = path.equals("/guide/prices");
+        boolean testimonials = path.equals("/guide/testimonials/save");
+        String section = prices ? "/guide/prices" : testimonials ? "/guide/testimonials" : "/guide/merch";
         Map<String, String> fields = Map.of();
         try {
             List<byte[]> photos = List.of();
@@ -224,25 +227,32 @@ public final class Main implements AutoCloseable {
                 fields = form.fields(); photos = form.photos();
             }
             if (!guideAccess.validCsrf(cookies, fields.get("csrf"))) { error(exchange, 403, "Refresh the guide page", "Your form has expired. Reopen the guide workspace and try again."); return; }
-            Map<String, String> errors = prices ? guideEdits.prices(fields) : guideEdits.merchandise(fields, photos);
-            if (errors.isEmpty()) { redirect(exchange, prices ? "/guide/prices?saved=1" : "/guide/merch?saved=1"); return; }
-            guideEditError(exchange, cookies, prices, fields, errors, 422);
-        } catch (IllegalArgumentException e) { guideEditError(exchange, cookies, prices, fields, Map.of(prices ? "prices" : "photo", e.getMessage()), 422); }
+            Map<String, String> errors = prices ? guideEdits.prices(fields) : testimonials ? guideEdits.testimonial(fields, photos) : guideEdits.merchandise(fields, photos);
+            if (errors.isEmpty()) { redirect(exchange, section + "?saved=1"); return; }
+            guideEditError(exchange, cookies, section, fields, errors, 422);
+        } catch (IllegalArgumentException e) { guideEditError(exchange, cookies, section, fields, Map.of(prices ? "prices" : "photo", e.getMessage()), 422); }
         catch (IOException e) {
             System.err.println("Guide settings could not be saved: " + e.getMessage());
-            guideEditError(exchange, cookies, prices, fields, Map.of("storage", "Unable to save changes on this computer. Your previous settings are unchanged. Please try again."), 503);
+            guideEditError(exchange, cookies, section, fields, Map.of("storage", "Unable to save changes on this computer. Your previous settings are unchanged. Please try again."), 503);
         }
     }
-    private void guideEditError(HttpExchange exchange, String cookies, boolean prices, Map<String, String> fields, Map<String, String> errors, int status) throws IOException {
-        String path = prices ? "/guide/prices" : "/guide/merch";
-        String body = prices ? guidePages.prices(guideAccess.csrf(cookies), fields, errors, false) : guidePages.merchandise(guideAccess.csrf(cookies), fields, errors, false);
-        html(exchange, status, "Check your changes", path, body);
+    private String guideEditor(String path, String csrf, Map<String, String> fields, Map<String, String> errors, boolean saved) {
+        return switch (path) {
+            case "/guide/prices" -> guidePages.prices(csrf, fields, errors, saved);
+            case "/guide/testimonials" -> TestimonialsPage.editor(catalog.data(), csrf, fields, errors, saved);
+            default -> guidePages.merchandise(csrf, fields, errors, saved);
+        };
+    }
+    private void guideEditError(HttpExchange exchange, String cookies, String path, Map<String, String> fields, Map<String, String> errors, int status) throws IOException {
+        html(exchange, status, "Check your changes", path, guideEditor(path, guideAccess.csrf(cookies), fields, errors, false));
     }
     private void merchandiseImage(HttpExchange exchange, String path) throws IOException {
-        boolean privateImage = path.startsWith("/guide/images/");
+        boolean privateImage = path.startsWith("/guide/");
+        boolean testimonial = path.contains("testimonial-images/");
         if (privateImage && !guideAccess.authorized(exchange.getRequestHeaders().getFirst("Cookie"))) { redirect(exchange, "/guide/login"); return; }
-        String name = path.substring(privateImage ? "/guide/images/".length() : "/merch-images/".length());
-        if (!SiteData.imageName(name) || !(privateImage ? catalog.data().knownImage(name) : catalog.data().publicImage(name))) {
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        boolean known = testimonial ? catalog.data().testimonialImage(name, !privateImage) : privateImage ? catalog.data().knownImage(name) : catalog.data().publicImage(name);
+        if (!SiteData.imageName(name) || !known) {
             error(exchange, 404, "Photo not found", "Choose a current merchandise item."); return;
         }
         try {
@@ -284,12 +294,12 @@ public final class Main implements AutoCloseable {
             if (!ShoppingCart.validCsrf(session, fields.get("csrf"))) { error(exchange, 403, "Reopen your cart", "Your shopping session expired. Return to Merch and open your cart to continue."); return; }
             if (path.equals("/merch/checkout")) {
                 Map<String, String> errors = new LinkedHashMap<>(MerchOrders.contactErrors(fields));
-                if (!fields.getOrDefault("acknowledge", "").equals("yes")) errors.put("acknowledge", "Confirm that this is an unpaid order requiring Tyson’s confirmation.");
+                if (!fields.getOrDefault("acknowledge", "").equals("yes")) errors.put("acknowledge", "Confirm that this is an unpaid order requiring my confirmation.");
                 if (errors.isEmpty()) try {
                     var order = carts.checkout(session, fields);
                     redirect(exchange, "/merch/receipt?id=" + order.id()); return;
                 } catch (IllegalArgumentException e) { errors.put("cart", e.getMessage()); }
-                catch (IOException e) { errors.put("storage", "Your order could not be saved. Your cart is still here; please try again or call Tyson."); }
+                catch (IOException e) { errors.put("storage", "Your order could not be saved. Your cart is still here; please try again or give me a call."); }
                 html(exchange, errors.containsKey("storage") ? 503 : 422, "Review your order", path, merchPages.checkout(session, carts.quote(session), fields, errors)); return;
             }
             try {
@@ -318,7 +328,7 @@ public final class Main implements AutoCloseable {
             case "/merch/checkout" -> html(exchange, 200, "Checkout", path, merchPages.checkout(session, quote, Map.of(), Map.of()));
             case "/merch/receipt" -> {
                 var order = carts.receipt(session, query.getOrDefault("id", ""));
-                if (order.isEmpty()) error(exchange, 404, "Order receipt unavailable", "Receipts are available only in the browser session that placed the order. Call Tyson with any questions.");
+                if (order.isEmpty()) error(exchange, 404, "Order receipt unavailable", "Receipts are available only in the browser session that placed the order. Give me a call with any questions.");
                 else html(exchange, 200, "Order request received", path, merchPages.receipt(order.get(), quote.count()));
             }
             default -> error(exchange, 404, "Shop page not found", "Open Merch to browse the current collection.");

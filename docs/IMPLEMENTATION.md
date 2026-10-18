@@ -1,5 +1,15 @@
 # Modern demo implementation and verification
 
+## Personal voice, testimonial editing, and design brief — October 18, 2026
+
+Public service narration now uses the guide’s first-person voice across the homepage, About, trip descriptions, lake recommendations, booking, FAQs, shop, and receipts. The business name stays unchanged. Customer acknowledgments retain customer perspective, and stored client-authored content is not rewritten.
+
+`SiteData` now persists testimonial entries alongside prices and merchandise with backward-compatible loading. Existing records are preserved; older settings without a testimonial collection gain two labeled demo entries using the already approved real family and Lake Athens photographs. Each entry has a title/client name, 500-character caption/transcript, one photo, published/draft state, and demo-placeholder state. These are sample layout captions, not fabricated client quotes. The guide can replace or hide the entries through `/guide/testimonials`; uploads are JPEG/PNG, at most 8 MB and 20 megapixels, and use generated filenames. Replacement is optional on edit. The central guide login and per-session CSRF gate protect edits and private photo previews; only published uploaded photos are public. Changes survive restart without resetting merchandise, rates, or orders.
+
+`TestimonialsPage` renders the existing accessible scrolling-gallery structure and the new editor. Public entries show one image and its transcript together with explicit demo labels where selected. The existing gallery provides previous/next, Play/Pause, interaction pause, and reduced-motion behavior.
+
+The new [Website Design PRD](WEBSITE-DESIGN-PRD.md) records branding, visual direction, all public and guide experiences, rates, content, accessibility, demo states, and unresolved live-site decisions. It is a design review draft rather than a Ralph execution contract. Existing technical PRD/audit files are retained as history. No tests were added or run for this update; the package build skips tests.
+
 ## Merchandise lifecycle, options, and unpaid checkout — October 18, 2026
 
 The client selected an unpaid order request for Tyson to confirm. Public `/merch`, `/merch/item`, `/merch/cart`, `/merch/checkout`, and session-private `/merch/receipt` now implement that flow. No payment provider, card collection, external messages, inventory guarantee, shipping charge, or tax amount has been invented. Checkout requires name, email, callback phone, and an explicit unpaid-request acknowledgment. Any applicable tax/delivery cost and fulfillment are confirmed directly by Tyson.

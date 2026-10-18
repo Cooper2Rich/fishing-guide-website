@@ -56,6 +56,20 @@ final class GuideEdits {
         if (errors.isEmpty()) data.saveProduct(id, name, description, cents, fields.getOrDefault("published", "").equals("yes"), colors, sizes, remove, photos);
         return Map.copyOf(errors);
     }
+    Map<String, String> testimonial(Map<String, String> fields, List<byte[]> uploads) throws IOException {
+        Map<String, String> errors = new LinkedHashMap<>();
+        String id = fields.getOrDefault("id", ""), title = fields.getOrDefault("title", ""), transcript = fields.getOrDefault("transcript", "");
+        if (!id.isEmpty() && data.testimonial(id).isEmpty()) errors.put("id", "That testimonial no longer exists. Choose an entry from Testimonials.");
+        if (id.isEmpty() && data.testimonials().size() >= 100) errors.put("id", "The demo supports 100 testimonials. Edit an existing entry to continue.");
+        if (title.isBlank() || title.length() > 80) errors.put("title", "Enter a client name or story title, up to 80 characters.");
+        if (transcript.isBlank() || transcript.length() > 500) errors.put("transcript", "Enter a short caption or transcript, up to 500 characters.");
+        if (uploads.size() > 1 || (id.isEmpty() && uploads.isEmpty())) errors.put("photo", "Each testimonial needs exactly one photo. Choose one JPEG or PNG.");
+        SiteData.Photo photo = null;
+        if (uploads.size() == 1) try { photo = new SiteData.Photo(uploads.getFirst(), photoExtension(uploads.getFirst())); }
+        catch (IOException | IllegalArgumentException e) { errors.put("photo", "Use a valid JPEG or PNG, up to 8 MB and 20 megapixels."); }
+        if (errors.isEmpty()) data.saveTestimonial(id, title, transcript, fields.getOrDefault("published", "").equals("yes"), fields.getOrDefault("placeholder", "").equals("yes"), photo);
+        return Map.copyOf(errors);
+    }
     private static String photoExtension(byte[] bytes) throws IOException {
         if (bytes.length > MultipartForm.PHOTO_LIMIT) throw new IllegalArgumentException("Photo too large");
         try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {

@@ -38,6 +38,14 @@
 .merch-card h2 { font-size: 28px; overflow-wrap: anywhere; }
 .merch-card p { font-size: 14px; margin-top: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .merch-card .merch-price { color: var(--ink); font-size: 20px; }
+.testimonial-gallery .testimonial-title { font-size: clamp(27px, 3vw, 42px); margin-block: 28px 22px; overflow-wrap: anywhere; }
+.testimonial-gallery .testimonial-transcript { font-size: clamp(17px, 1.7vw, 23px); line-height: 1.6; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.testimonial-gallery [data-slide] > figcaption { overflow-wrap: anywhere; }
+.testimonial-gallery .pill { white-space: normal; }
+.testimonial-gallery .trip-description { margin-top: 26px; }
+.testimonial-list-caption { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 12px; }
+.guide-testimonial-list .guide-merch-item { grid-template-columns: 100px minmax(0, 1fr); }
+.guide-testimonial-list .guide-merch-item > img { width: 100px; height: 140px; }
 @media(max-width: 900px) { .guide-merch-list, .merch-grid { grid-template-columns: 1fr 1fr; } }
 @media(max-width: 650px) {
   .guide-workspace { padding-top: 30px; }

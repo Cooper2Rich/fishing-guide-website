@@ -30,9 +30,9 @@ final class BookingPage {
         values.put("summaryParty", Integer.toString(party));
         values.put("threeTotal", Integer.toString(fishing ? selected.totalDollars(3) : selected.dollars()));
         values.put("fourTotal", Integer.toString(fishing ? selected.totalDollars(4) : selected.dollars()));
-        values.put("summary", escape(selected.label() + " · $" + selected.totalDollars(party) + " USD · Guide confirmation required."));
+        values.put("summary", escape(selected.label() + " · $" + selected.totalDollars(party) + " USD · I’ll confirm the details with you."));
         values.put("requirements", new TripRequirements(catalog).booking(selectedLake, fishing, selectedType));
-        StringBuilder lakeOptions = new StringBuilder("<option value=\"\">" + (fishing ? "No preference — discuss with Tyson" : "Discuss an Athens-area meeting point") + "</option>");
+        StringBuilder lakeOptions = new StringBuilder("<option value=\"\">" + (fishing ? "No preference — discuss with me" : "Discuss an Athens-area meeting point") + "</option>");
         StringBuilder allLakeOptions = new StringBuilder(lakeOptions);
         for (var lake : catalog.lakes()) {
             if (fishing && lake.slug().equals("other-texas")) continue;
@@ -48,7 +48,7 @@ final class BookingPage {
         values.put("experienceEquipment", escape(catalog.text("experience." + selectedType + ".equipment")));
         values.put("otherLakeHelp", Catalog.seasonal(selectedType) ? "<p class=\"field-help\">" + escape(selectedType.equals("crappie")
             ? "Crappie trips are offered only on Cedar Creek and Lake Athens." : "White Bass / Hybrids trips are offered only on Cedar Creek.") + "</p>"
-            : "<p class=\"field-help\">For another bass destination, <a href=\"/lakes/other-texas\">send a lake recommendation</a> for Tyson to review first.</p>");
+            : "<p class=\"field-help\">For another bass destination, <a href=\"/lakes/other-texas\">send a lake recommendation</a> for me to review first.</p>");
         values.put("today", LocalDate.now().toString()); values.put("capacity", Integer.toString(selected.people()));
         for (String key : List.of("name", "email", "phone", "date", "partySize", "notes", "equipmentNotes"))
             values.put(key, escape(fields.getOrDefault(key, key.equals("partySize") ? Integer.toString(party) : "")));

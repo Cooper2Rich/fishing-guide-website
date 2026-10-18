@@ -36,7 +36,7 @@ public final class Inquiries {
         String phone = fields.getOrDefault("phone", "");
         if (!phone.isBlank() && (phone.length() > 40 || !phone.matches("[+()0-9 .-]{7,40}") || phone.replaceAll("\\D", "").length() < 7))
             errors.put("phone", "Enter a phone number such as (903) 555-0123.");
-        if (!lakeRequest && phone.isBlank()) errors.put("phone", "Enter a phone number so Tyson can call you about your trip.");
+        if (!lakeRequest && phone.isBlank()) errors.put("phone", "Enter a phone number so I can call you about your trip.");
         if (lakeRequest) {
             String water = fields.getOrDefault("water", "");
             String otherWater = fields.getOrDefault("otherWater", "");
@@ -60,7 +60,7 @@ public final class Inquiries {
         try {
             partySize = Integer.parseInt(fields.getOrDefault("partySize", ""));
             if (partySize < 1 || (trip != null && partySize > trip.people()))
-                errors.put("partySize", trip != null && !trip.fishing() ? "Request one electronics appointment. Discuss attendees with Tyson."
+                errors.put("partySize", trip != null && !trip.fishing() ? "Request one electronics appointment. Discuss attendees with me."
                     : "Choose 1 to 4 anglers. Two anglers are included; additional anglers change the total.");
         } catch (NumberFormatException e) { errors.put("partySize", "Enter a whole number within the package limit."); }
         String lake = fields.getOrDefault("lake", "");

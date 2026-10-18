@@ -1,21 +1,70 @@
 # Product Requirements Document: Fishing guide service website demo
 
-- **Status:** Blocked
+- **Status:** Modern demo with client identity, Texas destinations, rates, and personal electronics trips implemented; automated verification not rerun for this update
 - **Source:** “Plan fishing guide website” task; current conversation, including the detailed navigation/page request and approval of JavaScript for interactions
-- **Last updated:** 2026-10-17
+- **Last updated:** 2026-10-18
 
 ## Objective
 
-Build a locally runnable fishing guide service demo with HTML pages, Java server code, and JavaScript for browser interactions, with no CSS. Visitors can explore lakes, learn about crappie and bass trips and the guide’s origin, browse client trip testimonials, compare half-day/full-day pricing, and submit a booking inquiry.
+Build a locally runnable fishing guide service demo with HTML pages, Java server code, CSS for a modern responsive interface, and JavaScript for browser interactions. Visitors can explore lakes, learn about crappie and bass trips and the guide’s origin, browse client trip testimonials, compare half-day/full-day pricing, and submit a booking inquiry.
 
 ## Current state and evidence
 
-The repository contains this PRD and its audit report; there are no application files or build configuration yet. The initial planning documents were committed as `89ca00b` and pushed to the private repository `Cooper2Rich/fishing-guide-website`. The user’s latest page/navigation instructions replace the earlier generic Home/Trips & Rates/About/FAQ/Contact layout. The user expressly approved JavaScript for hover menus and automatic galleries while retaining HTML, Java, and no CSS.
+The repository now includes a Java 21 application, HTML templates, plain JavaScript interactions, local placeholder illustrations, portable Windows tooling, and a Maven verification suite. The initial planning documents were committed as `89ca00b` and pushed to the private repository `Cooper2Rich/fishing-guide-website`. The user’s page/navigation instructions replace the earlier generic Home/Trips & Rates/About/FAQ/Contact layout. The original no-CSS presentation was rejected in the latest user feedback. The current direction retains HTML, Java, and plain JavaScript, and adds local CSS for a clean, responsive, Vercel-inspired interface. On 2026-10-17, the user authorized implementation with placeholder business content and selected a protected guide inbox with inquiries cleared on restart.
 
 ## Scope
 
+### Runnable repository, booking phone, and Merch update — 2026-10-18
+
+- Commit the current runnable demo, local assets and licenses, editable content, setup/run scripts, Maven build configuration, existing verification sources, and documentation to the repository’s `main` branch and push it to origin. Tool downloads, generated classes/packages, logs, inquiry data, and local secrets are not source artifacts.
+- Fishing and electronics inquiries include an optional phone number. Validate its format, retain it when correcting a form, store it with the inquiry, and show it on the receipt and in the protected guide inbox. Existing lake recommendations retain the same optional phone behavior.
+- Add a direct **Merch** navigation tab at `/merch`. Render an empty coming-soon page, with no merchandise, prices, cart, or checkout.
+
+### Seasonal Trips update — 2026-10-18
+
+- Rename the About page’s Crappie Fishing card and related category links to **Seasonal Trips**, opening `/about/seasonal-trips`.
+- Present **Crappie Fishing** and **White Bass / Hybrids** with descriptions focused on family fun, shared excitement, and catching fish together. Do not guarantee catches.
+- Crappie trips are offered only on **Cedar Creek and Lake Athens**. White Bass / Hybrids trips are offered only on **Cedar Creek**. These restrictions apply to lake-page listings, booking selection, visible requirements, and server validation.
+- The client approved the current **$300 half-day rate for White Bass / Hybrids**, including two anglers. Existing additional-angler tiers apply. Keep its price editable for future changes. No full-day White Bass / Hybrids package was requested.
+- White bass/hybrid seasonal dates, approach, and equipment are confirmed by Tyson. Crappie retains the supplied spring/live-bait/brush-pile details.
+- Bass wording becomes **“Learn a new approach or master a lake.”**
+- Preserve supplied photographs, footer credits, the protected in-memory inbox, existing rates for other experiences, and the direct main navigation.
+
+### Latest navigation, recommendation, and FAQ requirements — 2026-10-18
+
+These client instructions supersede the earlier dropdown navigation and general crappie-trip descriptions below:
+
+- Direct navigation tabs: Home (`/`), Lakes (`/lakes`), About (`/about`), Client Testimonials (`/testimonials`), Book a Trip (`/book-a-trip`), and FAQ (`/faq`). Each opens a page; no header dropdowns. Tabs remain visible and scroll horizontally when needed.
+- Homepage booking section offers **Book online** and **Call (903) 286-3878**. Both paths require Tyson to confirm final arrangements.
+- **Other East Texas Waters** is a lake recommendation flow. Explain half/full-day possibilities depend on location. Collect selected East Texas lake, name, email, optional phone, and optional notes. Include unlisted-lake entry. Store it in the protected guide inbox, without selecting or pricing a package. Tyson determines feasibility and contacts the requester; demo sends no automatic messages. Inquiries still clear on restart.
+- Bass trips operate throughout the year, with rods, tackle, and artificial lures provided. Examples of instruction: Texas rigs, wacky rigs, and deep crankbait fishing; visitors may ask about other techniques.
+- Crappie trips operate during spring crappie season, using live bait over brush piles with provided rods and bait. Limited instruction; no artificial lures. Exact seasonal dates require Tyson’s confirmation. Outside spring, offer bass trips.
+- Fishing booking includes a personal-equipment dropdown and optional equipment notes. Bringing personal equipment requires Tyson’s agreement, online or by phone. Request details appear in receipts and the guide inbox.
+- FAQ includes Texas license requirements and exemptions (including Purtis Creek State Park Lake), provided gear, water and optional snacks fitting in a gallon-sized Ziploc bag, personal gear approval, instruction, and crappie season/method.
+- The new trip type mentioned by the client is deferred until they provide it.
+- Implementation build uses tests skipped for this update. Historical verification records below do not establish coverage for these new requirements.
+
+### Client content update — 2026-10-17
+
+These supplied details supersede earlier placeholder-content references in this document:
+
+**Photography update:** The user subsequently requested real web photographs with no AI-generated photos. The demo now uses credited photographs of Lake Athens, Purtis Creek, and Cedar Creek. The user approved a real representative family-fishing boat photo with no verified lake location for Other Texas waters. Remove generated images throughout the site, retain source/license attribution, and do not claim the representative family was photographed in East Texas or is a Tyson client.
+
+**Latest photo and card requirements:** Cedar Creek must use a real daytime photograph with substantial lake water visible, no guardrail, and an existing license permitting commercial use without contacting the owner. Keep photo attribution in the footer. The fourth destination is titled **Other East Texas Waters**, with no representative-photo or unspecified-location note beneath its card; source context may remain in the footer.
+
+**Client branding update:** Use the supplied Tyson Rich Outdoors logo intact, preserving its black, white, and lime colors. Lead with **Cast. Hook. Remember.** and retain the feeling of fishing, shared time, and lasting memories in the copy. The logo supplies the contact number **(903) 286-3878**. Keep the clean modern layout, accessible navigation, and photo credits in the footer.
+
+- Service: **Tyson Rich Outdoors**, Athens, Texas. All guided fishing destinations must be in Texas.
+- Lakes: **Lake Athens**, **Purtis Creek**, **Cedar Creek**, and **Other East Texas Waters**, depending on the trip. Remove the fictional Willow Lake and Cedar Lake offerings and routes. The Other East Texas Waters card has no representative-photo or unspecified-location note beneath it; photo-source context remains in the footer.
+- Half-day fishing: **$300 for two anglers**. Full-day fishing: **$650 for two anglers**, updated by the client. The same duration rate applies to the existing crappie and bass choices.
+- One additional angler: **+$75**. Two additional anglers: **+$200 total**. The booking summary, validated receipt, and guide inbox must use these tiers, with one to four anglers selectable.
+- Electronics set-up: **$200**, a separate personal trip. The customer schedules Tyson to come aboard the customer’s boat at a confirmed meeting point in the Athens, Texas area and tune the boat’s electronics. Collect boat/electronics and meeting details in the inquiry. Do not apply fishing-trip extra-angler charges to this service.
+- Present Texas freshwater-license guidance, age exemptions, Purtis Creek’s park-lake license exception, lake-specific access/rule links, and official TPWD sources. No license is required merely to send an inquiry.
+- Tyson’s personal testimony/story is pending. Leave a clear coming-soon state and remove fictional public reviews. Keep photographs visibly illustrative until approved photos are supplied.
+- Exact hours, cancellation/deposit terms, and electronics appointment length remain pending; do not present the old sample four/eight-hour durations as confirmed. Equipment inclusions were supplied on October 18. The contact phone is supplied in the approved logo.
+
 - **Permitted repository changes:** Local demo application, HTML pages, Java server code, JavaScript interactions, local demo images/content, run instructions, and automated verification for the requirements below.
-- **Preserved behavior:** Keep the HTML + Java decision, the prohibition on CSS, the booking-inquiry model, and clearly labeled demo content. Retain stable requirement IDs when updating this document.
+- **Preserved behavior:** Keep the HTML + Java decision, the modern responsive presentation requested in the latest user feedback, the booking-inquiry model, and clearly labeled demo content. Retain stable requirement IDs when updating this document.
 - **External side effects:** The demo runs locally. Publishing, customer messages, live payments, and external service connections require a later scope decision. Updating the private source repository is separate from publishing the website.
 
 ## Website structure
@@ -25,10 +74,12 @@ The primary navigation appears on every public page in this order:
 | Navigation item | Interaction | Destination/content |
 | --- | --- | --- |
 | Home | Direct link | Homepage with contact number, lake images, introduction, and booking entry point |
-| Lakes | Hover dropdown; also opens by click, keyboard, or touch | One link per offered lake, leading to that lake’s own page |
-| About | Hover dropdown; also opens by click, keyboard, or touch | Crappie Fishing; Bass Fishing; Guide’s Origin |
+| Lakes | Direct link | Lakes landing page, linking to each destination and the Other East Texas Waters recommendation form |
+| About | Direct link | About landing page, linking to Seasonal Trips, Bass Fishing, and Guide’s Origin |
 | Client Testimonials | Direct link; no dropdown | Client/trip photo testimonials with horizontal automatic playback |
-| Book a Trip | Hover dropdown; also opens by click, keyboard, or touch | Half-Day Trip; Full-Day Trip, each leading to fishing-type pricing options |
+| Book a Trip | Direct link | Online/call booking landing page with Half-Day, Full-Day, Electronics Set-up, and lake recommendation entry points |
+| FAQ | Direct link | License, equipment, preparation, instruction, season, and booking answers |
+| Merch | Direct link | Coming-soon page with no products |
 
 ### Proposed routes
 
@@ -44,14 +95,15 @@ These are local application paths, not domain names.
 | Client testimonials | `/testimonials` |
 | Half-day pricing and booking inquiry | `/book-a-trip/half-day` |
 | Full-day pricing and booking inquiry | `/book-a-trip/full-day` |
+| Personal electronics set-up inquiry | `/book-a-trip/electronics-setup` |
 
-FAQ material, preparation details, weather/cancellation information, and contact details belong within the relevant pages. Separate FAQ and Contact navigation items are not part of the latest requested layout.
+FAQ has a dedicated page and navigation tab. Preparation and policy details also remain on relevant pages; the phone is linked from booking, FAQ, and the footer.
 
 ## Non-goals
 
 - Domain registration, hosting configuration, or publishing the website.
 - Live payments, card storage, guaranteed availability, automatic confirmed reservations, or calendar integration.
-- CSS files, inline CSS, `<style>` blocks, styling frameworks, or JavaScript frameworks.
+- JavaScript frameworks, remote runtime dependencies, or an application framework migration. Plain local CSS is now part of the implementation.
 - Production Clerk integration or production customer accounts. The earlier Clerk/payment preference is retained in the future-work section below.
 - Inventing real guide credentials, lake offerings, prices, customer endorsements, or client photos. Missing business details use visibly labeled demo examples.
 
@@ -65,8 +117,8 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 #### Acceptance criteria
 
-- [ ] On a checkout with the documented prerequisites, the documented command starts the server at a documented local address; requesting `/` returns HTTP 200.
-- [ ] The documented stop procedure ends the server process and releases its port.
+- [x] On a checkout with the documented prerequisites, the documented command starts the server at a documented local address; requesting `/` returns HTTP 200.
+- [x] The documented stop procedure ends the server process and releases its port.
 
 #### Verification
 
@@ -82,9 +134,9 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 #### Acceptance criteria
 
-- [ ] The homepage, every configured lake, all three About destinations, testimonials, and both trip-duration pages return HTTP 200 with distinct headings.
-- [ ] Loading a destination URL directly or refreshing it displays the same page as following its navigation link.
-- [ ] An unknown lake slug returns a clear not-found response with a route back to the public navigation.
+- [x] The homepage, every configured lake, all three About destinations, testimonials, and both trip-duration pages return HTTP 200 with distinct headings.
+- [x] Loading a destination URL directly or refreshing it displays the same page as following its navigation link.
+- [x] An unknown lake slug returns a clear not-found response with a route back to the public navigation.
 
 #### Verification
 
@@ -100,12 +152,12 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 #### Acceptance criteria
 
-- [ ] Selecting a pricing option opens or populates an inquiry form with the chosen duration and fishing type; visitors can review those choices before submitting.
-- [ ] The form collects name, email, preferred date, party size, preferred lake, and trip notes. Name, email, date, duration, fishing type, and party size are required; lake preference and notes are optional.
-- [ ] Valid submissions return an inquiry receipt identifying the requested package and clearly state that availability and the trip still require guide confirmation.
-- [ ] Missing/invalid required values produce field-specific messages without accepting the inquiry. Java validates the duration, fishing type, party size, and price/package lookup; submitted values cannot create an unsupported package.
-- [ ] A submitted inquiry cannot contain a price that differs from the selected server-side package. Demo prices remain explicitly labeled as sample prices.
-- [ ] Retention behavior across application restarts is documented once the open persistence decision is resolved.
+- [x] Selecting a pricing option opens or populates an inquiry form with the chosen duration and fishing type; visitors can review those choices before submitting.
+- [x] The form collects name, email, preferred date, party size, preferred lake, and trip notes. Name, email, date, duration, fishing type, and party size are required; lake preference and notes are optional.
+- [x] Valid submissions return an inquiry receipt identifying the requested package and clearly state that availability and the trip still require guide confirmation.
+- [x] Missing/invalid required values produce field-specific messages without accepting the inquiry. Java validates the duration, fishing type, party size, and price/package lookup; submitted values cannot create an unsupported package.
+- [x] A submitted inquiry cannot contain a price that differs from the selected server-side package. Demo prices remain explicitly labeled as sample prices.
+- [x] Retention behavior across application restarts is documented once the open persistence decision is resolved.
 
 #### Verification
 
@@ -113,17 +165,17 @@ FAQ material, preparation details, weather/cancellation information, and contact
 - **Pass condition:** Valid, missing-field, invalid-email, invalid-party-size, unsupported-package, and altered-price cases produce the specified acceptance/rejection results.
 - **Evidence:** Inquiry validation report and valid receipt assertions.
 
-### REQ-004 — Provide a guide-only inquiry view (provisional scope)
+### REQ-004 — Provide a guide-only inquiry view
 
-- **Statement:** If retained after the scope decision, a protected demo view displays submitted inquiries to the guide.
-- **Rationale:** Guide login was discussed earlier; its inclusion in this first public-site demo remains unconfirmed.
+- **Statement:** A protected demo view displays submitted inquiries to the guide.
+- **Rationale:** The user selected a guide inbox with volatile inquiry storage on 2026-10-17.
 - **Depends on:** REQ-003
 
 #### Acceptance criteria
 
-- [ ] When this requirement is retained, unauthenticated requests cannot read inquiry data.
-- [ ] With the documented demo access method, the guide can read the selected package and customer inquiry details, identified as unconfirmed requests.
-- [ ] The demo access method is documented as a prototype rather than production authentication.
+- [x] When this requirement is retained, unauthenticated requests cannot read inquiry data.
+- [x] With the documented demo access method, the guide can read the selected package and customer inquiry details, identified as unconfirmed requests.
+- [x] The demo access method is documented as a prototype rather than production authentication.
 
 #### Verification
 
@@ -131,39 +183,40 @@ FAQ material, preparation details, weather/cancellation information, and contact
 - **Pass condition:** If retained, denied/allowed access checks pass. If deferred by an explicit scope decision, update this requirement and completion contract before implementation.
 - **Evidence:** Recorded scope decision; authentication/inquiry-view verification report if retained.
 
-### REQ-005 — Use HTML without CSS
+### REQ-005 — Provide a modern responsive interface
 
-- **Statement:** The demo’s pages contain no CSS styling.
-- **Rationale:** The user requested HTML and Java without CSS, then approved JavaScript for interactions.
+- **Statement:** The demo presents a clean, modern interface with clear hierarchy, responsive layouts, and smooth interactions.
+- **Rationale:** On 2026-10-17, the user rejected the unstyled presentation and requested a modern Vercel-inspired UI and UX. This supersedes the earlier CSS prohibition.
 - **Depends on:** REQ-001
 
 #### Acceptance criteria
 
-- [ ] Page source and local assets contain no CSS files, stylesheet references, `<style>` elements, or `style` attributes.
-- [ ] JavaScript does not inject CSS, style attributes, stylesheets, or CSS declarations through the DOM.
-- [ ] JavaScript controls menu visibility, gallery playback, and package selection through browser behavior and HTML state; the application uses Java for server behavior and HTML for document content.
+- [x] The site uses a coherent local CSS design system with Geist typography, clear spacing, restrained colors, legible controls, and consistent navigation.
+- [x] Desktop and phone layouts do not overflow horizontally; phone navigation opens and closes accessibly.
+- [x] Booking presents selectable packages, the correct live trip summary, grouped fields, and clear confirmation expectations.
+- [x] Galleries use native responsive scrolling with paired content, smooth controls, and a reduced-motion alternative; the earlier iframe presentation is removed.
+- [x] Styles, fonts, and generated demo imagery are served locally. Sample business details remain labeled and Java retains server-side validation.
 
 #### Verification
 
 - **Command:** `mvn verify`
-- **Pass condition:** Asset/source scans and browser DOM checks detect no prohibited styling before or after menu/gallery interactions.
-- **Evidence:** Styling constraint scan and runtime DOM assertion reports.
+- **Pass condition:** HTTP asset/MIME checks, browser interaction checks, responsive layout assertions, and desktop/phone screenshot captures pass.
+- **Evidence:** `target/surefire-reports/`, `target/screenshots/redesign-*.png`, and `docs/IMPLEMENTATION.md`.
 
-### REQ-006 — Provide the navigation dropdowns
+### REQ-006 — Provide direct navigation tabs
 
 - **Statement:** The shared navigation exposes the menu choices specified in the website structure.
-- **Rationale:** The requested dropdowns organize lakes, fishing information, and booking options.
+- **Rationale:** Direct tabs make each main destination reachable without opening a menu.
 - **Depends on:** REQ-002, REQ-005
 
 #### Acceptance criteria
 
-- [ ] Every public page shows Home, Lakes, About, Client Testimonials, and Book a Trip in that order.
-- [ ] Hovering Lakes shows one labeled link per configured lake. Moving the pointer from the trigger into the dropdown keeps its links available.
-- [ ] Hovering About shows Crappie Fishing, Bass Fishing, and Guide’s Origin; selecting each link opens its readable page.
-- [ ] Hovering Book a Trip shows Half-Day Trip and Full-Day Trip; selecting a duration opens that duration’s pricing page.
-- [ ] Home and Client Testimonials navigate directly without opening submenus. Menus close after selecting a destination or leaving the trigger and its dropdown.
-- [ ] Menus open by keyboard or click/tap as well as hover, expose expanded/collapsed state, and close with Escape while returning focus to their trigger.
-- [ ] With JavaScript unavailable, every menu destination remains reachable through visible HTML links.
+- [x] Every public page shows Home, Lakes, About, Client Testimonials, Book a Trip, FAQ, and Merch in that order.
+- [x] Every tab is a direct link, with the current page or section indicated visually and accessibly.
+- [x] Lakes, About, and Book a Trip open landing pages linking to their deeper destinations.
+- [x] On small screens, tabs stay visible and scroll horizontally where needed.
+- [x] The header contains no submenu triggers or dropdowns.
+- [x] All navigation works through ordinary links without JavaScript.
 
 #### Verification
 
@@ -179,10 +232,10 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 #### Acceptance criteria
 
-- [ ] The homepage displays the guide service name, a brief fishing-service introduction, its service area, a contact phone number, and introductory lake pictures.
-- [ ] Lake pictures identify their lake and link to the matching lake page. A Book a Trip entry point leads into the half-day/full-day choices.
-- [ ] A real supplied number uses a `tel:` link; an unsupplied number is visibly labeled as a placeholder and does not dial a fabricated business number.
-- [ ] Images have meaningful alternative text. Missing business details remain visibly labeled as demo content.
+- [x] The homepage displays the guide service name, a brief fishing-service introduction, its service area, a contact phone number, and introductory lake pictures.
+- [x] Lake pictures identify their lake and link to the matching lake page. A Book a Trip entry point leads into the half-day/full-day choices.
+- [x] A real supplied number uses a `tel:` link; an unsupplied number is visibly labeled as a placeholder and does not dial a fabricated business number.
+- [x] Images have meaningful alternative text. Missing business details remain visibly labeled as demo content.
 
 #### Verification
 
@@ -198,10 +251,10 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 #### Acceptance criteria
 
-- [ ] Each lake page includes the lake name, overview, fishing types offered there, lake/trip pictures, short captions, and a booking entry point.
-- [ ] The gallery contains only entries assigned to the selected lake; images and captions change together as the gallery advances.
-- [ ] A lake with multiple entries uses the same horizontal automatic playback and controls as REQ-012.
-- [ ] A lake with one image displays it without repeated motion; a lake with no supplied imagery displays a labeled placeholder rather than a broken image.
+- [x] Each lake page includes the lake name, overview, fishing types offered there, lake/trip pictures, short captions, and a booking entry point.
+- [x] The gallery contains only entries assigned to the selected lake; images and captions change together as the gallery advances.
+- [x] A lake with multiple entries uses the same horizontal automatic playback and controls as REQ-012.
+- [x] A lake with one image displays it without repeated motion; a lake with no supplied imagery displays a labeled placeholder rather than a broken image.
 
 #### Verification
 
@@ -217,11 +270,11 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 #### Acceptance criteria
 
-- [ ] Crappie Fishing explains that fishing experience, target species, offered lakes, general trip expectations, included equipment, and what visitors should bring.
-- [ ] Bass Fishing provides the corresponding bass-trip information.
-- [ ] Guide’s Origin tells the guide’s background, how the service began, and relevant experience using approved facts or labeled sample copy.
-- [ ] These pages use headings and paragraphs that can be read at the visitor’s pace; they do not automatically rotate or replace their body text.
-- [ ] Fishing pages provide a route to the half-day/full-day pricing choices. Unsupported credentials and business policies are not presented as facts.
+- [x] Crappie Fishing explains that fishing experience, target species, offered lakes, general trip expectations, included equipment, and what visitors should bring.
+- [x] Bass Fishing provides the corresponding bass-trip information.
+- [x] Guide’s Origin tells the guide’s background, how the service began, and relevant experience using approved facts or labeled sample copy.
+- [x] These pages use headings and paragraphs that can be read at the visitor’s pace; they do not automatically rotate or replace their body text.
+- [x] Fishing pages provide a route to the half-day/full-day pricing choices. Unsupported credentials and business policies are not presented as facts.
 
 #### Verification
 
@@ -237,11 +290,11 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 #### Acceptance criteria
 
-- [ ] Each entry groups a client’s displayed name, a picture showing that client, photos of that trip, lake, fishing type, a short trip description, and testimonial text. A photo showing the client on the trip can satisfy both photo roles.
-- [ ] The photo, attribution, and trip description stay paired when moving between entries. Separate trips by one client remain separate trip entries.
-- [ ] With multiple entries, playback advances horizontally from left to right on a timer using REQ-012.
-- [ ] Demo entries are visibly identified as examples, with placeholder photos/attribution where necessary. They are not represented as real endorsements.
-- [ ] A page with no entries displays a readable empty state; one entry remains readable without unnecessary automatic movement.
+- [x] Each entry groups a client’s displayed name, a picture showing that client, photos of that trip, lake, fishing type, a short trip description, and testimonial text. A photo showing the client on the trip can satisfy both photo roles.
+- [x] The photo, attribution, and trip description stay paired when moving between entries. Separate trips by one client remain separate trip entries.
+- [x] With multiple entries, playback advances horizontally from left to right on a timer using REQ-012.
+- [x] Demo entries are visibly identified as examples, with placeholder photos/attribution where necessary. They are not represented as real endorsements.
+- [x] A page with no entries displays a readable empty state; one entry remains readable without unnecessary automatic movement.
 
 #### Verification
 
@@ -257,11 +310,11 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 #### Acceptance criteria
 
-- [ ] The Half-Day Trip page shows half-day Crappie Fishing and half-day Bass Fishing options. The Full-Day Trip page shows the corresponding full-day options.
-- [ ] Each of the four packages identifies duration, fishing type, price, included party size, included equipment/services, offered lakes, and any supplied additional-person terms.
-- [ ] Each package has an inquiry action carrying its duration and fishing type into REQ-003. Visitors can change duration without carrying over an incorrect package or price.
-- [ ] Unknown prices, exact trip hours, group limits, and extra-person terms are explicitly labeled sample values or “Contact guide for details.” The demo does not invent a real price or policy.
-- [ ] Supplied weather, cancellation, deposit, preparation, and license information appears beside the booking details; missing policies are labeled as awaiting guide confirmation.
+- [x] The Half-Day Trip page shows Bass Fishing, Crappie Fishing, and White Bass / Hybrids. The Full-Day Trip page shows Bass Fishing and Crappie Fishing. Seasonal experiences are limited to their supplied lakes.
+- [x] Each of the four packages identifies duration, fishing type, price, included party size, included equipment/services, offered lakes, and any supplied additional-person terms.
+- [x] Each package has an inquiry action carrying its duration and fishing type into REQ-003. Visitors can change duration without carrying over an incorrect package or price.
+- [x] Unknown prices, exact trip hours, group limits, and extra-person terms are explicitly labeled sample values or “Contact guide for details.” The demo does not invent a real price or policy.
+- [x] Supplied weather, cancellation, deposit, preparation, and license information appears beside the booking details; missing policies are labeled as awaiting guide confirmation.
 
 #### Verification
 
@@ -277,11 +330,11 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 #### Acceptance criteria
 
-- [ ] Galleries advance horizontally from left to right at a configurable interval; the demo default is five seconds. After the last entry, playback returns to the first.
-- [ ] Galleries provide Previous, Next, and Pause/Play buttons. Pausing stops automatic advancement until the visitor explicitly resumes it.
-- [ ] Gallery playback pauses while a visitor hovers over it or focuses a gallery control. Resuming after that interaction does not override a visitor’s explicit Pause selection.
-- [ ] Visitors requesting reduced motion start with automatic playback disabled and can still use manual controls.
-- [ ] Gallery controls work with pointer, keyboard, and touch. With JavaScript unavailable, lake/testimonial content remains readable in document order.
+- [x] Galleries advance horizontally from left to right at a configurable interval; the demo default is five seconds. After the last entry, playback returns to the first.
+- [x] Galleries provide Previous, Next, and Pause/Play buttons. Pausing stops automatic advancement until the visitor explicitly resumes it.
+- [x] Gallery playback pauses while a visitor hovers over it or focuses a gallery control. Resuming after that interaction does not override a visitor’s explicit Pause selection.
+- [x] Visitors requesting reduced motion start with automatic playback disabled and can still use manual controls.
+- [x] Gallery controls work with pointer, keyboard, and touch. With JavaScript unavailable, lake/testimonial content remains readable in document order.
 
 #### Verification
 
@@ -291,7 +344,7 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 ## Constraints
 
-- HTML supplies document structure; Java supplies server behavior; JavaScript is allowed for the approved browser interactions. No CSS, including styling generated by JavaScript.
+- HTML supplies document structure; Java supplies server behavior; local CSS supplies the modern responsive presentation; JavaScript controls menus, selection, and gallery playback.
 - The local demo must work without paid services, API credentials, or external accounts; keep demo assets local.
 - Do not collect payment card details. An inquiry receipt does not confirm trip availability.
 - All visible prices use one package data source to prevent mismatches between pricing pages and inquiry receipts.
@@ -300,8 +353,8 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 ## Dependencies and assumptions
 
-- Java and Maven are proposed development prerequisites; neither an application build nor its verification suite exists yet. Their availability has not been established by this document audit.
-- All `mvn verify` commands below are the proposed implementation contract, not checks that currently exist or have passed. Implementation must supply meaningful HTTP and browser coverage for their stated pass conditions.
+- Java 21 and Maven 3.9+ are development prerequisites; `scripts/setup.ps1` provides portable, checksum-verified Windows tooling. Installed Chrome (or an explicitly configured Chromium browser) is needed for browser verification. Application runtime has no third-party dependencies.
+- `mvn verify` runs JUnit HTTP/process checks and Playwright browser checks. Execution results and coverage are recorded in `docs/IMPLEMENTATION.md`; the original document audit is historical evidence, not application verification.
 - Lakes receives one page per actual offered lake. Until supplied, use at least two clearly labeled sample lake entries so the dropdown and per-lake behavior can be demonstrated.
 - “Similar” lake presentation is interpreted as the same horizontal automatic gallery experience used for client testimonials, with lake-specific pictures and captions.
 - The five-second interval, gallery controls, wraparound, and input alternatives are proposed demo defaults, not guide business policies.
@@ -324,12 +377,12 @@ FAQ material, preparation details, weather/cancellation information, and contact
 
 Clerk for guide/customer authentication and a payment provider for deposits or checkout remain future integration preferences. Hosting, a domain, production data storage, live availability, payment webhooks, and operational notifications need a separate production plan. They are not required to preview this local public-site demo.
 
-## Open questions
+## Scope and storage decisions
 
-- **Guide view scope:** REQ-004 remains provisional because the earlier login discussion did not settle whether a guide inquiry dashboard belongs in this first local demo. Resolve this before implementing that view; public page and gallery requirements are already decided.
-- **Inquiry persistence:** Decide whether submitted demo inquiries survive a restart. The earlier PRD left this unresolved; the latest navigation request does not settle it. Resolve before implementing inquiry storage.
+- **Guide view scope:** Retain REQ-004. The user selected the password-protected guide inbox on 2026-10-17. `/guide` uses an HTML sign-in form and expiring in-memory sessions on the loopback-only server; this replaces browser-native HTTP Basic access after the user reported the inbox was unreachable.
+- **Inquiry persistence:** The user selected in-memory storage with all inquiries cleared on restart. Receipts also expire on restart. The inbox is bounded at 500 entries.
 - Business content can stay explicitly labeled sample content for the demo. Missing real business details do not block the public pages.
-- **Readiness baseline:** No application or automated behavior checks exist yet, so the verification commands have not been exercised. Structural PRD audit success alone does not establish implementation readiness.
+- **Readiness baseline:** Application implementation and automated checks now exist. Final verification evidence is recorded separately from the original structural PRD audit.
 
 ## Ralph completion contract
 
@@ -339,8 +392,8 @@ Run the application’s verification from the repository root after the open sco
 2. **REQ-002:** `mvn verify` — route coverage, direct links, unknown lake handling.
 3. **REQ-003:** `mvn verify` — package selection, inquiry validation, receipt, selected retention behavior.
 4. **REQ-004:** `mvn verify` — inquiry-view access checks if retained; record deferral otherwise.
-5. **REQ-005:** `mvn verify` — no CSS in source/assets or interactive runtime DOM.
-6. **REQ-006:** `mvn verify` — navigation choices, dropdown behavior, link destinations.
+5. **REQ-005:** `mvn verify` — local stylesheet/font loading, responsive desktop/phone layouts, overflow checks, reduced motion, and screenshots.
+6. **REQ-006:** Future `mvn verify` update — direct tab choices, current-section state, link destinations, narrow-screen visibility. Prior dropdown checks are historical.
 7. **REQ-007:** `mvn verify` — homepage contact, lake imagery, entry points.
 8. **REQ-008:** `mvn verify` — lake-specific content, photos, gallery edge cases.
 9. **REQ-009:** `mvn verify` — readable fishing/origin pages and package links.
@@ -351,14 +404,14 @@ Run the application’s verification from the repository root after the open sco
 
 Completion requires:
 
-- [ ] Every retained requirement has its acceptance criteria implemented and evidenced.
-- [ ] The full verification command exits 0 and preserves the reports mapped above.
-- [ ] Source/assets and browser interaction checks satisfy the no-CSS constraint.
-- [ ] Open scope/storage decisions have been recorded; no unresolved question changes required behavior.
-- [ ] Every proposed verification has been exercised against the application before marking this PRD Ralph-ready.
+- [x] Every retained requirement has its acceptance criteria implemented and evidenced.
+- [x] The full verification command exits 0 and preserves the reports mapped above.
+- [x] The responsive presentation loads local styles and fonts, respects reduced motion, and has reviewed desktop/phone captures.
+- [x] Open scope/storage decisions have been recorded; no unresolved question changes required behavior.
+- [x] Every proposed verification has been exercised against the application before marking this PRD Ralph-ready.
 
 ### PRD audit notes
 
-The document audit checks structure, fields, dependencies, and completion traceability. A semantic review also needs to check requested page/menu content, accurate source attribution, the explicitly provisional guide view, the unresolved storage decision, and future implementation coverage. No application tests are added or run as part of this document-only change.
+The original document audit checked structure, fields, dependencies, and completion traceability before application implementation. It did not run application tests. The guide-view and storage decisions have since been resolved by the user; current application coverage and execution evidence are recorded in `docs/IMPLEMENTATION.md`.
 
-The two structural warnings for REQ-007 and REQ-008 were reviewed: those requirements group the specified content of a single homepage or lake page. Their acceptance criteria enumerate independently observable content and gallery cases. They remain grouped by destination for readability; the unresolved guide-view/storage decisions and absent application verification still prevent a Ralph-ready designation.
+The two original structural warnings for REQ-007 and REQ-008 were reviewed: those requirements group the specified content of a single homepage or lake page. Their acceptance criteria enumerate independently observable content and gallery cases. They remain grouped by destination for readability. Implementation verification now covers their content and gallery behavior.

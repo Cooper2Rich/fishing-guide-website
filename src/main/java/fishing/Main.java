@@ -1,0 +1,252 @@
+package fishing;
+
+import com.sun.net.httpserver.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** One loopback server, explicit routes, zero application dependencies. */
+public final class Main implements AutoCloseable {
+    private final HttpServer server;
+    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    private final Catalog catalog;
+    private final Pages pages;
+    private final Inquiries inquiries;
+    private final GuideAccess guideAccess;
+    private final AtomicBoolean closed = new AtomicBoolean();
+
+    public Main(int port, Catalog catalog, String password) throws IOException {
+        this.catalog = catalog; this.pages = new Pages(catalog); this.inquiries = new Inquiries(catalog); this.guideAccess = new GuideAccess(password);
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        server.setExecutor(executor);
+        server.createContext("/", this::handle);
+    }
+    public void start() { server.start(); }
+    public int port() { return server.getAddress().getPort(); }
+    public String address() { return "http://127.0.0.1:" + port(); }
+    @Override public void close() {
+        if (closed.compareAndSet(false, true)) { server.stop(0); executor.shutdownNow(); }
+    }
+    public static void main(String[] args) throws IOException {
+        int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]);
+        String password = System.getenv().getOrDefault("DEMO_GUIDE_PASSWORD", "lake-demo-only");
+        if (password.isBlank()) throw new IllegalArgumentException("DEMO_GUIDE_PASSWORD must not be blank.");
+        Main app = new Main(port, new Catalog(), password);
+        Runtime.getRuntime().addShutdownHook(new Thread(app::close));
+        app.start();
+        System.out.println("Fishing guide demo: " + app.address());
+        System.out.println("Guide inbox: /guide (username: guide; default password: lake-demo-only unless DEMO_GUIDE_PASSWORD is set)");
+        System.out.println("Press Ctrl+C or type stop and Enter to stop. Inquiries clear on restart.");
+        Thread.ofPlatform().daemon().name("demo-console").start(() -> {
+            try {
+                var input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+                for (String line; (line = input.readLine()) != null;) {
+                    if (line.trim().equalsIgnoreCase("stop")) {
+                        app.close();
+                        System.out.println("Demo stopped. Inquiries cleared.");
+                        return;
+                    }
+                }
+            } catch (IOException e) { System.err.println("Console input unavailable; use Ctrl+C to stop."); }
+        });
+    }
+
+    private void handle(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            headers(exchange);
+            try {
+                String host = exchange.getRequestHeaders().getFirst("Host");
+                if (!Set.of("127.0.0.1:" + port(), "localhost:" + port()).contains(host == null ? "" : host)) {
+                    error(exchange, 400, "Invalid local host", "Open this demo using its documented local address."); return;
+                }
+                String path = exchange.getRequestURI().getPath();
+                String method = exchange.getRequestMethod();
+                if (path.equals("/inquiries")) {
+                    if (!method.equals("POST")) { exchange.getResponseHeaders().set("Allow", "POST"); error(exchange, 405, "Use the inquiry form", "Submit inquiries from a trip page."); }
+                    else submit(exchange);
+                    return;
+                }
+                if (path.equals("/guide/login") || path.equals("/guide/logout")) {
+                    if (method.equals("POST")) { guideForm(exchange, path); return; }
+                    if (path.equals("/guide/logout")) {
+                        exchange.getResponseHeaders().set("Allow", "POST"); error(exchange, 405, "Use the sign out button", "Sign out from the guide inbox."); return;
+                    }
+                }
+                if (!method.equals("GET") && !method.equals("HEAD")) {
+                    exchange.getResponseHeaders().set("Allow", "GET, HEAD"); error(exchange, 405, "Method not allowed", "Use the links to explore this demo."); return;
+                }
+                if (path.startsWith("/assets/")) { asset(exchange, path); return; }
+                Map<String, String> query = parameters(exchange.getRequestURI().getRawQuery());
+                if (path.equals("/")) { html(exchange, 200, "Home", path, pages.home()); return; }
+                if (path.equals("/lakes")) { html(exchange, 200, "East Texas Lakes", path, pages.lakes()); return; }
+                if (path.equals("/about")) { html(exchange, 200, "About Tyson Rich Outdoors", path, pages.about()); return; }
+                if (path.equals("/about/seasonal-trips")) { html(exchange, 200, "Seasonal Trips", path, pages.seasonal()); return; }
+                if (path.equals("/book-a-trip")) { html(exchange, 200, "Book a Trip", path, pages.book()); return; }
+                if (path.equals("/faq")) { html(exchange, 200, "Frequently Asked Questions", path, pages.faq()); return; }
+                if (path.equals("/merch")) { html(exchange, 200, "Merch", path, pages.merch()); return; }
+                if (path.startsWith("/lakes/")) {
+                    var lake = catalog.lake(path.substring(7));
+                    if (lake.isPresent()) html(exchange, 200, lake.get().name(), path, pages.lake(lake.get()));
+                    else error(exchange, 404, "Lake not found", "That lake is not offered in this demo. Choose a lake from the navigation.");
+                    return;
+                }
+                if (path.equals("/about/crappie-fishing") || path.equals("/about/bass-fishing")) {
+                    String type = path.contains("crappie") ? "crappie" : "bass";
+                    html(exchange, 200, Catalog.typeLabel(type) + " Fishing", path, pages.fishing(type)); return;
+                }
+                if (path.equals("/about/guide-origin")) { html(exchange, 200, "Guide’s Origin", path, pages.origin()); return; }
+                if (path.equals("/testimonials")) { html(exchange, 200, "Client Testimonials", path, pages.testimonials()); return; }
+                if (path.equals("/photo-credits")) { html(exchange, 200, "Photo credits", path, Photos.page(catalog)); return; }
+                if (Catalog.durations().stream().anyMatch(duration -> path.equals("/book-a-trip/" + duration))) {
+                    String duration = path.substring("/book-a-trip/".length());
+                    Map<String, String> safe = bookingSelection(duration, query);
+                    html(exchange, 200, Catalog.durationLabel(duration) + " Trip", path, pages.booking(duration, safe, Map.of())); return;
+                }
+                if (path.equals("/inquiry-receipt")) {
+                    var inquiry = inquiries.find(query.getOrDefault("id", ""));
+                    if (inquiry.isPresent()) html(exchange, 200, "Inquiry receipt", path, pages.receipt(inquiry.get()));
+                    else error(exchange, 404, "Receipt not found", "Receipts expire when this demo restarts. You can send a new inquiry from a trip page.");
+                    return;
+                }
+                if (path.equals("/guide") || path.equals("/guide/login")) {
+                    boolean signedIn = guideAccess.authorized(exchange.getRequestHeaders().getFirst("Cookie"));
+                    if (path.equals("/guide/login")) {
+                        if (signedIn) redirect(exchange, "/guide");
+                        else html(exchange, 200, "Guide sign in", path, pages.guideLogin("guide", false));
+                    } else if (!signedIn) redirect(exchange, "/guide/login");
+                    else html(exchange, 200, "Guide inquiry inbox", path, pages.guide(inquiries.all()));
+                    return;
+                }
+                error(exchange, 404, "Page not found", "Choose a destination from the navigation or return Home.");
+            } catch (IllegalArgumentException e) { error(exchange, 400, "Invalid request", "Check your form fields or use the site navigation."); }
+            catch (Exception e) {
+                System.err.println("Request failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                error(exchange, 500, "Unable to complete request", "Please try again from a trip page.");
+            }
+        }
+    }
+
+    private void guideForm(HttpExchange exchange, String path) throws IOException {
+        String origin = exchange.getRequestHeaders().getFirst("Origin");
+        if (origin != null && !Set.of(address(), "http://localhost:" + port()).contains(origin)) {
+            error(exchange, 403, "Local form required", "Use the sign-in form on this local demo."); return;
+        }
+        String cookies = exchange.getRequestHeaders().getFirst("Cookie");
+        if (path.equals("/guide/logout")) {
+            exchange.getResponseHeaders().set("Set-Cookie", guideAccess.signOut(cookies));
+            redirect(exchange, "/guide/login"); return;
+        }
+        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+        if (contentType == null || !contentType.split(";", 2)[0].trim().equalsIgnoreCase("application/x-www-form-urlencoded")) {
+            error(exchange, 415, "Use the sign-in form", "Enter your guide credentials using the form."); return;
+        }
+        byte[] body = exchange.getRequestBody().readNBytes(4097);
+        if (body.length > 4096) { error(exchange, 413, "Sign-in form too large", "Use the guide sign-in form."); return; }
+        Map<String, String> fields = parameters(new String(body, StandardCharsets.UTF_8));
+        String username = fields.getOrDefault("username", "");
+        String cookie = guideAccess.signIn(username, fields.getOrDefault("password", ""), cookies);
+        if (cookie == null) html(exchange, 401, "Check your sign-in details", "/guide/login", pages.guideLogin(username, true));
+        else {
+            exchange.getResponseHeaders().set("Set-Cookie", cookie);
+            redirect(exchange, "/guide");
+        }
+    }
+
+    private void redirect(HttpExchange exchange, String path) throws IOException {
+        exchange.getResponseHeaders().set("Location", path);
+        exchange.sendResponseHeaders(303, -1);
+    }
+
+    private Map<String, String> bookingSelection(String duration, Map<String, String> fields) {
+        Map<String, String> safe = new HashMap<>(fields);
+        String type = fields.getOrDefault("type", "bass");
+        if (catalog.tripPackage(duration, type).isEmpty()) type = Catalog.typesFor(duration).getFirst();
+        safe.put("type", type);
+        final String chosen = type;
+        if (catalog.lake(fields.getOrDefault("lake", "")).filter(l -> chosen.equals("electronics") || (!l.slug().equals("other-texas") && l.types().contains(chosen))).isEmpty()) safe.remove("lake");
+        if (!safe.containsKey("lake") && catalog.lakesFor(type).size() == 1) safe.put("lake", catalog.lakesFor(type).getFirst().slug());
+        return safe;
+    }
+
+    private void submit(HttpExchange exchange) throws IOException {
+        String origin = exchange.getRequestHeaders().getFirst("Origin");
+        if (origin != null && !Set.of(address(), "http://localhost:" + port()).contains(origin)) {
+            error(exchange, 403, "Local form required", "Send inquiries using the form on this local demo."); return;
+        }
+        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+        if (contentType == null || !contentType.split(";", 2)[0].trim().equalsIgnoreCase("application/x-www-form-urlencoded")) {
+            error(exchange, 415, "Unsupported form format", "Use the booking inquiry form."); return;
+        }
+        byte[] body = exchange.getRequestBody().readNBytes(16385);
+        if (body.length > 16384) { error(exchange, 413, "Inquiry too large", "Keep notes within 2,000 characters."); return; }
+        Map<String, String> fields = parameters(new String(body, StandardCharsets.UTF_8));
+        var validation = inquiries.validate(fields);
+        String duration = Catalog.durations().contains(fields.getOrDefault("duration", "")) ? fields.get("duration") : "half-day";
+        if (!validation.errors().isEmpty()) {
+            if (fields.getOrDefault("kind", "").equals("lake-recommendation")) {
+                html(exchange, 422, "Check your lake request", "/lakes/other-texas", pages.otherWaters(fields, validation.errors())); return;
+            }
+            html(exchange, 422, "Check your inquiry", "/book-a-trip/" + duration,
+                pages.booking(duration, bookingSelection(duration, fields), validation.errors())); return;
+        }
+        try {
+            var inquiry = inquiries.accept(fields, validation);
+            exchange.getResponseHeaders().set("Location", "/inquiry-receipt?id=" + inquiry.id());
+            exchange.sendResponseHeaders(303, -1);
+        } catch (IllegalStateException e) { error(exchange, 503, "Demo inbox is full", e.getMessage()); }
+    }
+
+    static Map<String, String> parameters(String input) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (input == null || input.isEmpty()) return result;
+        if (input.length() > 16384) throw new IllegalArgumentException("Parameters too long");
+        for (String item : input.split("&")) {
+            String[] pair = item.split("=", 2);
+            String key = URLDecoder.decode(pair[0], StandardCharsets.UTF_8);
+            String decoded = URLDecoder.decode(pair.length > 1 ? pair[1] : "", StandardCharsets.UTF_8);
+            String value = key.equals("password") ? decoded : decoded.trim();
+            if (result.putIfAbsent(key, value) != null) throw new IllegalArgumentException("Duplicate field");
+        }
+        return result;
+    }
+    private void asset(HttpExchange exchange, String path) throws IOException {
+        if (!path.matches("/assets/[a-z0-9-]+\\.(js|css|woff2|txt|svg|png|jpg|jpeg|webp|gif)")) { error(exchange, 404, "Asset not found", "Return Home."); return; }
+        try (InputStream stream = Main.class.getResourceAsStream(path)) {
+            if (stream == null) { error(exchange, 404, "Asset not found", "Return Home."); return; }
+            byte[] body = stream.readAllBytes();
+            String extension = path.substring(path.lastIndexOf('.') + 1);
+            String mediaType = switch (extension) {
+                case "js" -> "text/javascript; charset=utf-8";
+                case "css" -> "text/css; charset=utf-8";
+                case "woff2" -> "font/woff2";
+                case "txt" -> "text/plain; charset=utf-8";
+                case "svg" -> "image/svg+xml; charset=utf-8";
+                case "jpg", "jpeg" -> "image/jpeg";
+                default -> "image/" + extension;
+            };
+            exchange.getResponseHeaders().set("Content-Type", mediaType);
+            send(exchange, 200, body);
+        }
+    }
+    private void headers(HttpExchange exchange) {
+        var headers = exchange.getResponseHeaders();
+        headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'");
+        headers.set("X-Content-Type-Options", "nosniff"); headers.set("Referrer-Policy", "strict-origin");
+        headers.set("Cache-Control", "no-store");
+    }
+    private void error(HttpExchange exchange, int status, String title, String message) throws IOException {
+        html(exchange, status, title, "", "<h1>" + Html.escape(title) + "</h1><p>" + Html.escape(message) + "</p><p><a href=\"/\">Return to Home</a></p>");
+    }
+    private void html(HttpExchange exchange, int status, String title, String path, String body) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+        send(exchange, status, pages.page(title, path, body).getBytes(StandardCharsets.UTF_8));
+    }
+    private void send(HttpExchange exchange, int status, byte[] bytes) throws IOException {
+        if (exchange.getRequestMethod().equals("HEAD")) {
+            exchange.getResponseHeaders().set("Content-Length", Integer.toString(bytes.length)); exchange.sendResponseHeaders(status, -1);
+        } else { exchange.sendResponseHeaders(status, bytes.length); exchange.getResponseBody().write(bytes); }
+    }
+}

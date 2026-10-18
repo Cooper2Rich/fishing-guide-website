@@ -1,0 +1,98 @@
+# Tyson Rich Outdoors demo
+
+A locally runnable implementation of [the PRD](docs/PRD.md), built with HTML, local CSS, Java 21, and plain JavaScript. The modern responsive design uses the supplied logo, “Cast. Hook. Remember.” brand message, local Geist typography, real lake photography, and a guided inquiry flow. No JavaScript framework, database, or application dependencies are required. The name, logo, phone, Texas destinations, and prices were supplied by the client; Tyson’s personal story is pending.
+
+## Services and destinations
+
+- **Contact:** (903) 286-3878, supplied in the client’s logo.
+- **Lakes:** Lake Athens, Purtis Creek, Cedar Creek, and Other East Texas Waters depending on the trip. The previous fictional lakes have been removed.
+- **Half-day:** $300 for up to two anglers. Three anglers: $375. Four anglers: $500.
+- **Full-day:** $650 for up to two anglers. Three anglers: $725. Four anglers: $850.
+- **Electronics set-up:** $200 for a personal trip on the customer’s boat in the Athens, Texas area. Tyson comes aboard and tunes their electronics. Equipment details, meeting point, and appointment length are confirmed directly.
+
+One extra angler costs $75; two extra anglers cost $200 total. These charges apply to fishing trips. Prices are calculated again by the Java server and included in the receipt and guide inbox. Exact trip hours, weather/cancellation terms, and payment arrangements await Tyson’s confirmation. Texas license and lake guidance links directly to TPWD; see [implementation notes](docs/IMPLEMENTATION.md).
+
+## Booking, lake recommendations, and FAQs
+
+The header has direct Home, Lakes, About, Client Testimonials, Book a Trip, FAQ, and Merch tabs, always visible with horizontal scrolling on narrow screens. `/book-a-trip` offers online inquiries or a call to (903) 286-3878. The homepage also includes Book online / Call buttons. Fishing and electronics inquiries include an optional phone field; the number is validated, preserved when correcting a form, and shown on the receipt and in the guide inbox. `/merch` is a coming-soon page with no products or checkout.
+
+`/lakes/other-texas` accepts a lake recommendation and contact details without selecting a package, date, or price. The dropdown covers 41 East Texas waters, with an Other lake field for smaller or unlisted waters. Tyson reviews feasibility and uses the contact details to discuss next steps. Recommendations share the protected, bounded, in-memory inbox with trip inquiries. Nothing is messaged automatically.
+
+Bass trips are offered throughout the year; rods, tackle, and artificial lures are provided. The message is “Learn a new approach or master a lake.” `/about/seasonal-trips` replaces the Crappie Fishing About card with family-focused **Crappie Fishing** and **White Bass / Hybrids** options. Crappie is spring-only on **Cedar Creek or Lake Athens**, using provided rods and live bait over brush piles, with limited instruction and no artificial lures. White Bass / Hybrids is a seasonal **Cedar Creek half-day trip**, currently **$300 for two anglers**, with the existing extra-angler tiers. Its separate `package.half-day.white-bass-hybrids.price` property allows a later rate change. Tyson confirms its seasonal dates, approach, and gear; those details have not been invented.
+
+The booking lake list and lake requirements follow the selected experience, including without JavaScript on a direct trip link. The server rejects incompatible lake/type combinations. Purtis Creek and Other East Texas Waters offer bass trips, not Seasonal Trips. Exact spring dates await Tyson’s confirmation; the demo does not invent calendar boundaries. Bass is the default booking experience. Personal equipment can be requested in a booking dropdown with gear notes for Tyson to approve. The FAQ at `/faq` records the client’s license, equipment, snack/water, teaching, and seasonal answers. Texas rigs, wacky rigs, and deep crankbait fishing are examples of bass techniques, not a claim about current trends.
+
+## Run on Windows
+
+Clone the repository and open it in PowerShell:
+
+```powershell
+git clone https://github.com/Cooper2Rich/fishing-guide-website.git
+Set-Location fishing-guide-website
+```
+
+From the repository folder:
+
+```powershell
+# First time only, if Java 21 and Maven are not already installed:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+
+# Compile and start; Maven is not needed to run the app:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1
+```
+
+Open **http://127.0.0.1:8080**. Stop with **Ctrl+C**, or type **stop** and press **Enter** in the server terminal; this releases the port and clears the inbox. To choose another port, use `-Port 8081` after `run.ps1`.
+
+The setup script downloads checksum-verified Eclipse Temurin JDK 21 and Apache Maven into ignored `.tools/`. It does not change system Java settings. Internet access is needed for initial tool and verification dependency downloads. The running website uses only local files and Java.
+
+All application source, templates, styles, JavaScript, photographs, logo, font/license, editable content, photo provenance, Maven configuration, and setup/run scripts are stored in this repository. `.tools/`, `.build/`, `target/`, logs, and local environment files are ignored. The setup and run commands recreate downloaded tools and compiled output; no file from the original developer’s Downloads folder is needed. The app starts locally; pushing source does not deploy a public website.
+
+## Guide inbox and inquiries
+
+Open `/guide` and use the page’s sign-in form. Prototype credentials: username **guide**, password **lake-demo-only**. To override the password, set `$env:DEMO_GUIDE_PASSWORD` before starting. Sign-in creates a random session in an HttpOnly, SameSite=Strict cookie scoped to `/guide`. Sessions expire after eight hours, can be ended with **Sign out**, and clear on restart. The server is bound only to `127.0.0.1`; this is a local prototype access method. No browser authentication popup is required, and sign-in works without JavaScript.
+
+Inquiries are held in memory, up to 500 entries. They disappear when the server stops or restarts. Each successful submission redirects to an unlisted receipt, so refreshing the receipt does not submit twice. Receipts expire on restart. Use fictional contact information for demonstrations. Nothing is emailed, charged, or confirmed automatically.
+
+## Verify
+
+Prerequisites: JDK 21, Maven 3.9+, and installed Google Chrome. The Windows setup script supplies Java and Maven. The verification suite uses JUnit and Playwright only as test dependencies.
+
+```powershell
+.\verify.ps1
+# Or with Java and Maven on PATH:
+mvn verify
+```
+
+The default browser channel is `chrome`. Set `$env:DEMO_BROWSER_CHANNEL = 'msedge'` to use installed Edge, or set `$env:DEMO_BROWSER_EXECUTABLE` to an installed Chromium browser executable. Test execution does not install a browser. On another OS, install the same prerequisites and run `mvn verify`, then `java --add-modules jdk.httpserver -jar target/guide-demo-1.0.0.jar`.
+
+Reports: `target/surefire-reports/`; process startup evidence: `target/startup-verification.log`; gallery screenshot: `target/screenshots/testimonials.png`. Tests cover direct routes, process startup/shutdown, inquiry validation and price tampering, protected access, retention, navigation input methods, gallery timers/controls/reduced motion, empty/single galleries, no-JavaScript behavior, responsive desktop/phone layouts, local font/style loading, and visual captures.
+
+## Replace client placeholders
+
+Edit `src/main/resources/content.properties` for identity, phone text, lake descriptions, requirements and official links, image assignments, testimonials, the three service base rates, additional-angler tiers, schedule text, equipment, policies, and the gallery interval in milliseconds. Prices come from this catalog for pages, validation, and receipts. Images live in `src/main/resources/assets/`; register approved replacements in the catalog using lowercase names with letters, numbers, and hyphens. Templates live in `src/main/resources/templates/`. Restart after edits.
+
+The supplied phone number has clickable `tel:` links. The public testimonial list is empty, and Tyson’s story is marked coming soon. Gallery examples exist only inside verification fixtures. Historical automated navigation checks target the previous dropdown layout and need updating before a future verification run; no tests were added or run for the direct-tab update.
+
+## Real photographs
+
+The destination images are real photographs of Lake Athens (2012), Purtis Creek (2011), and Cedar Creek (2020). The Cedar Creek daytime drone photograph is licensed CC BY 2.0, permitting commercial reuse with attribution. The family fishing image was captured in 2017 and is offered by the Water Sports Foundation for promotional use. Its lake is unidentified; source context remains in the footer, with no note below the Other East Texas Waters card. These are not presented as Tyson’s client trips.
+
+The generated images have been removed. Photographs are stored locally, and author/source/license links appear only in the expandable Photo credits footer. Cedar Creek uses Brent Eckley / Quickpics.net’s “11449-39,” with its original title, author, source, CC BY 2.0 link, and display-crop notice in the footer. `/photo-credits` shows the collection; `src/main/resources/photo-sources.json` records original URLs, rights information, dates, and checksums. [Design notes](docs/DESIGN.md) contain the source register. Approved client-trip photographs can replace these representative photographs later.
+
+## Implementation
+
+- `Catalog`: editable content and server-authoritative packages.
+- `Inquiries`: validation and bounded in-memory storage.
+- `GuideAccess`: password checking and bounded, expiring in-memory guide sessions.
+- `Pages` and HTML templates: document rendering with escaped visitor input.
+- `BookingPage`: fishing and customer-boat electronics inquiry pages and pricing summaries.
+- `TripRequirements`: Texas license and lake guidance with official TPWD links.
+- `Photos`: consistent real-image rendering, attribution, and the source credits page.
+- `Main`: loopback HTTP server, routes, inquiry handler, receipt access, and guide authentication.
+- `assets/app.js`: native horizontal galleries, package selection, compatible lake lists, equipment fields, and live pricing summaries. Package cards update without clearing typed details. Reduced-motion settings suppress automatic playback and transitions. Navigation uses direct HTML links. With JavaScript disabled, links and gallery entries stay readable and booking still works.
+
+This implementation retains REQ-004 with prototype guide access and uses volatile inquiry storage, as selected by the user on 2026-10-17. Hosting, production accounts, live calendars, payments, and customer messages remain future PRD work.
+
+The Windows runner and Maven test process point Java's temporary Unix-domain sockets at the existing user profile directory. This avoids packaged desktop app redirection of Windows TEMP; Java removes these temporary socket files when they close.
+
+Modern styling is in src/main/resources/assets/site.css. Generated image prompts, design decisions, and the Geist license are documented in [docs/DESIGN.md](docs/DESIGN.md). Desktop and phone captures are in 	arget/screenshots/redesign-*.png. The latest request supersedes the original CSS restriction.

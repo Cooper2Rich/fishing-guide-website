@@ -1,0 +1,61 @@
+[
+  {
+    "license": "CC BY 2.0",
+    "location": "Lake Athens, Texas",
+    "id": "lake-sunrise",
+    "edits": "No AI generation, generative fill, or retouching. Provider image size retained; responsive display crops only.",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "retrieved": "2026-10-17 America/Chicago",
+    "sha256": "35e6a665f9b6e702b605760e4849caaf039bacfd3cb1c6eb3350820a7ca41d58",
+    "file": "lake-athens.jpg",
+    "author": "Nicolas Henderson",
+    "evidence": "Source explicitly dates capture to November 3, 2012 and upload to March 6, 2013.",
+    "date": "2012-11-03",
+    "source": "https://www.flickr.com/photos/texasbackroads/8534467047/"
+  },
+  {
+    "license": "CC BY 3.0",
+    "location": "Purtis Creek State Park Lake, Texas",
+    "id": "lake-cove",
+    "edits": "No AI generation, generative fill, or retouching. Provider image size retained; responsive display crops only.",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "retrieved": "2026-10-17 America/Chicago",
+    "sha256": "a99628c149937956306b175055cf19a7750d3bf2c2426a7d9cf7f86c7c8bb7d0",
+    "file": "purtis-creek.jpg",
+    "author": "badkarmatx007",
+    "evidence": "Panoramio archive, 2011 capture date, HTC T8788 camera metadata, and GPS 32.368291, -95.991926; Commons license metadata checked.",
+    "date": "2011-07-16",
+    "source": "https://commons.wikimedia.org/wiki/File:Purtis_Creek_State_Park_-_panoramio.jpg"
+  },
+  {
+    "license": "CC BY 2.0",
+    "location": "Cedar Creek Reservoir, Texas",
+    "id": "lake-open-water",
+    "edits": "No AI generation, generative fill, or retouching. Provider image size retained; responsive display crops only.",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "retrieved": "2026-10-17 America/Chicago",
+    "sha256": "ab8bc0eed0315f74cca5f7f0f6618031c3c1b8c2755d26ee94ada53f9a0c7dcd",
+    "file": "cedar-creek.jpg",
+    "author": "Brent Eckley / Quickpics.net",
+    "evidence": "Flickr source caption: 207 Autumn Wood Trail, Gun Barrel City, TX 75156. Adjacent 209 Autumn Wood Trail waterfront record identifies Cedar Creek Lake. Source HTML explicitly links CC BY 2.0; photo model license=4. Original EXIF DJI FC6310 and capture date 2020-02-26. Daytime drone photograph with substantial water and no guardrail; no AI edits. Source title retained in footer credit.",
+    "date": "2020-02-26",
+    "source": "https://www.flickr.com/photos/96831183@N08/49588586992/",
+    "originalImageUrl": "https://live.staticflickr.com/65535/49588586992_535f131303_o.jpg",
+    "title": "11449-39",
+    "locationEvidence": "https://www.realtor.com/realestateandhomes-detail/209-Autumn-Wood-Trl_Gun-Barrel-City_TX_75156_M89175-94281"
+  },
+  {
+    "license": "Free-to-use / royalty-free for outdoor adventure promotions and family recreational content",
+    "location": "Unspecified. Not claimed to be East Texas.",
+    "id": "family-fishing",
+    "edits": "No AI generation, generative fill, or retouching. Provider image size retained; responsive display crops only.",
+    "licenseUrl": "https://www.watersportsfoundation.com/media/photos-family-fishing-on-a-boat/",
+    "retrieved": "2026-10-17 America/Chicago",
+    "sha256": "849b4714fca9fce48245561239365b5861622d2c24b9d4db840dcb26d405c45b",
+    "file": "family-fishing.jpg",
+    "author": "Water Sports Foundation photo library (individual photographer not specified)",
+    "evidence": "Original BX7O8523.jpg EXIF confirms 2017-01-24 capture on Canon EOS-1D X. Foundation library expressly permits this promotional use. File served from its September 2024 upload directory; upload year is not presented as capture year. Lake remains unspecified.",
+    "date": "2017-01-24 11:11:22",
+    "source": "https://www.watersportsfoundation.com/media/photos-family-fishing-on-a-boat/"
+  }
+]

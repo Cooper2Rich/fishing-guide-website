@@ -12,43 +12,13 @@ import { layout, renderPublicPage } from './public-pages.ts';
 
 const PATHS = ['/book-a-trip/half-day', '/book-a-trip/full-day', '/book-a-trip/electronics-setup'];
 export const isBookingFormPath = (path: string) => PATHS.includes(path);
-const COOKIE = 'tro_intake';
-const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
-export async function digest(secret: string, text: string): Promise<string> {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return hex(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))));
-}
-function same(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0; for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
+export { digest } from './intake-http.ts';
+import { boundedFields, intakeBrowser, same } from './intake-http.ts';
 const html = (body: string, status = 200, headers?: HeadersInit) => new Response(body, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers } });
 const unavailable = (status = 503, message = 'Online requests are unavailable. No request has been accepted. Please call Tyson at (903) 286-3878.') => html(layout('/book-a-trip', 'Request unavailable', `<section class="page-heading container"><h1>Let’s talk through your trip.</h1><p>${message}</p><a class="button button-primary" href="tel:+19032863878">Call Tyson at (903) 286-3878</a></section>`), status);
 function today(now: number): string {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
   return ['year', 'month', 'day'].map(key => parts.find(p => p.type === key)?.value).join('-');
-}
-async function boundedFields(request: Request): Promise<Record<string, string>> {
-  if (request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded') throw new Error('Invalid body.');
-  if (Number(request.headers.get('content-length') ?? '0') > 65536) throw new Error('Body too large.');
-  const reader = request.body?.getReader();
-  if (!reader) throw new Error('Missing body.');
-  const chunks: Uint8Array[] = []; let length = 0;
-  for (;;) {
-    const { value, done } = await reader.read(); if (done) break;
-    length += value.byteLength; if (length > 65536) { await reader.cancel(); throw new Error('Body too large.'); } chunks.push(value);
-  }
-  const all = new Uint8Array(length); let offset = 0;
-  for (const chunk of chunks) { all.set(chunk, offset); offset += chunk.length; }
-  const params = new URLSearchParams(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(all));
-  const fields: Record<string, string> = {};
-  for (const [key, value] of params) {
-    if (Object.hasOwn(fields, key) || key.length > 40 || Object.keys(fields).length >= 24) throw new Error('Ambiguous body.');
-    fields[key] = value;
-  }
-  return fields;
 }
 
 /** The optional database port is dependency injection for offline tests only.
@@ -60,11 +30,7 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
   const secret = env.INTAKE_SECRET;
   if (!secret || !/^[a-f0-9]{64,128}$/.test(secret) || !dbPort && !env.DB) return path === '/request-received' ? unavailable(404) : html(renderPublicPage(path)!);
   const db = dbPort ?? atomicDatabaseForD1(env.DB!);
-  const cookie = request.headers.get('Cookie')?.split(';').map(p => p.trim()).find(p => p.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) ?? '';
-  const validCookie = /^[a-f0-9]{64}$/.test(cookie);
-  const browser = validCookie ? cookie : random();
-  const cookieHeader = { 'Set-Cookie': `${COOKIE}=${browser}; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400${url.protocol === 'https:' ? '; Secure' : ''}` };
-  const access = (reference: string) => digest(secret, `receipt:${browser}:${reference}`);
+  const browser = intakeBrowser(request, secret); const { validCookie, cookieHeader, access } = browser;
   if (path === '/request-received') {
     const ref = url.searchParams.get('reference') ?? '';
     if (!validCookie || !/^TR-[a-f0-9-]{36}$/.test(ref)) return unavailable(404, 'This private receipt is unavailable in this browser. Call Tyson with your saved reference.');
@@ -76,12 +42,12 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
   let inputs: Record<string, string> = initial; let token: string; let fields: Record<string, string>;
   let errors: Record<string, string> = {}; let notice = ''; let status = 200;
   if (request.method === 'POST') {
-    if (request.headers.get('Origin') !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site' || !validCookie) return unavailable(403, 'The request could not be verified. Reload the form and try again.');
+    if (!browser.verifiedOrigin) return unavailable(403, 'The request could not be verified. Reload the form and try again.');
     try { fields = await boundedFields(request); } catch { return unavailable(400, 'The form was too large or malformed. Reload the form and try again.'); }
     token = fields.intent ?? '';
-    const [intent = '', expires = '', signature = ''] = token.split('.');
-    if (!/^[a-f0-9]{64}$/.test(intent) || !/^\d{13}$/.test(expires) || !same(signature, await digest(secret, `form:${browser}:${path}:${intent}:${expires}`))) return unavailable(403, 'The request could not be verified. Reload the form and try again.');
-    const intentHash = await digest(secret, `intent:${browser}:${intent}`);
+    const verified = await browser.verify(token);
+    if (!verified) return unavailable(403, 'The request could not be verified. Reload the form and try again.');
+    const { intentHash, expires } = verified;
     const prior = await acceptedReceipt(db, intentHash);
     if (prior) return new Response(null, { status: 303, headers: { Location: `/request-received?reference=${prior.reference}` } });
     if (Number(expires) < now || Number(expires) > now + 2 * 60 * 60 * 1000) return unavailable(403, 'This form expired. Reload it and try again.');
@@ -91,7 +57,7 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
     const prices = await currentPrices(db);
     let estimate: QuoteBreakdown | undefined;
     if (!Object.keys(serviceErrors(selectionFromInputs(inputs))).length) estimate = calculateQuote(selectionFromInputs(inputs), prices);
-    const stamp = async (p: PriceVersion) => `${p.id}~${await digest(secret, `estimate:${browser}:${token}:${p.id}:${JSON.stringify(selectionFromInputs(inputs))}`)}`;
+    const stamp = async (p: PriceVersion) => `${p.id}~${await browser.stamp(`estimate:${token}:${p.id}:${JSON.stringify(selectionFromInputs(inputs))}`)}`;
     let estimateToken = estimate ? await stamp(prices) : '';
     if (fields.action === 'estimate') { notice = 'Review the updated trip estimate below. Your request has not been sent.'; status = Object.keys(errors).length ? 422 : 200; }
     else if (Object.keys(errors).length) { status = 422; }
@@ -124,8 +90,7 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
     }
     return html(bookingForm(path, inputs, errors, token, estimateToken, estimate, notice), status);
   }
-  const intent = random(); const expires = String(now + 2 * 60 * 60 * 1000);
-  token = `${intent}.${expires}.${await digest(secret, `form:${browser}:${path}:${intent}:${expires}`)}`;
+  token = await browser.token(now);
   if (initial.kind === 'fishing') {
     const species = url.searchParams.get('type'); const lake = url.searchParams.get('lake');
     if (species && ['bass', 'crappie', 'white-bass-hybrids'].includes(species)) inputs.species = species;
@@ -135,6 +100,6 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
   }
   const prices = await currentPrices(db);
   const estimate = Object.keys(errors).length ? undefined : calculateQuote(selectionFromInputs(inputs), prices);
-  const estimateToken = estimate ? `${prices.id}~${await digest(secret, `estimate:${browser}:${token}:${prices.id}:${JSON.stringify(selectionFromInputs(inputs))}`)}` : '';
+  const estimateToken = estimate ? `${prices.id}~${await browser.stamp(`estimate:${token}:${prices.id}:${JSON.stringify(selectionFromInputs(inputs))}`)}` : '';
   return html(bookingForm(path, inputs, errors, token, estimateToken, estimate, notice), 200, cookieHeader);
 }

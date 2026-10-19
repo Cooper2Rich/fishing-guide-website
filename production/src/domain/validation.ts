@@ -114,7 +114,7 @@ export function validateRecommendation(fields: Fields): Validation<Recommendatio
   const otherWater = text(fields, 'otherWater', inputs, errors, 120);
   if (!RECOMMENDATION_LAKES.includes(water) && water !== 'other') errors.water = 'Choose an East Texas lake or Other East Texas lake.';
   if (water === 'other' && !otherWater) errors.otherWater = 'Enter the lake name and nearby town.';
-  for (const key of ['species', 'duration', 'partySize', 'date', 'price', 'deposit']) {
+  for (const key of ['kind', 'species', 'lake', 'duration', 'partySize', 'date', 'price', 'deposit', 'package', 'equipment', 'estimate']) {
     if (text(fields, key, inputs, errors, 100)) errors[key] = 'A recommendation requires feasibility review before a trip request or quote.';
   }
   return result(inputs, errors, { kind: 'recommendation', contact: details, water, otherWater });

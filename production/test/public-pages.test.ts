@@ -18,7 +18,9 @@ test('the full page map renders substantive HTML with ordered active direct tabs
     const html = await response.text();
     assert.match(response.headers.get('Content-Type') ?? '', /text\/html/);
     assert.match(html, /<main[^>]*>[\s\S]*<h1>/);
-    assert.doesNotMatch(html, /\{\{|<script|<form|Send demo inquiry|Demo inquiries clear|unpaid demo order|cart-link|guide\/merch\/save/);
+    assert.doesNotMatch(html, /\{\{|<script|Send demo inquiry|Demo inquiries clear|unpaid demo order|cart-link|guide\/merch\/save/);
+    if (path === '/lakes/other-texas') assert.match(html, /<form action="\/lakes\/other-texas" method="post"/);
+    else assert.doesNotMatch(html, /<form/);
     const nav = html.match(/<nav[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? '';
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(m => m[1]), ['/', '/lakes', '/about', '/testimonials', '/book-a-trip', '/merch', '/faq']);
     assert.equal([...nav.matchAll(/aria-current=/g)].length, 1, path);

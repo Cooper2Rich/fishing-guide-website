@@ -25,4 +25,6 @@ html:not(.js) .header-inner{height:108px;align-items:center;padding-block:0;flex
 .request-layout button { cursor:pointer; font:inherit; }
 .request-layout button:disabled { opacity:.5; cursor:not-allowed; }
 .request-layout .button-row { flex-wrap:wrap; }
-@media(max-width:800px) { .request-layout { grid-template-columns:minmax(0,1fr); } .request-layout aside { grid-row:1; } }
+.recommendation-receipt { overflow-wrap:anywhere; }
+@media(max-width:800px) { .request-layout { grid-template-columns:minmax(0,1fr); } .request-layout aside { grid-row:1; } .recommendation-layout aside { grid-row:auto; } }
+@media(max-width:480px) { .recommendation-receipt h1 { font-size:32px; } }

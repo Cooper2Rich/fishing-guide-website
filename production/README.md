@@ -86,6 +86,17 @@ of it. No calendar hold, customer email, payment or provider dispatch is created
 Accepted intent replay reads the original receipt before validation/capacity and
 never overwrites the quote or spends a second quota/mail intent.
 
+`/lakes/other-texas` provides the shorter recommendation form with all 41 approved
+waters and an Other lake/town field. It uses the same signed browser intents,
+bounded body, quota and atomic capacity/outbox boundary, but saves no quote or hold.
+Its distinct `/recommendation-received` receipt retains the original water and
+offers phone follow-up only. Name/email are required; phone and notes are optional.
+The internal conversion draft requires validated booking details/callback and a
+server quote, preserves the original recommendation link/water and awaits Tyson's
+feasibility, final-quote and slot approval. A nonstandard water must remain an
+explicit discussion selection rather than silently becoming another destination.
+There is no conversion/checkout public endpoint or staff approval UI yet.
+
 The random browser cookie is HttpOnly, SameSite=Strict and Secure under HTTPS.
 Signed two-hour form intents bind that browser and form path. POSTs require an
 exact same-origin Origin, trusted connection IP, bounded URL-encoded body and

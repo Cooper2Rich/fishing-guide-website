@@ -3,10 +3,13 @@ import type { RuntimeEnv } from './env.ts';
 import { json, secureResponse } from './http.ts';
 import { guideUnavailable, publicRedirect, renderPublicPage } from './public-pages.ts';
 import { bookingRoute, isBookingFormPath } from './booking-http.ts';
+import { recommendationRoute, isRecommendationFormPath } from './recommendation-http.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
   const path = new URL(request.url).pathname;
+  const recommendation = await recommendationRoute(request, env);
+  if (recommendation) return recommendation;
   const booking = await bookingRoute(request, env);
   if (booking) return booking;
   if (path === '/api/health') {
@@ -38,7 +41,7 @@ export default {
         : json({ error: 'internal_error', message: 'Something went wrong. Please try again or call Tyson at (903) 286-3878.' }, 500);
       // Never log the request, exception, credentials or private URL contents.
     }
-    return secureResponse(response, request, { nativeForm: isBookingFormPath(new URL(request.url).pathname)
+    return secureResponse(response, request, { nativeForm: (isBookingFormPath(new URL(request.url).pathname) || isRecommendationFormPath(new URL(request.url).pathname))
       && response.headers.get('Content-Type')?.startsWith('text/html') === true });
   },
 };

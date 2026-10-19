@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import { bookingRoute, isBookingFormPath } from '../src/booking-http.ts';
+import { recommendationRoute, isRecommendationFormPath } from '../src/recommendation-http.ts';
 import { secureResponse } from '../src/http.ts';
 import { renderPublicPage } from '../src/public-pages.ts';
 import { bookingFixture } from './booking-fixture.ts';
@@ -50,8 +51,8 @@ const server = createServer(async (incoming, outgoing) => {
       if (incoming.method === 'POST') boundary = { originMatches: headers.get('Origin') === url.origin, origin: headers.get('Origin'), expectedOrigin: url.origin,
         cookiePresent: /tro_intake=[a-f0-9]{64}/.test(headers.get('Cookie') ?? ''), crossSite: headers.get('Sec-Fetch-Site') === 'cross-site' };
       const request = new Request(url, { method: incoming.method ?? 'GET', headers, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
-      response = secureResponse(await bookingRoute(request, env, f.port) ?? new Response(renderPublicPage(url.pathname) ?? 'Not found', { headers: { 'Content-Type': 'text/html' } }), request,
-        { nativeForm: isBookingFormPath(url.pathname) });
+      response = secureResponse(await recommendationRoute(request, env, f.port) ?? await bookingRoute(request, env, f.port) ?? new Response(renderPublicPage(url.pathname) ?? 'Not found', { headers: { 'Content-Type': 'text/html' } }), request,
+        { nativeForm: isBookingFormPath(url.pathname) || isRecommendationFormPath(url.pathname) });
       if (response.status === 303) lastAccepted = { path: url.pathname, body: Buffer.concat(chunks).toString('utf8') };
     }
     outgoing.writeHead(response.status, Object.fromEntries(response.headers)); outgoing.end(Buffer.from(await response.arrayBuffer()));

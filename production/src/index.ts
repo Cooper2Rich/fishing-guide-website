@@ -1,3 +1,4 @@
+import { dailyBackup, recoveryPaused } from './backups.ts';
 import { previewConfig, PreviewUnavailableError } from './config.ts';
 import type { RuntimeEnv } from './env.ts';
 import { json, secureResponse } from './http.ts';
@@ -30,6 +31,7 @@ import { merchandiseRoute } from './merchandise-http.ts';
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
   const path = new URL(request.url).pathname;
+  if(env.DB && !['/guide/login','/guide/logout','/guide/auth/google','/guide/backups','/api/health'].includes(path) && (request.method!=='GET' && request.method!=='HEAD' || path==='/guide' || path.startsWith('/guide/') || path.startsWith('/private/') || ['/request-received','/recommendation-received'].includes(path)) && await recoveryPaused(atomicDatabaseForD1(env.DB))) return json({error:'isolated_recovery',message:'Recovery is isolated. Booking and payment actions are paused. Call Tyson at (903) 286-3878.'},503);
   const resendWebhook = await resendWebhookRoute(request, env);
   if (resendWebhook) return resendWebhook;
   const stripeWebhook = await stripeWebhookRoute(request, env);
@@ -84,7 +86,9 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
 export default {
   async scheduled(_controller: ScheduledController, env: RuntimeEnv): Promise<void> {
     if(!env.DB)return;
-    const db=atomicDatabaseForD1(env.DB);const config=stripeConfig(env);
+    const db=atomicDatabaseForD1(env.DB);if(await recoveryPaused(db))return;
+    if(env.MEDIA)try{if(await dailyBackup(db,env.MEDIA,Date.now()))return;}catch{/* Keep failed recovery visible without logging private data. */}
+    const config=stripeConfig(env);
     if(config){const stripe=new Stripe(config);
     await recoverDeposits(db,Date.now());
     await recoverRefunds(db,new Stripe(stripeConfig(env)),Date.now());

@@ -1,3 +1,5 @@
+import { backupBody } from './backup-view.ts';
+import { recoveryPaused } from './backups.ts';
 import type { RuntimeEnv } from './env.ts';
 import type { AuthDependencies } from './staff-auth.ts';
 import { requireAdmin, requireTyson, staffSetup, StaffAuthError } from './staff-auth.ts';
@@ -35,6 +37,8 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if (request.method === 'POST') { try { fields = await boundedFields(request); } catch { throw new StaffAuthError(400); } }
     const actor = await requireAdmin(request, env, fields.csrf, deps); const { db } = await staffSetup(env, deps);
     const page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status);
+    if(path==='/guide/backups' && ['GET','HEAD'].includes(request.method))return page('Backups and recovery',await backupBody(db,deps.now??Date.now()));
+    if(await recoveryPaused(db))return page('Recovery isolated','<p>Private records, booking and payment actions are paused until owner recovery review.</p><a href="/guide/backups">Backup status</a>',503);
     const privacy=await privacyRoute(request,db,actor,fields,deps.now??Date.now(),page);
     if(privacy)return privacy;
     const quarantined=/^\/guide\/requests\/([^/]+)/.exec(path);

@@ -875,3 +875,12 @@ bounds, trusted replay and delayed duplicates. The disposable browser fixture is
 started with node production/test/privacy-browser-fixture.ts from the repository
 root on localhost8788. It uses synthetic RSA identities, script-disabled production
 handlers and no provider calls; it never enters the Worker graph.
+
+## Private backups and recovery
+
+The private Backups and recovery workspace displays daily snapshot/retention status
+and Tyson's stale/failure alerts, with weekly owner encrypted export instructions.
+See [RECOVERY.md](RECOVERY.md) for bounded private R2 snapshots, conservative
+capacity reservations, isolated recovery, later deletion/payment replay and the
+owner-controlled off-provider exercise. Local proof does not activate providers
+or establish actual provider CPU/free-plan capacity.

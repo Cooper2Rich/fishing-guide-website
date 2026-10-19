@@ -36,7 +36,7 @@ export function capacityStatus(budget: BudgetRow | null, now: number, units = 0,
     || now < budget.window_start_at || now >= budget.window_end_at) {
     return { ...base, level: 'unavailable', reason: 'Usage is unknown, stale, paused or outside its measured window.' };
   }
-  const headroom = purpose === 'new-work' ? budget.backup_headroom : 0;
+  const headroom = purpose === 'new-work' ? Math.max(budget.backup_headroom,budget.resource==='r2-storage'?2_097_152:budget.resource==='r2-class-a'?2:0) : 0;
   const total = budget.used + budget.reserved + units + headroom;
   if (total > limits.hard || (purpose === 'new-work' && (total >= limits.pause
     || (budget.resource === 'r2-storage' && budget.backup_headroom === 0)))) {

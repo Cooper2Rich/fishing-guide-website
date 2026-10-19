@@ -31,12 +31,16 @@ export function approvalWindow(start: number, end: number, deadline: number, now
 async function owner(db: AtomicDatabase, actor: string) {
  if (!await db.prepare("SELECT id FROM administrators WHERE id=? AND role='tyson' AND enabled=1").bind(actor).first()) throw new StaffAuthError(403);
 }
-export async function reviewApproval(db: AtomicDatabase, id: string, input: ApprovalInput, now: number): Promise<ApprovalReview> {
- approvalWindow(input.start,input.end,input.deadline,now);
+export async function reviewApproval(db: AtomicDatabase, id: string, input: ApprovalInput, now: number, phone = false): Promise<ApprovalReview> {
+ if (phone) { calendarInterval(input.start,input.end); if(input.start<=now || input.deadline!==0) throw new RangeError('Choose a future actual interval for the phone arrangement.'); }
+ else approvalWindow(input.start,input.end,input.deadline,now);
  if (!uuid.test(input.operation) || !Number.isSafeInteger(input.version) || input.version < 1 || !input.meeting.trim() || input.meeting.length>2000
    || !input.gear.trim() || input.gear.length>2000 || typeof input.personalGear!=='boolean'
    || input.selection.kind==='fishing' && input.selection.lake==='discussion') throw new RangeError('Review the final lake, actual times, meeting and gear arrangements.');
  const row = await db.prepare("SELECT * FROM inquiries WHERE id=? AND business_state='requested' AND kind<>'recommendation' AND version=?").bind(id,input.version).first<InquiryRow>();
+ if(phone && (!await db.prepare("SELECT id FROM audit_entries WHERE inquiry_id=? AND action='phone.draft' LIMIT 1").bind(id).first()
+   || await db.prepare("SELECT id FROM approvals WHERE inquiry_id=? LIMIT 1").bind(id).first()
+   || await db.prepare("SELECT id FROM approval_preparations WHERE inquiry_id=? AND state IN ('preparing','abandoning','approved') LIMIT 1").bind(id).first())) throw new RangeError('Only a standalone phone draft without an online approval can be confirmed here.');
  const original = await db.prepare("SELECT * FROM quotes WHERE inquiry_id=? AND stage='request' ORDER BY revision LIMIT 1").bind(id).first<QuoteRow>();
  if (!row || !original || row.kind!==input.selection.kind) throw new RangeError('This request changed or is not eligible. Reload and review it.');
  const prices = await currentPrices(db); const policy = await currentServicePolicy(db,input.selection,chicagoDay(input.start),now);

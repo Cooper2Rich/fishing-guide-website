@@ -6,11 +6,11 @@ import { formatUsd as money,decimalUsd } from './domain/money.ts';
 import { calendarDisplay } from './calendar-time.ts';
 
 export function paymentSummary(s:BalanceSummary):string {
- return `<h2>Payment and balance</h2><p>${s.deposit_paid?`${s.business_state==='confirmed'?'Reservation confirmed':`Trip state: ${e(s.business_state)}`} — verified $75 deposit credited.`:'Deposit verification pending — reservation is not confirmed.'}</p>
+ return `<h2>Payment and balance</h2><p>${s.mode==='phone'?`${s.business_state==='confirmed'?'Reservation confirmed':`Trip state: ${e(s.business_state)}`}  -  phone arrangement; no online deposit required.`:s.deposit_paid?`${s.business_state==='confirmed'?'Reservation confirmed':`Trip state: ${e(s.business_state)}`} — verified $75 deposit credited.`:'Deposit verification pending — reservation is not confirmed.'}</p>
   <dl class="workspace-details"><dt>Approved trip total</dt><dd>${money(s.total_cents)}</dd><dt>Verified deposit credit</dt><dd>${money(s.deposit_paid?7500:0)}</dd>
-  <dt>Balance after verified deposit</dt><dd>${money(s.balance_cents)}</dd><dt>Recorded direct collections</dt><dd>${money(s.collected)}</dd>
-  <dt>${s.deposit_paid?'Remaining due directly to Tyson at trip start':'Due at trip start after deposit verification'}</dt><dd>${money(s.balance_cents-s.collected)}</dd></dl>
-  <p>Processing fees are a business expense. The guest receives the full $75 deposit credit. Direct collection records are offline bookkeeping; they do not charge a card or claim Stripe verification.</p>`;
+  <dt>${s.mode==='phone'?'Approved amount due directly (no deposit credit)':'Balance after verified deposit'}</dt><dd>${money(s.balance_cents)}</dd><dt>Recorded direct collections</dt><dd>${money(s.collected)}</dd>
+  <dt>${s.mode==='phone'||s.deposit_paid?'Remaining due directly to Tyson at trip start':'Due at trip start after deposit verification'}</dt><dd>${money(s.balance_cents-s.collected)}</dd></dl>
+  <p>${s.mode==='phone'?'Phone arrangements carry no verified Stripe deposit credit.':'Processing fees are a business expense. The guest receives the full $75 deposit credit.'} Direct collection records are offline bookkeeping; they do not charge a card or claim Stripe verification.</p>`;
 }
 /** Preserve an escaped submitted draft even when BOTH a write and its recovery
  * read fail. No stale balance or enabled retry is represented as authoritative. */
@@ -29,7 +29,7 @@ export async function paymentControls(db:AtomicDatabase,id:string,csrf:string,fi
    (c.inquiry_id=? OR json_extract(d.verified_json,'$.booking')=?) ORDER BY e.received_at DESC,e.id DESC LIMIT 10`).bind(id,id)
   .all<{exception_code:string;received_at:number}>()).results;
  const state=await db.prepare('SELECT business_state FROM inquiries WHERE id=?').bind(id).first<{business_state:string}>();
- const allowed=s.deposit_paid && ['confirmed','completed','no-show'].includes(state?.business_state??'') && s.balance_cents>s.collected;
+ const allowed=(s.mode==='phone'||s.deposit_paid) && ['confirmed','completed','no-show'].includes(state?.business_state??'') && s.balance_cents>s.collected;
  const input=(name:string)=>e(fields[name]??'');
  return paymentSummary(s)+`${exceptions.length?`<h3>Payment exceptions requiring review</h3><ul>${exceptions.map(r=>`<li>${e(r.exception_code)} · received ${e(calendarDisplay(r.received_at))}. Review the original provider event; no additional reservation or refund is implied.</li>`).join('')}</ul>`:''}
   ${rows.length?`<h3>Audited direct collections (latest 25)</h3><ul>${rows.map(r=>`<li>${money(r.amount_cents)} · ${e(r.method)} · collected ${e(calendarDisplay(r.collected_at))} · recorded by ${e(r.role)} at ${e(calendarDisplay(r.recorded_at))}. Offline payment.</li>`).join('')}</ul>`:''}
@@ -40,5 +40,5 @@ export async function paymentControls(db:AtomicDatabase,id:string,csrf:string,fi
   <div class="field"><label for="balance-method">Direct collection method</label><select id="balance-method" name="method" required><option value="">Choose a method</option>${[['cash','Cash'],['check','Check'],['bank-transfer','Bank transfer'],['other-direct','Other direct payment']].map(([v,label])=>`<option value="${v}"${fields.method===v?' selected':''}>${label}</option>`).join('')}</select></div>
   <div class="field"><label for="balance-time">Actual collection time (America/Chicago)</label><input id="balance-time" name="collected" type="datetime-local" value="${input('collected')}" required></div>
   <div class="field"><label for="balance-offset">UTC offset if the fall-back hour repeats</label><select id="balance-offset" name="offset"><option value="">Automatic unless ambiguous</option><option value="-05:00"${fields.offset==='-05:00'?' selected':''}>Central daylight (UTC−05:00)</option><option value="-06:00"${fields.offset==='-06:00'?' selected':''}>Central standard (UTC−06:00)</option></select></div>
-  <button class="button button-primary">Record offline collection</button></form>`:s.deposit_paid?'<p>No further direct collection can be recorded for this state or fully collected balance.</p>':'<p>Direct balance recording becomes available after verified deposit confirmation.</p>'}`;
+  <button class="button button-primary">Record offline collection</button></form>`:s.mode==='phone'||s.deposit_paid?'<p>No further direct collection can be recorded for this state or fully collected balance.</p>':'<p>Direct balance recording becomes available after verified deposit confirmation.</p>'}`;
 }

@@ -17,6 +17,7 @@ import { Stripe, stripeConfig } from './stripe.ts';
 import { CheckoutLifecycle } from './checkout-lifecycle.ts';
 import { checkoutControls } from './checkout-admin.ts';
 import { paymentControls,unavailablePaymentDraft } from './payment-view.ts';
+import { phoneDraftRoute } from './phone-http.ts';
 import { balanceEdit,recordBalance } from './balance.ts';
 
 const areas: Record<string, string> = { '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
@@ -29,6 +30,9 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if (request.method === 'POST') { try { fields = await boundedFields(request); } catch { throw new StaffAuthError(400); } }
     const actor = await requireAdmin(request, env, fields.csrf, deps); const { db } = await staffSetup(env, deps);
     const page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status);
+    if(path==='/guide/phone')return await phoneDraftRoute(request,db,actor,fields,deps.now??Date.now(),page);
+    const phoneAction=/^\/guide\/requests\/([^/]+)\/phone-confirm$/.exec(path);
+    if(phoneAction){const id=decodeURIComponent(phoneAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await approvalRoute(request,db,env,actor,id,fields,deps.now??Date.now(),page,approvalStripe,deps.now===undefined?Date.now:()=>deps.now!,true);}
     const balanceAction=/^\/guide\/requests\/([^/]+)\/balance$/.exec(path);
     if(balanceAction) {
       const id=decodeURIComponent(balanceAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');

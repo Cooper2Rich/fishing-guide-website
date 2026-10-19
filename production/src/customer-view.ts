@@ -24,7 +24,7 @@ export function approvedSummary(access: ApprovedAccess): string {
   } } catch { /* No raw JSON, notes or historical snapshots enter the summary. */ }
   return `<h2>Approved trip summary</h2>${readableDetails(JSON.stringify({ selection }))}
     <dl class="workspace-details"><dt>Scheduled start</dt><dd>${e(calendarDisplay(access.approval.start_at))}</dd><dt>Scheduled end</dt><dd>${e(calendarDisplay(access.approval.end_at))}</dd>
-    <dt>Approved total</dt><dd>${formatUsd(access.quote.total_cents)}</dd><dt>Deposit credit</dt><dd>${formatUsd(access.quote.deposit_cents)}</dd><dt>Remaining balance after deposit</dt><dd>${formatUsd(access.quote.balance_cents)}</dd>
+    <dt>Approved total</dt><dd>${formatUsd(access.quote.total_cents)}</dd><dt>${access.approval.mode==='phone'?'Verified deposit credit':'Deposit credit'}</dt><dd>${formatUsd(access.approval.mode==='phone'?0:access.quote.deposit_cents)}</dd><dt>${access.approval.mode==='phone'?'Phone arrangement total before recorded collections':'Remaining balance after deposit'}</dt><dd>${formatUsd(access.approval.mode==='phone'?access.quote.total_cents:access.quote.balance_cents)}</dd>
     <dt>Original deposit deadline</dt><dd>${access.approval.booking_deadline_at ? e(calendarDisplay(access.approval.booking_deadline_at)) : 'Phone arrangement — no online deposit deadline'}</dd></dl>`;
 }
 export function customerRecord(scope: CustomerScope, id: string, access: ApprovedAccess & { expires: number }, csrf: string, paymentEnabled=false,balance:BalanceSummary|null=null) {

@@ -25,10 +25,11 @@ export async function recordBalance(db:AtomicDatabase,id:string,actor:string,edi
   db.prepare(`INSERT INTO payments(id,inquiry_id,provider,environment,operation_key,kind,amount_cents,currency,state,occurred_at,received_at)
    SELECT ? ,i.id,'manual','preview',?,'balance',?,'USD','succeeded',?,? FROM inquiries i
    JOIN approvals a ON a.inquiry_id=i.id JOIN quotes q ON q.id=a.quote_id
-   JOIN deposit_confirmations r ON r.approval_id=a.id AND r.inquiry_id=i.id
+   LEFT JOIN deposit_confirmations r ON r.approval_id=a.id AND r.inquiry_id=i.id
    WHERE i.id=? AND a.id=? AND a.revision=(SELECT MAX(revision) FROM approvals WHERE inquiry_id=i.id)
    AND i.business_state IN ('confirmed','completed','no-show') AND ?>=a.created_at
-   AND q.balance_cents=q.total_cents-7500 AND ?<=q.balance_cents-COALESCE((SELECT SUM(p.amount_cents)
+   AND (a.mode='phone' OR r.approval_id IS NOT NULL)
+   AND q.balance_cents=q.total_cents-7500 AND ?<=(CASE WHEN a.mode='phone' THEN q.total_cents ELSE q.balance_cents END)-COALESCE((SELECT SUM(p.amount_cents)
     FROM payments p JOIN offline_collections o ON o.payment_id=p.id WHERE o.approval_id=a.id AND p.kind='balance' AND p.state='succeeded'),0)
    AND EXISTS(SELECT 1 FROM administrators WHERE id=? AND enabled=1 AND role IN ('tyson','cooper'))
    AND NOT EXISTS(SELECT 1 FROM payments WHERE operation_key=?)`)
@@ -45,9 +46,9 @@ export async function recordBalance(db:AtomicDatabase,id:string,actor:string,edi
  const receipt=await db.prepare('SELECT fingerprint FROM offline_collections WHERE payment_id=?').bind(key).first<{fingerprint:string}>();
  return receipt?receipt.fingerprint===fingerprint?'saved':'conflict':'stale';
 }
-export type BalanceSummary={approval_id:string;business_state:string;total_cents:number;balance_cents:number;deposit_paid:number;collected:number};
+export type BalanceSummary={approval_id:string;mode:'online'|'phone';business_state:string;total_cents:number;balance_cents:number;deposit_paid:number;collected:number};
 export async function balanceSummary(db:AtomicDatabase,id:string):Promise<BalanceSummary|null> {
- return db.prepare(`SELECT a.id approval_id,i.business_state,q.total_cents,q.balance_cents,
+ return db.prepare(`SELECT a.id approval_id,a.mode,i.business_state,q.total_cents,CASE WHEN a.mode='phone' THEN q.total_cents ELSE q.balance_cents END balance_cents,
    EXISTS(SELECT 1 FROM deposit_confirmations WHERE approval_id=a.id) deposit_paid,
    COALESCE((SELECT SUM(p.amount_cents) FROM payments p JOIN offline_collections o ON o.payment_id=p.id
      WHERE o.approval_id=a.id AND p.state='succeeded'),0) collected

@@ -1,0 +1,12 @@
+# Optional local secrets go in .dev.vars (ignored), never in Wrangler vars.
+# No credentials are needed or consumed by the foundation.
+# Future names only; leave empty until their sandbox adapters are implemented.
+GOOGLE_CLIENT_ID=
+TYSON_GOOGLE_SUBJECT=
+COOPER_GOOGLE_SUBJECT=
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+RESEND_API_KEY=
+RESEND_FROM=
+SQUARE_ACCESS_TOKEN=
+PRINTFUL_API_TOKEN=

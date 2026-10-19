@@ -7,3 +7,11 @@ target/
 .env
 .env.*
 !.env.example
+
+# Separate Workers application dependencies, local storage and generated output.
+production/node_modules/
+production/.wrangler/
+production/dist/
+production/.dev.vars
+production/.dev.vars.*
+!production/.dev.vars.example

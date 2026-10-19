@@ -19,10 +19,17 @@ CREATE INDEX mail_events_outbox ON mail_delivery_events(outbox_id);
 CREATE TABLE deletion_permits (
  inquiry_id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, checked_at INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE deletion_jobs (
+ inquiry_id TEXT PRIMARY KEY NOT NULL REFERENCES inquiries(id) ON DELETE CASCADE,
+ operation_key TEXT NOT NULL UNIQUE REFERENCES deletion_markers(operation_key),
+ stage INTEGER NOT NULL DEFAULT 0 CHECK(stage>=0), passes INTEGER NOT NULL DEFAULT 0,
+ created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+) STRICT;
 -- This is an operation envelope, never a limit on retained business history.
 -- Saturate each indexed path to bound work; oversized deletion requires the
 -- isolated private recovery workflow rather than dropping history silently.
 CREATE VIEW deletion_workload AS SELECT i.id,1+
+ (SELECT count(*) FROM (SELECT 1 FROM inquiries WHERE source_recommendation_id=i.id LIMIT 1001))+
  (SELECT count(*) FROM (SELECT 1 FROM quotes WHERE inquiry_id=i.id LIMIT 1001))+
  (SELECT count(*) FROM (SELECT 1 FROM approvals WHERE inquiry_id=i.id LIMIT 1001))+
  (SELECT count(*) FROM (SELECT 1 FROM payments WHERE inquiry_id=i.id LIMIT 1001))+
@@ -75,15 +82,40 @@ CREATE VIEW financial_deletion_blocks AS SELECT i.id FROM inquiries i WHERE
 CREATE TRIGGER inquiry_deleted_identity BEFORE INSERT ON inquiries
 WHEN EXISTS(SELECT 1 FROM deletion_markers WHERE record_kind='inquiry' AND (deleted_record_id=NEW.id OR submission_key=NEW.intent_key))
 BEGIN SELECT RAISE(ABORT,'This record was explicitly deleted'); END;
+CREATE TRIGGER deletion_job_admission BEFORE INSERT ON deletion_jobs BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM inquiries i JOIN deletion_markers m ON m.deleted_record_id=i.id WHERE i.id=NEW.inquiry_id
+  AND m.operation_key=NEW.operation_key AND m.reviewed_version=i.version AND m.created_at=NEW.created_at
+  AND i.business_state NOT IN ('preparing-approval','awaiting-deposit','confirmed')
+  AND NOT EXISTS(SELECT 1 FROM financial_deletion_blocks WHERE id=i.id)
+  AND NOT EXISTS(SELECT 1 FROM approvals WHERE inquiry_id=i.id AND end_at>NEW.created_at AND i.business_state IN ('completed','no-show'))
+  AND NOT EXISTS(SELECT 1 FROM calendar_allocations WHERE inquiry_id=i.id AND state='active'
+   AND (kind IN ('hold','provisional') OR end_at>NEW.created_at OR i.business_state NOT IN ('completed','no-show')))
+  AND NOT EXISTS(SELECT 1 FROM outbox WHERE inquiry_id=i.id AND state='sending' AND lease_until_at>NEW.created_at))
+ THEN RAISE(ABORT,'Deletion job admission changed') END;
+END;
+DROP TRIGGER inquiry_source_immutable;
+CREATE TRIGGER inquiry_source_immutable BEFORE UPDATE OF source_recommendation_id ON inquiries
+WHEN NOT(NEW.source_recommendation_id IS NULL AND OLD.source_recommendation_id IS NOT NULL
+ AND (NOT EXISTS(SELECT 1 FROM inquiries WHERE id=OLD.source_recommendation_id)
+ OR EXISTS(SELECT 1 FROM deletion_jobs j JOIN deletion_permits p ON p.inquiry_id=j.inquiry_id WHERE j.inquiry_id=OLD.source_recommendation_id)))
+BEGIN SELECT RAISE(ABORT,'inquiry origin is immutable'); END;
+CREATE TRIGGER deletion_inquiry_frozen BEFORE UPDATE ON inquiries
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=OLD.id)
+ AND NOT(NEW.source_recommendation_id IS NULL AND OLD.source_recommendation_id IS NOT NULL
+ AND EXISTS(SELECT 1 FROM deletion_permits WHERE inquiry_id=OLD.source_recommendation_id))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
 CREATE TRIGGER inquiry_reviewed_delete BEFORE DELETE ON inquiries BEGIN
  SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM deletion_permits p WHERE p.inquiry_id=OLD.id AND p.version=OLD.version
   AND OLD.business_state NOT IN ('preparing-approval','awaiting-deposit','confirmed')
   AND NOT EXISTS(SELECT 1 FROM financial_deletion_blocks WHERE id=OLD.id)
+  AND EXISTS(SELECT 1 FROM deletion_markers WHERE deleted_record_id=OLD.id AND record_kind='inquiry')
   AND EXISTS(SELECT 1 FROM deletion_workload WHERE id=OLD.id AND row_count<=1000)
   AND NOT EXISTS(SELECT 1 FROM approvals WHERE inquiry_id=OLD.id AND end_at>p.checked_at AND OLD.business_state IN ('completed','no-show'))
   AND NOT EXISTS(SELECT 1 FROM calendar_allocations WHERE inquiry_id=OLD.id AND state='active'
    AND (kind IN ('hold','provisional') OR end_at>p.checked_at OR OLD.business_state NOT IN ('completed','no-show'))))
  THEN RAISE(ABORT,'Reviewed deletion blocked by changed record or unfinished trip/money') END;
+ SELECT CASE WHEN EXISTS(SELECT 1 FROM outbox WHERE inquiry_id=OLD.id AND state='sending' AND lease_until_at>(SELECT checked_at FROM deletion_permits WHERE inquiry_id=OLD.id))
+ THEN RAISE(ABORT,'Wait for the in-flight mail dispatch to finish') END;
  -- Scope every cleanup through the deleted record. Shared live content, photos,
  -- provider records outside this website, budgets, and other customers survive.
  DELETE FROM mail_dispatches WHERE outbox_id IN(SELECT id FROM outbox WHERE inquiry_id=OLD.id);
@@ -123,3 +155,152 @@ DROP TRIGGER offline_collection_retained;
 CREATE TRIGGER offline_collection_retained BEFORE DELETE ON offline_collections
 WHEN NOT EXISTS(SELECT 1 FROM payments p JOIN deletion_permits d ON d.inquiry_id=p.inquiry_id WHERE p.id=OLD.payment_id)
 BEGIN SELECT RAISE(ABORT,'offline collection is retained'); END;
+DROP TRIGGER quote_history_retained;
+CREATE TRIGGER quote_history_retained BEFORE DELETE ON quotes
+WHEN EXISTS(SELECT 1 FROM inquiries WHERE id=OLD.inquiry_id)
+ AND NOT EXISTS(SELECT 1 FROM deletion_jobs j JOIN deletion_permits p ON p.inquiry_id=j.inquiry_id WHERE j.inquiry_id=OLD.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'quote history is retained until reviewed inquiry deletion'); END;
+CREATE TRIGGER deletion_freeze_quotes_insert BEFORE INSERT ON quotes
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_quotes_update BEFORE UPDATE ON quotes
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_approvals_insert BEFORE INSERT ON approvals
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_approvals_update BEFORE UPDATE ON approvals
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_payments_insert BEFORE INSERT ON payments
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_payments_update BEFORE UPDATE ON payments
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_checkout_attempts_insert BEFORE INSERT ON checkout_attempts
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_checkout_attempts_update BEFORE UPDATE ON checkout_attempts
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_private_access_insert BEFORE INSERT ON private_access
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_private_access_update BEFORE UPDATE ON private_access
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_calendar_allocations_insert BEFORE INSERT ON calendar_allocations
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_calendar_allocations_update BEFORE UPDATE ON calendar_allocations
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_outbox_insert BEFORE INSERT ON outbox
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_outbox_update BEFORE UPDATE ON outbox
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_audit_entries_insert BEFORE INSERT ON audit_entries
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_audit_entries_update BEFORE UPDATE ON audit_entries
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_approval_preparations_insert BEFORE INSERT ON approval_preparations
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_approval_preparations_update BEFORE UPDATE ON approval_preparations
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_checkout_lifecycles_insert BEFORE INSERT ON checkout_lifecycles
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_checkout_lifecycles_update BEFORE UPDATE ON checkout_lifecycles
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_deposit_confirmations_insert BEFORE INSERT ON deposit_confirmations
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_deposit_confirmations_update BEFORE UPDATE ON deposit_confirmations
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_change_requests_insert BEFORE INSERT ON change_requests
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_change_requests_update BEFORE UPDATE ON change_requests
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_change_operations_insert BEFORE INSERT ON change_operations
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_change_operations_update BEFORE UPDATE ON change_operations
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_notification_schedule_insert BEFORE INSERT ON notification_schedule
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_notification_schedule_update BEFORE UPDATE ON notification_schedule
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_credits_insert BEFORE INSERT ON credits
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.source_inquiry_id OR inquiry_id=NEW.target_inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_credits_update BEFORE UPDATE ON credits
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=NEW.source_inquiry_id OR inquiry_id=NEW.target_inquiry_id)
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_refunds_insert BEFORE INSERT ON refunds
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM payments WHERE id=NEW.payment_id))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_refunds_update BEFORE UPDATE ON refunds
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM payments WHERE id=NEW.payment_id))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_offline_collections_insert BEFORE INSERT ON offline_collections
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM payments WHERE id=NEW.payment_id))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_offline_collections_update BEFORE UPDATE ON offline_collections
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM payments WHERE id=NEW.payment_id))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_mail_recipes_insert BEFORE INSERT ON mail_recipes
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM outbox WHERE id=NEW.outbox_id))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_mail_recipes_update BEFORE UPDATE ON mail_recipes
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM outbox WHERE id=NEW.outbox_id))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_mail_dispatches_insert BEFORE INSERT ON mail_dispatches
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM outbox WHERE id=NEW.outbox_id))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_mail_dispatches_update BEFORE UPDATE ON mail_dispatches
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM outbox WHERE id=NEW.outbox_id))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_mail_delivery_events_insert BEFORE INSERT ON mail_delivery_events
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM outbox WHERE id=NEW.outbox_id OR provider_message_id=NEW.message_id))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_mail_delivery_events_update BEFORE UPDATE ON mail_delivery_events
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM outbox WHERE id=NEW.outbox_id OR provider_message_id=NEW.message_id))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_customer_link_issuances_insert BEFORE INSERT ON customer_link_issuances
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM private_access WHERE token_hash=NEW.token_hash))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_customer_link_issuances_update BEFORE UPDATE ON customer_link_issuances
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM private_access WHERE token_hash=NEW.token_hash))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_customer_sessions_insert BEFORE INSERT ON customer_sessions
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM private_access WHERE token_hash=NEW.access_hash))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_customer_sessions_update BEFORE UPDATE ON customer_sessions
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id IN(SELECT inquiry_id FROM private_access WHERE token_hash=NEW.access_hash))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_stripe_event_details_insert BEFORE INSERT ON stripe_event_details
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=json_extract(NEW.verified_json,'$.booking'))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_stripe_event_details_update BEFORE UPDATE ON stripe_event_details
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=json_extract(NEW.verified_json,'$.booking'))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_stripe_operations_insert BEFORE INSERT ON stripe_operations
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=COALESCE(json_extract(NEW.request_json,'$.expected.booking'),json_extract(NEW.request_json,'$.booking')))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;
+CREATE TRIGGER deletion_freeze_stripe_operations_update BEFORE UPDATE ON stripe_operations
+WHEN EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=COALESCE(json_extract(NEW.request_json,'$.expected.booking'),json_extract(NEW.request_json,'$.booking')))
+BEGIN SELECT RAISE(ABORT,'Record is quarantined for reviewed deletion'); END;

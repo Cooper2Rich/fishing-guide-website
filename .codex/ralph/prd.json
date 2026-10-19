@@ -590,5 +590,6 @@
       "passes": true,
       "notes": "Added during initial scope reconciliation before this story launches; preserves DF-06 rather than leaving seasonal services permanently disabled."
     }
-  ]
+  ],
+  "executionConstraints": "Owner instruction October19 2026: no implementation, builds, tests, dependency/tool downloads, installs, clone, fetch or pull on the laptop. Continue only in an actual remote execution environment. Existing files must be preserved. Safe source and Ralph state checkpoint commits/pushes to the existing remote main are authorized. A Git push does not change execution location. Do not create a new chat or resume laptop workers."
 }

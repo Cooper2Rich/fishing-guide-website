@@ -2,10 +2,13 @@ import { previewConfig, PreviewUnavailableError } from './config.ts';
 import type { RuntimeEnv } from './env.ts';
 import { json, secureResponse } from './http.ts';
 import { guideUnavailable, publicRedirect, renderPublicPage } from './public-pages.ts';
+import { bookingRoute, isBookingFormPath } from './booking-http.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
   const path = new URL(request.url).pathname;
+  const booking = await bookingRoute(request, env);
+  if (booking) return booking;
   if (path === '/api/health') {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return json({ error: 'method_not_allowed', message: 'Use GET or HEAD.' }, 405, { Allow: 'GET, HEAD' });
@@ -35,6 +38,7 @@ export default {
         : json({ error: 'internal_error', message: 'Something went wrong. Please try again or call Tyson at (903) 286-3878.' }, 500);
       // Never log the request, exception, credentials or private URL contents.
     }
-    return secureResponse(response, request);
+    return secureResponse(response, request, { nativeForm: isBookingFormPath(new URL(request.url).pathname)
+      && response.headers.get('Content-Type')?.startsWith('text/html') === true });
   },
 };

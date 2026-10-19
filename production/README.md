@@ -6,7 +6,9 @@ JSON liveness, safe errors and static assets, plus service/quote rules and a
 versioned storage/repository layer, transactional outbox and conservative capacity
 primitives. The public page map now preserves the demo’s visual baseline, real
 photographs and attribution, with server-rendered service information and native
-FAQ disclosures. Business workflow orchestration and provider adapters are later work. A healthy response means the
+FAQ disclosures. Fishing/electronics intake now stores private requests, immutable
+estimates and Tyson-only alert intent atomically; approval and provider adapters
+are later work. A healthy response means the
 preview process is running; it does not claim database or provider readiness.
 
 ## Local commands
@@ -52,14 +54,54 @@ representative slides are available at `/testimonials?demo=1` only in preview,
 each explicitly labeled as a demo, with next/previous/count/pause controls and a
 five-second interval. Reduced-motion preference starts playback paused and
 disables CSS animation. Both slides remain horizontally readable without script.
-All ordinary public pages use no JavaScript. Public pages explain the request →
-Tyson approval → $75 deposit → confirmed reservation sequence; they do not yet
-accept requests or payments. Seasonal requests remain call-only until Tyson
+All ordinary public pages use no JavaScript, including the native request forms.
+Public pages explain the request → Tyson approval → $75 deposit → confirmed
+reservation sequence. Local intake requires explicit offline setup below;
+payments and message delivery remain unavailable. Seasonal requests remain call-only until Tyson
 configures windows and equipment. Biography, portrait, real stories and actual
 merchandise remain unpublished until supplied and approved. License/access text
 links to official TPWD sources and remains review-gated before public launch.
 
 ## Bindings and private local state
+
+### Offline request exercise
+
+Run `npm --prefix production run intake:local`, then restart `npm --prefix production run dev`
+if the key file was just created. Setup applies only local migrations, generates
+a random ignored `.dev.vars.preview` intake HMAC key and refreshes explicitly
+local counted envelopes for five minutes. These are synthetic offline allowances,
+not measured provider/account capacity. Renewal preserves all prior consumed usage
+and reservations, even across daily/monthly window changes; it never forgives
+unknown costs. Run setup again after freshness expires. Missing/stale/capped
+capacity gives a phone fallback without accepting new work. The live environment
+has no intake key or storage and remains unavailable.
+
+The half-day/full-day/electronics forms validate and preserve corrections on the
+server. Update estimate performs a round trip without submitting; changed rates
+or service selection require an explicit revised-breakdown review. The write
+transaction repeats the current-price check, reserves bounded request/D1/storage/
+CPU/mail costs, charges abuse quota, stores the request/immutable quote/private
+receipt and queues only Tyson's staff-alert intent. A late failure rolls back all
+of it. No calendar hold, customer email, payment or provider dispatch is created.
+Accepted intent replay reads the original receipt before validation/capacity and
+never overwrites the quote or spends a second quota/mail intent.
+
+The random browser cookie is HttpOnly, SameSite=Strict and Secure under HTTPS.
+Signed two-hour form intents bind that browser and form path. POSTs require an
+exact same-origin Origin, trusted connection IP, bounded URL-encoded body and
+unambiguous fields. Receipts require a browser-derived HMAC access digest plus
+the opaque reference and expire after 24 hours; contact/notes never appear there.
+Default responses retain `Referrer-Policy: no-referrer`. Only public intake HTML
+uses `same-origin`, because Chromium otherwise sends `Origin: null` for native
+no-cors POST forms. External referrers stay suppressed. Never relax private link
+pages' policy as a shortcut for future authenticated forms.
+
+For disposable browser fault checks only, `node production/test/booking-browser-fixture.ts`
+starts `http://localhost:8788/book-a-trip/half-day` with an isolated in-memory
+database. `/__fixture/status` provides synthetic rate/write/replay controls.
+This harness is outside the Worker source/bundle, sends no mail and reads no
+preview/customer database. Use `localhost` here and `127.0.0.1:8787` for Wrangler
+to isolate cookies by host. Stop it with Ctrl+C.
 
 `wrangler.jsonc` is the binding source of truth:
 

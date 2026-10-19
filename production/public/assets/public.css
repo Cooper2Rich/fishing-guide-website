@@ -6,3 +6,23 @@ html:not(.js) .header-inner{height:108px;align-items:center;padding-block:0;flex
 @media(max-width:540px){.site-header .site-nav{width:100%}.header-inner{min-width:0}.public-lake-photo img{height:260px}.public-booking .electronics-service-card h2{font-size:40px}.rate-table{font-size:12px}.rate-table th,.rate-table td{padding:12px}.reservation-steps h2{font-size:29px}.site-footer .footer-bottom p{overflow-wrap:anywhere}.seasonal-prices{margin-top:0}}
 .sample-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border:1px solid var(--line);border-radius:12px}.sample-track>figure{flex:0 0 100%;min-width:0;scroll-snap-align:start;display:grid;grid-template-columns:1fr 1fr}.sample-track img{width:100%;height:450px;object-fit:cover}.sample-track figcaption{padding:40px;background:var(--soft);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:22px}.sample-track h2{font-size:35px}.sample-track p{font-size:15px}.sample-track .pill{white-space:normal}.sample-controls{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:22px}.sample-controls p{margin-right:auto;font-size:13px}
 @media(max-width:800px){.sample-track>figure{grid-template-columns:1fr}.sample-track img{height:300px}.sample-track figcaption{padding:25px}.sample-controls{flex-wrap:wrap}.sample-controls .button{padding:10px;font-size:12px}.sample-track h2{font-size:30px}}
+
+/* Anonymous request forms share the existing editorial grid and lime actions. */
+.request-layout { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:clamp(24px,5vw,80px); padding-bottom:80px; align-items:start; }
+.request-layout form { display:grid; gap:16px; }
+.request-layout aside { min-width:0; }
+.form-field { display:grid; gap:8px; min-width:0; }
+.form-field label { font-weight:650; }
+.form-field input,.form-field select,.form-field textarea { width:100%; min-width:0; border:1px solid #757970; border-radius:4px; padding:13px; font:inherit; color:#171a15; background:#fff; }
+.form-field [aria-invalid=true] { border:2px solid #9e3028; }
+.field-error { color:#8a241e; margin:0; font-weight:600; }
+.form-notice { padding:20px; border:2px solid #52662b; background:#f2f6e8; margin-bottom:24px; overflow-wrap:anywhere; }
+.form-notice h2 { font-size:1.3rem; }
+.quote-summary { padding:24px; background:#f0f1eb; overflow-wrap:anywhere; }
+.quote-summary h2 { font-size:1.6rem; }
+.quote-summary dl { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; }
+.quote-summary dd { margin:0; text-align:right; }
+.request-layout button { cursor:pointer; font:inherit; }
+.request-layout button:disabled { opacity:.5; cursor:not-allowed; }
+.request-layout .button-row { flex-wrap:wrap; }
+@media(max-width:800px) { .request-layout { grid-template-columns:minmax(0,1fr); } .request-layout aside { grid-row:1; } }

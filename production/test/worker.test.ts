@@ -26,6 +26,13 @@ function assertPrivate(response: Response) {
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
 }
 
+test('only public intake HTML allows same-origin referrers for native POST Origin checks; receipts keep no-referrer', async () => {
+  for (const path of ['/book-a-trip/half-day', '/book-a-trip/full-day', '/book-a-trip/electronics-setup']) {
+    assert.equal((await worker.fetch(request(path), env())).headers.get('Referrer-Policy'), 'same-origin');
+  }
+  assert.equal((await worker.fetch(request('/request-received'), env())).headers.get('Referrer-Policy'), 'no-referrer');
+});
+
 test('health returns liveness and explicit unavailable provider/sender state', async () => {
   const response = await worker.fetch(request(), env());
   assert.equal(response.status, 200);

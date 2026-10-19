@@ -2,6 +2,8 @@
 export interface RuntimeEnv {
   APP_ENV?: string;
   PROVIDER_MODE?: string;
+  INTAKE_SECRET?: string;
+  DB?: D1Database;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 

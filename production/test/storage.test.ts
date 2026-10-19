@@ -55,7 +55,8 @@ function allocation(overrides: Partial<AllocationRow> = {}): AllocationRow {
 test('versioned schema has all core records and valid foreign keys from empty SQLite', t => {
   const f = fixture(); t.after(f.close);
   const tables = f.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name);
-  assert.equal(tables.length, 36);
+  assert.equal(tables.length, 37);
+  assert.ok(tables.includes('checkout_lifecycles'));
   assert.ok(tables.includes('approval_preparations'));
   assert.ok(tables.includes('stripe_operations'));
   assert.ok(tables.includes('stripe_event_details'));
@@ -140,7 +141,7 @@ test('Tyson-only immutable approval, checkout generations, provider and financia
   assert.equal((await r.records('approvals').get({ id: 'approval-1' }))?.booking_deadline_at, NOW + 72 * HOUR);
   assert.equal((await r.records('checkout_attempts').get({ id: 'checkout-1' }))?.native_expires_at, NOW + 24 * HOUR);
   await assert.rejects(async () => r.records('checkout_attempts').insert(checkout({ id: 'duplicate', replacement_operation_key: 'new', provider_session_id: 'cs_other' })), /UNIQUE/);
-  await assert.rejects(async () => r.records('checkout_attempts').insert(checkout({ id: 'long', generation: 2,
+  await assert.rejects(async () => r.records('checkout_attempts').insert(checkout({ id: 'long', generation: 1,
     replacement_operation_key: 'long', provider_session_id: 'cs_long', native_expires_at: NOW + 25 * HOUR })), /CHECK/);
   await r.records('payments').insert(payment());
   await assert.rejects(async () => r.records('payments').insert(payment({ id: 'duplicate', operation_key: 'new' })), /UNIQUE/);

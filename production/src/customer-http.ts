@@ -6,15 +6,17 @@ import { readStaffCookie, staffOrigin } from './staff-auth.ts';
 import { closeCustomerSession, customerCsrf, customerPath, customerSecret, customerSession, exchangeCustomerLink } from './customer-access.ts';
 import type { CustomerScope } from './customer-access.ts';
 import { customerEntry, customerPage, customerRecord } from './customer-view.ts';
+import { CheckoutLifecycle } from './checkout-lifecycle.ts';
+import { Stripe, stripeConfig } from './stripe.ts';
 
 export const customerCookieName = (scope: CustomerScope) => scope === 'full-record' ? '__Secure-trip-full' : '__Secure-trip-payment';
 export const customerCookie = (scope: CustomerScope, token: string, seconds: number) => `${customerCookieName(scope)}=${token}; Path=/private/${scope === 'full-record' ? 'full' : 'payment'}/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`;
 /** Fragments never reach HTTP/access logs. Query tokens are never accepted,
  * reflected or redirected. Capability/session changes require a same-origin
  * POST. GET/HEAD only read customer data and never change trip state. */
-export async function customerRoute(request: Request, env: RuntimeEnv, dbPort?: AtomicDatabase, now = Date.now()): Promise<Response | null> {
+export async function customerRoute(request: Request, env: RuntimeEnv, dbPort?: AtomicDatabase, now = Date.now(), checkoutStripe?: Stripe, clock:()=>number=Date.now): Promise<Response | null> {
   const url = new URL(request.url); if (!url.pathname.startsWith('/private/')) return null;
-  const match = /^\/private\/(full|payment)\/([^/]{1,300})(?:\/(exchange|close))?$/.exec(url.pathname);
+  const match = /^\/private\/(full|payment)\/([^/]{1,300})(?:\/(exchange|close|pay))?$/.exec(url.pathname);
   if (!match) return customerPage('Private link unavailable', '<p>Use your latest private link or call Tyson for help. No trip information is shown.</p>', 404);
   const scope: CustomerScope = match[1] === 'full' ? 'full-record' : 'payment-only';
   let id = ''; try { id = decodeURIComponent(match[2]!); } catch { /* Generic denial below. */ }
@@ -27,6 +29,12 @@ export async function customerRoute(request: Request, env: RuntimeEnv, dbPort?: 
     if (request.method === 'POST') {
       if (!staffOrigin(request)) return denied();
       const fields = await boundedFields(request);
+      if (match[3] === 'pay' && scope==='payment-only' && token && fields.csrf===await customerCsrf(secret,token)
+        && await customerSession(db,token,id,scope,now)) {
+        const result=await new CheckoutLifecycle(db,checkoutStripe??new Stripe(stripeConfig(env)),clock).run(id);
+        return result.state==='payable' ? new Response(null,{status:303,headers:{Location:result.url}})
+          : customerPage('Payment needs review','<p>Payment is unavailable while the original checkout and deadline are reconciled. No new deadline or reservation was created. Call Tyson for help.</p>',409);
+      }
       if (match[3] === 'exchange') {
         const raw = fields.capability ?? ''; let capability = raw;
         if (raw.includes('#')) { const link = new URL(raw); if (link.origin !== url.origin || link.pathname !== customerPath(scope, id) || link.search) return denied(); capability = link.hash.slice(1); }
@@ -41,6 +49,6 @@ export async function customerRoute(request: Request, env: RuntimeEnv, dbPort?: 
     }
     if (match[3]) return denied();
     const access = await customerSession(db, token, id, scope, now);
-    return access ? customerRecord(scope, id, access, await customerCsrf(secret, token)) : customerEntry(scope, id, Boolean(token));
+    return access ? customerRecord(scope, id, access, await customerCsrf(secret, token),Boolean(checkoutStripe?.config??stripeConfig(env))) : customerEntry(scope, id, Boolean(token));
   } catch { return denied(); }
 }

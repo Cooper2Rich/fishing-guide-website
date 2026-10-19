@@ -746,3 +746,47 @@ serves disposable RSA-authenticated synthetic records and an injected synthetic
 Stripe transport on localhost:8788. It is absent from the production import graph;
 no runtime authentication/provider bypass flag is added. Real sandbox clock and
 shortest-window feasibility remain the US-028 owner verification gate.
+### Approved checkout renewal and original deadline
+
+`CheckoutLifecycle` owns approved online attempts behind the existing private payment
+link. GET/HEAD only display the approved summary. A same-origin, scoped-session and
+bound-CSRF POST to `/private/payment/:reference/pay` reconciles the provider before
+handing off to its transient Stripe-hosted URL. Card data never enters this app.
+The action is sandbox-only under the existing independent Stripe configuration;
+unconfigured providers show the phone fallback. Draft business terms and actual
+provider feasibility remain owner launch gates.
+
+Migration `0012` adds a durable lease and indexed due queue, initializes existing
+approved holds, and starts new queue entries atomically with approval. Attempt
+generations increase across the inquiry's history. Renewal reserves the new
+generation and immutable provider operation in one transaction, after all earlier
+attempts are verified terminal and unpaid. Lost calls reuse the original operation
+key/body; at 24 hours they require reconciliation rather than another dispatch.
+Completed, paid, processing or unknown outcomes retain capacity for review.
+
+The one-minute scheduler processes at most three due approvals, with a 45-second
+elapsed-work guard. Healthy attempts schedule the next native expiry or final-window
+boundary instead of polling every minute. Once at most 23h45 remain, it expires and
+verifies any shorter open session before preparing one whose native expiry equals
+the unchanged booking deadline. The final 30 minutes reuse that attempt. No operation
+extends the quote, deadline, interval or customer approval email. Provider facts wake
+the latest approval without reactivating superseded queue rows; lease and wake fences
+protect concurrent visitors, deadline jobs and delayed events.
+
+At the original deadline payment access fails closed independently of the job.
+Reconciliation revokes the stored payment grant and releases an unpaid hold only
+after fresh authoritative terminal receipts for every attempt and atomic checks for
+payment/inbox races. Payment facts remain available to the later confirmation consumer;
+late, duplicate or conflicting payments are review exceptions and cannot resurrect
+an expired reservation. Staff record controls show the exception and explicit
+reconciliation action. One deduplicated Tyson-only recovery alert intent is queued
+per approval; delivery belongs to the separate outbox sender workflow.
+
+Offline evidence: `node --test test/checkout-lifecycle.test.ts test/checkout-d1.test.ts`
+from `production/` exercises synthetic provider responses against exact SQLite and
+isolated actual D1. `node test/checkout-browser-fixture.ts` runs the disposable local
+browser fixture on port 8788; it never contacts Stripe and intercepts handoff URLs.
+Fixtures are isolated test dependencies, with no runtime provider bypass flag.
+They do not prove Stripe clock/latency or real day-two/day-three payments. US-015's
+actual sandbox proof remains incomplete until business-owned sandbox configuration
+and an explicitly authorized provider test run establish the required lifecycle.

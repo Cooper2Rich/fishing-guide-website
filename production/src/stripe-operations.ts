@@ -34,22 +34,46 @@ export class StripeOperations {
   }
   /** Existing attempt + original approved deadline are the source of truth. A
    * replacement generation must be reserved by the later lifecycle workflow. */
-  async createCheckout(attempt: string, now: number): Promise<OperationOutcome> {
+  async createCheckout(attempt: string, now: number, leaseToken?:string): Promise<OperationOutcome> {
     const row = await this.checkout(attempt);
     if (!row || !this.stripe.config) throw new StripeError('unavailable');
     // Existing operation is recovered verbatim: never recalculate expiry/body.
     const existing = await this.get(row.replacement_operation_key);
     if (existing) {
       if (existing.kind !== 'checkout-create' || existing.target_id !== attempt) throw new StripeError('mismatch');
-      return this.execute(existing.operation_key, now);
+      return this.execute(existing.operation_key, now, leaseToken);
     }
-    if (row.state !== 'provisioning' || row.provider_session_id !== null || row.business_state !== 'preparing-approval'
+    if (row.state !== 'provisioning' || row.provider_session_id !== null || !await this.creationAuthorized(row,now,leaseToken)
       || row.mode !== 'online' || row.deadline <= now) throw new StripeError('mismatch');
     const expected = this.expected(row);
     const body = checkoutBody(expected, row.deadline, now, this.stripe.config.origin);
     await this.persist(row.replacement_operation_key, 'checkout-create', attempt,
       { path: '/v1/checkout/sessions', body, expected, deadline: row.deadline }, now);
-    return this.execute(row.replacement_operation_key, now);
+    return this.execute(row.replacement_operation_key, now,leaseToken);
+  }
+  private async creationAuthorized(row: { id:string; approval_id: string; generation: number; business_state: string }, now:number,leaseToken?:string): Promise<boolean> {
+    if (row.business_state==='preparing-approval') {
+      // Older already-reserved first-generation records retain compatibility.
+      // Every staged reapproval is bound to its immutable preparation identity.
+      if (row.generation===1) return true;
+      return Boolean(await this.db.prepare(`SELECT p.id FROM approval_preparations p WHERE json_extract(p.draft_json,'$.attempt')=?
+        AND json_extract(p.draft_json,'$.approval')=? AND json_extract(p.draft_json,'$.generation')=? AND p.state='preparing'
+        AND NOT EXISTS(SELECT 1 FROM checkout_attempts WHERE inquiry_id=p.inquiry_id AND (state<>'expired' OR verified_at IS NULL))
+        AND NOT EXISTS(SELECT 1 FROM payments WHERE inquiry_id=p.inquiry_id AND state IN ('pending','unknown','succeeded'))
+        AND NOT EXISTS(SELECT 1 FROM stripe_event_details d JOIN checkout_attempts c ON c.id=d.checkout_id
+          WHERE c.inquiry_id=p.inquiry_id AND (json_extract(d.verified_json,'$.paid')=1 OR json_extract(d.verified_json,'$.status')='complete'))`)
+        .bind(row.id,row.approval_id,row.generation).first());
+    }
+    return row.business_state==='awaiting-deposit' && Boolean(await this.db.prepare(`SELECT l.approval_id FROM checkout_lifecycles l
+      JOIN approvals a ON a.id=l.approval_id JOIN calendar_allocations h ON h.approval_id=a.id AND h.kind='hold' AND h.state='active'
+      WHERE l.approval_id=? AND l.lease_token=? AND l.lease_until_at>? AND a.booking_deadline_at>?
+      AND a.revision=(SELECT MAX(revision) FROM approvals WHERE inquiry_id=a.inquiry_id)
+      AND ?=(SELECT id FROM checkout_attempts WHERE inquiry_id=a.inquiry_id ORDER BY generation DESC LIMIT 1)
+      AND NOT EXISTS(SELECT 1 FROM checkout_attempts WHERE inquiry_id=a.inquiry_id AND id<>? AND (state<>'expired' OR verified_at IS NULL))
+      AND NOT EXISTS(SELECT 1 FROM payments WHERE inquiry_id=a.inquiry_id AND state IN ('pending','unknown','succeeded'))
+      AND NOT EXISTS(SELECT 1 FROM stripe_event_details d JOIN checkout_attempts c ON c.id=d.checkout_id
+        WHERE c.inquiry_id=a.inquiry_id AND (json_extract(d.verified_json,'$.paid')=1 OR json_extract(d.verified_json,'$.status')='complete'))`)
+      .bind(row.approval_id,leaseToken??'',now,now,row.id,row.id).first());
   }
   async expireCheckout(attempt: string, key: string, now: number): Promise<OperationOutcome> {
     const row = await this.checkout(attempt);
@@ -86,7 +110,7 @@ export class StripeOperations {
         state: string; provider_session_id: string | null; native_expires_at: number; deadline: number; mode: string;
         business_state: string; replacement_operation_key: string }>().then(async row => row ?? this.db.prepare(`SELECT
           json_extract(p.draft_json,'$.attempt') id,p.inquiry_id,json_extract(p.draft_json,'$.approval') approval_id,
-          1 generation,'preview' environment,'provisioning' state,p.provider_session_id,
+          COALESCE(json_extract(p.draft_json,'$.generation'),1) generation,'preview' environment,'provisioning' state,p.provider_session_id,
           json_extract(p.draft_json,'$.expires') native_expires_at,json_extract(p.draft_json,'$.deadline') deadline,
           'online' mode,i.business_state,json_extract(p.draft_json,'$.providerKey') replacement_operation_key
           FROM approval_preparations p JOIN inquiries i ON i.id=p.inquiry_id
@@ -98,7 +122,7 @@ export class StripeOperations {
   /** One CAS claimant may call Stripe. The lease outlasts the hard network bound.
    * A crash reclaims the SAME persisted request/key. No automatic new operation.
    * Calling after >=24h never risks Stripe pruning the key and charging twice. */
-  async execute(key: string, now: number): Promise<OperationOutcome> {
+  async execute(key: string, now: number, leaseToken?:string): Promise<OperationOutcome> {
     if (!this.stripe.config) throw new StripeError('unavailable');
     const row = await this.get(key); if (!row) throw new StripeError('mismatch');
     if (['succeeded', 'failed', 'reconcile'].includes(row.state)) return this.outcome(row);
@@ -113,7 +137,7 @@ export class StripeOperations {
       const current = await this.checkout(row.target_id);
       if (!current || current.environment !== 'preview' || current.deadline !== recipe.deadline
         || JSON.stringify(this.expected(current)) !== JSON.stringify(recipe.expected)) throw new StripeError('mismatch');
-      if (row.kind === 'checkout-create' && row.attempts === 0 && (recipe.deadline <= now || current.business_state !== 'preparing-approval'
+      if (row.kind === 'checkout-create' && row.attempts === 0 && (recipe.deadline <= now || !await this.creationAuthorized(current,now,leaseToken)
         || recipe.expected.expires < Math.ceil(now / 1000) * 1000 + 1_800_000)) {
         // A previously lost create might already exist. Do not mark it failed or
         // release capacity: retrieve via reconciliation/expire before rollback.

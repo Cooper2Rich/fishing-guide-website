@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync,readdirSync } from 'node:fs';
+import { fileURLToPath, URL } from 'node:url';
+import { getPlatformProxy, unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
+import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
+import { setupCheckout } from './checkout-fixture.ts';
+import { APPROVAL_NOW as NOW } from './approval-fixture.ts';
+test('actual isolated D1 renewal CAS, atomic reservation rollback, final-job versus customer race and safe deadline release',async t=>{
+ process.env.WRANGLER_SEND_METRICS='false';process.env.CLOUDFLARE_CF_FETCH_ENABLED='false';
+ const platform=await getPlatformProxy<{DB:D1Database}>({configPath:fileURLToPath(new URL('../wrangler.jsonc',import.meta.url)),environment:'preview',persist:false,remoteBindings:false,envFiles:[]});
+ t.after(platform.dispose);const db=platform.env.DB;const port=atomicDatabaseForD1(db);const directory=new URL('../migrations/',import.meta.url);
+ for(const name of readdirSync(directory).filter(n=>n.endsWith('.sql')).sort()) await db.batch(splitSqlQuery(readFileSync(new URL(name,directory),'utf8')).map(sql=>db.prepare(sql)));
+ const s=await setupCheckout(port);await s.move(NOW+25*3_600_000);
+ await db.prepare(`CREATE TRIGGER fixture_renewal_failure BEFORE INSERT ON stripe_operations WHEN NEW.kind='checkout-create'
+   AND EXISTS(SELECT 1 FROM checkout_attempts WHERE id=NEW.target_id AND generation>1) BEGIN SELECT RAISE(ABORT,'fixture journal failure'); END`).run();
+ assert.equal((await s.flow.run('REQUEST-A')).state,'unavailable');
+ assert.equal((await db.prepare('SELECT count(*) n FROM checkout_attempts').first<{n:number}>())!.n,1);assert.equal(s.provider.sessions.size,1);
+ await db.prepare('DROP TRIGGER fixture_renewal_failure').run();
+ const outcomes=await Promise.all(Array.from({length:6},()=>s.flow.run('REQUEST-A')));
+ assert.ok(outcomes.some(v=>v.state==='busy'));assert.ok(outcomes.some(v=>v.state==='payable'));assert.equal(s.provider.sessions.size,2);
+ await s.move(NOW+48*3_600_000+15*60000);
+ await Promise.all([s.flow.recover(),s.flow.run('REQUEST-A'),s.flow.run('REQUEST-A')]);
+ assert.equal(s.provider.sessions.size,3);
+ const attempts=(await db.prepare('SELECT generation,state,native_expires_at FROM checkout_attempts ORDER BY generation').all<{generation:number;state:string;native_expires_at:number}>()).results;
+ assert.deepEqual(attempts.map(c=>c.state),['expired','expired','open']);assert.equal(attempts.at(-1)!.native_expires_at,NOW+72*3_600_000);
+ await assert.rejects(()=>db.prepare("UPDATE checkout_attempts SET native_expires_at=native_expires_at+1000 WHERE generation=1").run(),/immutable/);
+ const plan=(await db.prepare('EXPLAIN QUERY PLAN SELECT inquiry_id FROM checkout_lifecycles WHERE next_check_at<=? ORDER BY next_check_at,approval_id LIMIT 3').bind(s.clock()).all()).results;
+ assert.match(JSON.stringify(plan),/checkout_lifecycle_due/);assert.doesNotMatch(JSON.stringify(plan),/TEMP B-TREE/);
+ await s.move(NOW+72*3_600_000);await Promise.all([s.flow.run('REQUEST-A'),s.flow.run('REQUEST-A')]);
+ assert.equal((await db.prepare('SELECT business_state FROM inquiries').first<{business_state:string}>())!.business_state,'expired-unpaid');
+ assert.equal((await db.prepare("SELECT state FROM calendar_allocations WHERE kind='hold'").first<{state:string}>())!.state,'released');
+ assert.equal((await db.prepare("SELECT count(*) n FROM outbox WHERE template='customer-approved-deposit'").first<{n:number}>())!.n,1);
+ assert.equal((await db.prepare("SELECT count(*) n FROM outbox WHERE template='staff-checkout-recovery' AND recipient_key='tyson'").first<{n:number}>())!.n,1);
+ assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[]);
+});

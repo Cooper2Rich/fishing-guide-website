@@ -17,7 +17,7 @@ import { Outbox } from './storage/outbox.ts';
 export type ApprovalInput = { operation: string; version: number; selection: ServiceSelection; start: number; end: number;
  deadline: number; meeting: string; gear: string; personalGear: boolean; priceVersion: string; readinessVersion: string };
 export type ApprovalReview = ApprovalInput & { quote: ApprovalQuote; originalId: string; revision: number };
-type Draft = ApprovalReview & { approval: string; attempt: string; providerKey: string; expires: number };
+type Draft = ApprovalReview & { approval: string; attempt: string; providerKey: string; expires: number; generation?: number };
 export type Preparation = { id: string; inquiry_id: string; actor_id: string; fingerprint: string; draft_json: string;
  state: 'preparing' | 'abandoning' | 'approved' | 'rolled-back'; created_at: number; lock_until_at: number; provider_session_id: string | null; version: number };
 export type ApprovalResult = 'approved' | 'recovering' | 'rolled-back';
@@ -63,9 +63,10 @@ export class Approvals {
    if (prior) { if (prior.inquiry_id!==id || prior.actor_id!==actor || prior.fingerprint!==fingerprint) throw new RangeError('This operation belongs to a different approval.'); return this.resume(prior); }
    if (!this.operations.stripe.config) throw new RangeError('Checkout provisioning is unavailable. Call Tyson; this request has not been approved.');
    const now=this.clock(); const review=await reviewApproval(this.db,id,input,now);
-   const draft: Draft={...review,approval:`${input.operation}-approval`,attempt:`${input.operation}-checkout`,providerKey:`${input.operation}-create`,
+   const generation=(await this.db.prepare('SELECT COALESCE(MAX(generation),0)+1 n FROM checkout_attempts WHERE inquiry_id=?').bind(id).first<{n:number}>())!.n;
+   const draft: Draft={...review,generation,approval:`${input.operation}-approval`,attempt:`${input.operation}-checkout`,providerKey:`${input.operation}-create`,
      expires:Math.min(input.deadline,Math.floor(now/1000)*1000+86400000)};
-   const expected={booking:id,approval:draft.approval,attempt:draft.attempt,generation:1,expires:draft.expires};
+   const expected={booking:id,approval:draft.approval,attempt:draft.attempt,generation,expires:draft.expires};
    const body=checkoutBody(expected,input.deadline,now,this.operations.stripe.config.origin);
    const lockUntil=Math.min(now+300000,input.start-1); const cap=new Capacity(this.db);
    try { await this.db.batch([
@@ -133,7 +134,7 @@ export class Approvals {
    // Re-read provider truth before exposing payment access. A completed/paid or
    // unknown session is an exception; it can never be optimistically released.
    let current:Session;
-   try { current=await this.operations.stripe.session(created.id,{booking:row.inquiry_id,approval:d.approval,attempt:d.attempt,generation:1,expires:d.expires}); }
+   try { current=await this.operations.stripe.session(created.id,{booking:row.inquiry_id,approval:d.approval,attempt:d.attempt,generation:d.generation??1,expires:d.expires}); }
    catch { return 'recovering'; }
    now=this.clock(); row=(await this.get(row.id))!;
    if(row.state==='approved') return 'approved';
@@ -187,7 +188,7 @@ export class Approvals {
      this.db.prepare("UPDATE calendar_allocations SET kind='hold',approval_id=?,expires_at=?,version=version+1 WHERE id=? AND state='active' AND kind='provisional'").bind(approval.id,d.deadline,`${row.id}-lock`),
      this.db.prepare("UPDATE inquiries SET business_state='awaiting-deposit',updated_at=?,version=version+1 WHERE id=?").bind(now,row.inquiry_id),
      this.db.prepare(`INSERT INTO checkout_attempts(id,inquiry_id,approval_id,generation,environment,provider_session_id,replacement_operation_key,state,verified_at,native_expires_at,created_at)
-       VALUES(?,?,?,1,'preview',?,?,'open',?,?,?)`).bind(d.attempt,row.inquiry_id,approval.id,session.id,d.providerKey,now,d.expires,row.created_at),
+       VALUES(?,?,?,?,'preview',?,?,'open',?,?,?)`).bind(d.attempt,row.inquiry_id,approval.id,d.generation??1,session.id,d.providerKey,now,d.expires,row.created_at),
      ...full.statements,...payment.statements,
      new Outbox(this.db).enqueueStatement({id:`${row.id}-mail`,inquiryId:row.inquiry_id,eventKey:`${approval.id}:approved`,recipientKey:`customer:${row.inquiry_id}`,
        template:'customer-approved-deposit',payload:{approval:approval.id,fullIssuance:full.id,paymentIssuance:payment.id}},now),

@@ -34,7 +34,8 @@ async function eligible(db: AtomicDatabase, row: AccessRow & { approval_id: stri
     || approved.approval.booking_deadline_at > approved.approval.created_at + 3 * FULL_AGE
     || approved.approval.booking_deadline_at <= now) return null;
   const paid = await db.prepare("SELECT id FROM payments WHERE inquiry_id = ? AND kind = 'deposit' AND state = 'succeeded' LIMIT 1").bind(row.inquiry_id).first();
-  return paid ? null : approved;
+  const checkoutPaid=await db.prepare("SELECT id FROM checkout_attempts WHERE inquiry_id=? AND state='paid' LIMIT 1").bind(row.inquiry_id).first();
+  return paid || checkoutPaid ? null : approved;
 }
 function capability(secret: string, row: Issuance) {
   // nonce is 256 random bits but is NOT a bearer or a bearer-equivalent seed:
@@ -72,7 +73,8 @@ export async function customerIssueStatements(db: AtomicDatabase, secret: string
     AND a.revision = (SELECT MAX(revision) FROM approvals WHERE inquiry_id = i.id)
     AND (? = 'full-record' OR (i.business_state = 'awaiting-deposit' AND a.mode = 'online' AND a.booking_deadline_at = ?
       AND a.booking_deadline_at > ? AND a.booking_deadline_at <= a.created_at + 259200000
-      AND NOT EXISTS (SELECT 1 FROM payments WHERE inquiry_id = i.id AND kind = 'deposit' AND state = 'succeeded'))))
+      AND NOT EXISTS (SELECT 1 FROM payments WHERE inquiry_id = i.id AND kind = 'deposit' AND state = 'succeeded')
+      AND NOT EXISTS (SELECT 1 FROM checkout_attempts WHERE inquiry_id=i.id AND state='paid'))))
     AND (? IS NULL OR EXISTS (SELECT 1 FROM administrators WHERE id = ? AND enabled = 1 AND role IN ('tyson','cooper')))`;
   const statements: PreparedQuery[] = [
     db.prepare(`INSERT INTO private_access(token_hash,inquiry_id,scope,created_at,expires_at) SELECT ?,?,?,?,? WHERE ${permitted}`)

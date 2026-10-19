@@ -31,12 +31,16 @@ export async function seedApproval(db:AtomicDatabase,ids=['REQUEST-A','REQUEST-B
 /** Disposable offline dependency only: never imported into the Worker. */
 export function syntheticApprovalStripe(clock:()=>number=()=>APPROVAL_NOW) {
  const sessions=new Map<string,Record<string,unknown>>(); const calls:{path:string;body:string;key:string|null}[]=[];
- let lost=0; let permanent=false; let onCreate:(()=>Promise<void>)|undefined; let onGet:(()=>Promise<void>)|undefined;
+ let lost=0; let lostExpiry=0; let unavailable=false; let permanent=false; let onCreate:(()=>Promise<void>)|undefined; let onGet:(()=>Promise<void>)|undefined;
+ let onExpire:(()=>Promise<void>)|undefined;
  const stripe=new Stripe(STRIPE_CONFIG,async (url,init)=>{
    const path=new URL(String(url)).pathname; const key=new Headers(init?.headers).get('Idempotency-Key');
    const body=String(init?.body??''); calls.push({path,body,key});
-   if(init?.method==='GET') { await onGet?.(); const s=sessions.get(path.split('/').at(-1)!); if(!s) return new Response(null,{status:404}); return Response.json(s); }
-   if(path.endsWith('/expire')) { const s=sessions.get(path.split('/').at(-2)!); if(!s) return new Response(null,{status:404}); s.status='expired';s.url=null; return Response.json(s); }
+   if(unavailable) throw new Error('Synthetic outage');
+   if(init?.method==='GET') { await onGet?.(); const s=sessions.get(path.split('/').at(-1)!); if(!s) return new Response(null,{status:404});
+     if(s.status==='open' && Number(s.expires_at)*1000<=clock()) {s.status='expired';s.url=null;} return Response.json(s); }
+   if(path.endsWith('/expire')) { await onExpire?.(); const s=sessions.get(path.split('/').at(-2)!); if(!s || s.status==='complete') return new Response(null,{status:400}); s.status='expired';s.url=null;
+     if(lostExpiry-->0) throw new Error('Synthetic lost expiry'); return Response.json(s); }
    if(permanent) return new Response(null,{status:400});
    const p=new URLSearchParams(body); const id=`cs_test_${p.get('metadata[attempt]')!.replaceAll('-','_')}`;
    let s=sessions.get(id);
@@ -46,5 +50,5 @@ export function syntheticApprovalStripe(clock:()=>number=()=>APPROVAL_NOW) {
      created:Math.floor(clock()/1000),expires_at:Number(p.get('expires_at')),url:'https://checkout.stripe.com/c/pay/synthetic'}; sessions.set(id,s); }
    await onCreate?.(); if(lost-->0) throw new Error('Synthetic lost response'); return Response.json(s);
  });
- return {stripe,sessions,calls,lose:(n=1)=>{lost=n;},fail:()=>{permanent=true;},created:(fn:()=>Promise<void>)=>{onCreate=fn;},retrieved:(fn:()=>Promise<void>)=>{onGet=fn;}};
+ return {stripe,sessions,calls,lose:(n=1)=>{lost=n;},loseExpiry:()=>{lostExpiry=1;},outage:(value=true)=>{unavailable=value;},fail:()=>{permanent=true;},created:(fn:()=>Promise<void>)=>{onCreate=fn;},retrieved:(fn:()=>Promise<void>)=>{onGet=fn;},expiring:(fn:()=>Promise<void>)=>{onExpire=fn;}};
 }

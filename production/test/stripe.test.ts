@@ -170,9 +170,12 @@ test('webhook match/replay stores occurrence separately without domain mutations
       { metadata: { ...stripeSession().metadata, booking: 'OTHER' } }, { metadata: { ...stripeSession().metadata, environment: 'live' } }].entries()) {
       assert.equal(await receiveStripeEvent(f.port, JSON.stringify(stripeEvent(`evt_bad_${index}`, stripeSession({ status: 'complete', payment_status: 'paid', payment_intent: 'pi_synthetic', ...override }))), now), 'failed');
     }
-    await f.port.prepare('UPDATE checkout_attempts SET provider_session_id=NULL').run();
-    assert.equal(await receiveStripeEvent(f.port, JSON.stringify(stripeEvent('evt_early')), now), 'failed');
-    assert.match(String(f.db.prepare("SELECT verified_json FROM stripe_event_details WHERE event_id='stripe-evt_early'").get()!.verified_json), /unmatched.*cs_test_synthetic/);
+    await assert.rejects(async()=>f.port.prepare('UPDATE checkout_attempts SET provider_session_id=NULL').run(),/checkout identity is immutable/);
+    const early=fixture(); try {
+      await seedStripe(early.port);
+      assert.equal(await receiveStripeEvent(early.port, JSON.stringify(stripeEvent('evt_early')), now), 'failed');
+      assert.match(String(early.db.prepare("SELECT verified_json FROM stripe_event_details WHERE event_id='stripe-evt_early'").get()!.verified_json), /unmatched.*cs_test_synthetic/);
+    } finally { early.close(); }
     assert.equal(JSON.stringify(f.db.prepare('SELECT * FROM inquiries').all()), before);
     assert.equal(f.db.prepare('SELECT count(*) n FROM payments').get()!.n, paymentsBefore);
     assert.equal(f.db.prepare('SELECT count(*) n FROM outbox').get()!.n, outboxBefore);

@@ -23,7 +23,7 @@ test('actual isolated D1 journal serializes provider dispatch/events and rolls b
         db.prepare('INSERT INTO fixture_migrations(name) VALUES (?)').bind(name)]); applied++;
     }
   };
-  await migrate(); assert.equal(applied, 11); await migrate(); assert.equal(applied, 11);
+  await migrate(); assert.equal(applied, 12); await migrate(); assert.equal(applied, 12);
   await seedStripe(port);
   let requests = 0; const keys: string[] = []; let release: (() => void) | undefined;
   const responseGate = new Promise<void>(resolve => { release = resolve; });

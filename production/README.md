@@ -3,7 +3,8 @@
 This TypeScript Cloudflare Worker is a separate local preview of the approved
 [production PRD](../docs/PRODUCTION-WEBSITE-PRD.md). The foundation currently serves
 JSON liveness, safe errors and static assets, plus service/quote rules and a
-versioned storage/repository layer. Public pages, business workflow orchestration
+versioned storage/repository layer, transactional outbox and conservative capacity
+primitives. Public pages, business workflow orchestration
 and provider adapters are later work. A healthy response means the
 preview process is running; it does not claim database or provider readiness.
 
@@ -71,7 +72,7 @@ npm --prefix production run db:migrate
 npm --prefix production run check
 ```
 
-`db:status` lists pending versions. `db:migrate` applies `migrations/0001_core.sql`
+`db:status` lists pending versions. `db:migrate` applies ordered `migrations/*.sql`
 to the preview binding `DB` under ignored `.wrangler/state/`. The second invocation
 reports no pending migrations: Wrangler's `d1_migrations` ledger applies each
 version once. These wrappers pin `--local --env preview`, disable telemetry and
@@ -88,7 +89,7 @@ stale compare-and-swap edits, archive independence, operation/provider dedupe,
 calendar overlap protection, keyset pagination and its query plan. They never
 connect to D1 cloud, providers, or the local preview's persisted records.
 
-`src/storage/records.ts` defines all 25 database row types. `repositories.ts`
+`src/storage/records.ts` defines the core database row types. `repositories.ts`
 provides typed, prepared `insert`/primary-key `get` for each table, an intent lookup,
 immutable domain quote/price persistence, version-checked archive/follow-up edits,
 and bounded request/quote pages. A page takes 1–100 records (default 25), reads at
@@ -144,6 +145,84 @@ newer record intact. Do not serialize raw rows into public responses, exports or
 logs: they include personal fields and secret digests. Use explicit selected-scope
 export DTOs when that workflow is implemented. This layer does not activate
 booking, authentication, payments, notifications, deletion or backups by itself.
+
+## Transactional delivery and capacity primitives
+
+Migration `0002_operations.sql` adds capacity accounting triggers and opaque
+submission receipts (26 application tables in total). Existing usage measurements
+gain `fresh_until_at=0`, so old/unknown measurements cannot authorize new work.
+No usage, quotas, customer records or email are invented by this migration.
+
+Create one `atomicDatabaseForD1(env.DB)` port per workflow. The port owns its
+prepared statements and calls real D1 `batch`; mixing database connections is
+rejected. Compose `SubmissionQuota.acceptStatement`,
+`Capacity.reserveStatements`, the business/immutable quote statements and
+`Outbox.enqueueStatement` in that **same atomic batch**. A cap or write failure
+rolls back the receipt, both counters, all reservations and mail intent. Look up
+`SubmissionQuota.accepted(intentHash)` first and return its original reference
+on accepted retries. Preserve the same inquiry intent, reservation operation and
+outbox event/recipient keys; never manufacture a new key after a lost response.
+Business services still own validation, actor/recipient rules and workflow state.
+
+`capacityStatus` exposes ready/warning/paused/unavailable and the callable
+`Call Tyson at (903) 286-3878` fallback. SQL checks the policy again atomically;
+an advisory read cannot authorize a write. Request/D1 read/write usage warns at
+50% and pauses projected new work at 75%. D1 storage warns at 150,000,000 bytes
+and pauses new growth at 200,000,000. Resend uses separate daily and monthly
+budgets: 50/75 daily and 50%/75% monthly (maximum initial free limits 100/day,
+3,000/month). Every operation's worst-case plan must include its SQL overhead,
+provider retries and future confirmation/expiry messages for open holds. Existing
+reservations keep those future messages protected. Staff alerts also cost email.
+
+R2 admission includes measured account storage, active upload reservations and
+positive backup headroom, keeps total storage strictly below 6,000,000,000 bytes,
+caps published/private website assets plus upload reservations at 2,000,000,000,
+and caps Class A at 100/day. Media reservations declare `mediaUnits` as part of
+their total storage units; finalize the asset and settle its reservation in one
+batch. Backup operations use the protected headroom. Byte units are decimal
+MB/GB. R2 read budgets remain explicit operation costs; future media handlers
+must use at most one ordinary R2 read and reserve recovery reads separately.
+
+Measurements must cover the account, including preview/other use; provider
+counters outside this app cannot be constrained by app counters. A fresh snapshot
+lasts at most five minutes and only within its budget window. Missing, stale,
+unknown or explicitly paused measurements refuse the affected work. Existing
+booking/recovery operations may use the capacity protected from new work, still
+subject to known hard limits. `measurementStatement` provides version-checked
+refresh/re-enable without erasing reservations; a concurrent settlement forces a
+new observation. No paid overage or automatic history deletion is performed.
+`finishStatement` settles or releases exactly once; concurrent finishes cannot
+subtract twice. Expired reservations are listed in bounded pages and require
+reconciliation before explicit release, because a provider may already have used
+their allowance. These primitives do not silently release unknown outcomes.
+
+`SubmissionQuota` limits distinct accepted intents to 10 per IP/UTC hour and 50
+per site/UTC day. `privateIpHourDigest` uses a server-only 256-bit HMAC key plus
+the hour, so no raw IP or stable cross-hour IP digest is stored. Use only the
+trusted Cloudflare connection IP, never a browser field. A one-minute maintenance
+pass should run its bounded cleanup statements: erase expired IP digests and
+counters while retaining contact-free accepted receipt identity. Accepted retries
+remain free even after cleanup. No cleanup deletes business history.
+
+`Outbox` deduplicates event/recipient intent across template changes, uses CAS
+leases, and distinguishes sent/delivered/bounced/failed. `dispatchMail` defaults
+to an unavailable transport that never calls an API; a future configured adapter
+must resolve only the permitted recipient, reserve both email windows, and
+revalidate booking/deadline state before **every** dispatch. Obsolete messages
+are suppressed. Transient retries wait 1, 5, 15, 60 minutes, then hourly, never
+past the original 24-hour window. Calls have a 10-second timeout/abort and use
+the canonical persisted message ID as the provider idempotency key after lease
+recovery. Permanent/bounced/exhausted messages remain in bounded exception
+queries; a successful API response is only sent, never delivered. Provider-event
+recovery similarly retains unresolved financial exceptions after its retry window.
+Mail failure never changes payment or booking state.
+
+The future one-minute reconciliation/workspace services consume due/expired
+pages and warning/exception states; this story adds no scheduler or public UI.
+Tests run exact SQL in native SQLite, including independent worker-thread
+connections released at one barrier, and in an isolated local D1 runtime with
+`persist:false`/`remoteBindings:false`. They prove races, rollback, thresholds,
+privacy cleanup and unavailable delivery without mail or live provider APIs.
 
 ## Environment placeholders and launch boundary
 

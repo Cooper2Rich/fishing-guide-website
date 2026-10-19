@@ -106,12 +106,13 @@ export type DeletionRow = Identified & Created & Operation & {
 };
 export type BudgetRow = Identified & Versioned & {
   resource: 'requests' | 'd1-reads' | 'd1-writes' | 'd1-storage' | 'r2-storage' | 'r2-class-a' | 'r2-class-b' | 'resend' | 'cpu';
-  window_start_at: number; window_end_at: number; measured_at: number; used: number; reserved: number;
+  window_start_at: number; window_end_at: number; measured_at: number; fresh_until_at: number; used: number; reserved: number;
   limit_units: number; backup_headroom: number; state: 'fresh' | 'stale' | 'unknown' | 'paused';
 };
 export type ReservationRow = Identified & Created & Versioned & Operation & {
   budget_id: string; purpose: 'new-work' | 'existing-work' | 'backup'; units: number;
   state: 'reserved' | 'settled' | 'released'; expires_at: number;
+  media_units?: number;
 };
 export type CounterRow = Identified & {
   scope: 'ip-hour' | 'site-day'; subject_hash: string; window_start_at: number; expires_at: number; count: number;

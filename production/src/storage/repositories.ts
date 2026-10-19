@@ -10,6 +10,27 @@ export interface PreparedQuery {
   run(): Promise<{ meta: { changes: number } }>;
 }
 export interface PreparedDatabase { prepare(sql: string): PreparedQuery }
+/** D1 batch is atomic: a failed statement rolls every statement back. */
+export interface AtomicDatabase extends PreparedDatabase {
+  batch(queries: PreparedQuery[]): Promise<unknown[]>;
+}
+
+class D1Query implements PreparedQuery {
+  readonly database: D1Database;
+  readonly statement: D1PreparedStatement;
+  constructor(database: D1Database, statement: D1PreparedStatement) { this.database = database; this.statement = statement; }
+  bind(...values: SqlValue[]): D1Query { return new D1Query(this.database, this.statement.bind(...values)); }
+  first<T>(): Promise<T | null> { return this.statement.first<T>(); }
+  all<T>(): Promise<{ results: T[] }> { return this.statement.all<T>(); }
+  run(): Promise<{ meta: { changes: number } }> { return this.statement.run(); }
+}
+/** Narrow adapter keeps statement ownership while exposing real D1 atomic batch. */
+export function atomicDatabaseForD1(db: D1Database): AtomicDatabase {
+  return { prepare: sql => new D1Query(db, db.prepare(sql)), batch: queries => db.batch(queries.map(query => {
+    if (!(query instanceof D1Query) || query.database !== db) throw new Error('Statements must belong to the same D1 database.');
+    return query.statement;
+  })) };
+}
 
 // Only identifiers in this server-owned allowlist enter SQL. Values always use bindings.
 const KEYS = {

@@ -1,37 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { URL } from 'node:url';
 import { INITIAL_PRICES, createApprovalQuote, createPriceVersion, createRequestQuote } from '../src/domain/quotes.ts';
-import { Repositories } from '../src/storage/repositories.ts';
-import type { PreparedDatabase, PreparedQuery, SqlValue } from '../src/storage/repositories.ts';
 import type { AllocationRow, ApprovalRow, CheckoutRow, InquiryRow, PaymentRow, QuoteRow } from '../src/storage/records.ts';
+import { fixture } from './sqlite-fixture.ts';
 
 const NOW = Date.UTC(2026, 9, 19, 12);
 const HOUR = 3600000;
 const HASH = 'a'.repeat(64);
-const SQL = readFileSync(new URL('../migrations/0001_core.sql', import.meta.url), 'utf8');
-
-/** Execute the exact production prepared SQL against actual SQLite constraints. */
-class FixtureQuery implements PreparedQuery {
-  private readonly db: DatabaseSync;
-  private readonly sql: string;
-  private readonly values: SqlValue[];
-  constructor(db: DatabaseSync, sql: string, values: SqlValue[] = []) { this.db = db; this.sql = sql; this.values = values; }
-  bind(...values: SqlValue[]): PreparedQuery { return new FixtureQuery(this.db, this.sql, values); }
-  first<T>(): Promise<T | null> { return Promise.resolve(this.db.prepare(this.sql).get(...this.values) as T | undefined ?? null); }
-  all<T>(): Promise<{ results: T[] }> { return Promise.resolve({ results: this.db.prepare(this.sql).all(...this.values) as T[] }); }
-  run(): Promise<{ meta: { changes: number } }> {
-    return Promise.resolve({ meta: { changes: Number(this.db.prepare(this.sql).run(...this.values).changes) } });
-  }
-}
-function fixture() {
-  const db = new DatabaseSync(':memory:');
-  db.exec('PRAGMA foreign_keys = ON'); db.exec(SQL);
-  const port: PreparedDatabase = { prepare: sql => new FixtureQuery(db, sql) };
-  return { db, repositories: new Repositories(port), close: () => db.close() };
-}
 function inquiry(id = 'request-1', overrides: Partial<InquiryRow> = {}): InquiryRow {
   return { id, reference: `REF-${id}`, intent_key: `intent-${id}`, kind: 'fishing', name: 'Fixture Angler',
     email: 'angler@example.invalid', phone: '903-555-0100', notes: '', details_json: '{}',
@@ -80,7 +55,7 @@ function allocation(overrides: Partial<AllocationRow> = {}): AllocationRow {
 test('versioned schema has all core records and valid foreign keys from empty SQLite', t => {
   const f = fixture(); t.after(f.close);
   const tables = f.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name);
-  assert.equal(tables.length, 25);
+  assert.equal(tables.length, 27);
   assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(), []);
   assert.equal(f.db.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
 });
@@ -255,7 +230,7 @@ test('operational records retain refund/credit/change linkage, content visibilit
     verified_url: 'https://example.invalid/item', approved_image_url: 'https://example.invalid/image', display_json: '{}',
     refreshed_at: NOW, fresh_until_at: NOW + 900000, stale_until_at: NOW + 1800000, version: 1 });
   await r.records('usage_budgets').insert({ id: 'budget-1', resource: 'r2-storage', window_start_at: NOW,
-    window_end_at: NOW + 24 * HOUR, measured_at: NOW, used: 0, reserved: 1000, limit_units: 10000,
+    window_end_at: NOW + 24 * HOUR, measured_at: NOW, fresh_until_at: NOW + HOUR, used: 0, reserved: 0, limit_units: 10000,
     backup_headroom: 2000, state: 'fresh', version: 1 });
   const reservation = { id: 'reserve-1', budget_id: 'budget-1', operation_key: 'backup-op', purpose: 'backup' as const,
     units: 1000, state: 'reserved' as const, created_at: NOW, expires_at: NOW + HOUR, version: 1 };

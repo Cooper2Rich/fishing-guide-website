@@ -22,6 +22,7 @@
         "binding": "DB",
         "database_name": "tyson-preview-local",
         "database_id": "00000000-0000-0000-0000-000000000001",
+        "migrations_dir": "migrations",
         "remote": false
       }],
       "r2_buckets": [{

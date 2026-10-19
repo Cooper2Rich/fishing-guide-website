@@ -5,10 +5,12 @@ const commands = {
   dev: ['dev', '--env', 'preview', '--local', '--ip', '127.0.0.1', '--port', '8787',
     '--persist-to', '.wrangler/state', '--show-interactive-dev-session', 'false'],
   build: ['deploy', '--env', 'preview', '--dry-run', '--outdir', 'dist'],
+  'db-migrate': ['d1', 'migrations', 'apply', 'DB', '--env', 'preview', '--local', '--persist-to', '.wrangler/state'],
+  'db-status': ['d1', 'migrations', 'list', 'DB', '--env', 'preview', '--local', '--persist-to', '.wrangler/state'],
 };
 const args = commands[process.argv[2]];
 if (!args || process.argv.length !== 3) {
-  console.error('Use npm run dev or npm run build without extra arguments.');
+  console.error('Use npm run dev, build, db:migrate or db:status without extra arguments.');
   process.exit(1);
 }
 const child = spawn(process.execPath, [

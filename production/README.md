@@ -2,8 +2,9 @@
 
 This TypeScript Cloudflare Worker is a separate local preview of the approved
 [production PRD](../docs/PRODUCTION-WEBSITE-PRD.md). The foundation currently serves
-JSON liveness, safe errors and static assets. Public pages, durable business
-workflows and provider adapters are later work. A healthy response means the
+JSON liveness, safe errors and static assets, plus service/quote rules and a
+versioned storage/repository layer. Public pages, business workflow orchestration
+and provider adapters are later work. A healthy response means the
 preview process is running; it does not claim database or provider readiness.
 
 ## Local commands
@@ -49,7 +50,7 @@ instead of fetching Cloudflare metadata. There is deliberately no deployment scr
 Preview D1 has a dummy all-zero UUID ending in `1`, not a real resource ID. The
 preview bucket name is a local identifier. Both bindings explicitly set
 `remote: false`. Local data stays in ignored `production/.wrangler/state/`,
-separate from the Java demo's `.data/`. Schemas/migrations arrive in a later story.
+separate from the Java demo's `.data/`. Apply the local schema as described below.
 `public/` is exclusively public static content: never place uploads, private
 records, environment files or backup copies there. The Worker runs before assets
 so security headers and preview isolation apply to every response.
@@ -58,6 +59,91 @@ All foundation responses are private/no-store with anti-sniffing, framing,
 referrer and indexing protection. HTTPS receives HSTS. Exceptions return a
 generic message and do not log private URLs, contacts, tokens or error details.
 No analytics, outbound provider requests or sender is implemented.
+
+## Persistent records and local migrations
+
+From the repository root, after `npm --prefix production ci`:
+
+```powershell
+npm --prefix production run db:status
+npm --prefix production run db:migrate
+npm --prefix production run db:migrate
+npm --prefix production run check
+```
+
+`db:status` lists pending versions. `db:migrate` applies `migrations/0001_core.sql`
+to the preview binding `DB` under ignored `.wrangler/state/`. The second invocation
+reports no pending migrations: Wrangler's `d1_migrations` ledger applies each
+version once. These wrappers pin `--local --env preview`, disable telemetry and
+metadata fetching, and reject additional arguments. They cannot select a cloud
+database. Do not run the raw SQL twice; do not change a migration after it has
+been applied to shared data. Add a new ordered migration for subsequent changes.
+The schema has no seeded identities, customers, provider records or demo imports.
+No `.data/` file is opened by these commands or tests.
+
+The automated fixtures use Node 24's native `node:sqlite` with foreign keys
+enabled and a fresh in-memory database per test. They execute the same SQL and
+prepared repository statements, covering actual constraints, immutable quotes,
+stale compare-and-swap edits, archive independence, operation/provider dedupe,
+calendar overlap protection, keyset pagination and its query plan. They never
+connect to D1 cloud, providers, or the local preview's persisted records.
+
+`src/storage/records.ts` defines all 25 database row types. `repositories.ts`
+provides typed, prepared `insert`/primary-key `get` for each table, an intent lookup,
+immutable domain quote/price persistence, version-checked archive/follow-up edits,
+and bounded request/quote pages. A page takes 1–100 records (default 25), reads at
+most one additional row for the next cursor and uses indexed `(created_at, id)`
+keysets rather than offsets. Its cursor is the last returned timestamp/id. The
+archive filter has its own index. Exact email lookup and operation/due-work
+indexes support later scoped search and workflow repositories; no unbounded
+customer list or public-page scan is provided.
+
+All times ending in `_at` are integer **UTC epoch milliseconds**, constrained to
+the supported calendar range. Display conversion to America/Chicago belongs to
+the application. Integer USD cents, positive versions, allowed states, JSON
+shape, foreign keys and unique operation/provider references are enforced in the
+schema. Quotes keep the complete domain snapshot as well as checked monetary
+columns; price/quote updates and direct quote-history deletion are rejected.
+New quotes use a new revision. Eligible reviewed inquiry deletion may cascade
+its quotes; financial/calendar references otherwise prevent casual deletion.
+An original recommendation link cannot be edited, but deleting that eligible
+recommendation may clear the FK without deleting its converted booking. The
+later deletion workflow must retain the non-sensitive deletion/audit marker.
+
+The approval's immutable `booking_deadline_at` is distinct from a checkout
+generation's `native_expires_at`; a shorter session cannot rewrite the original
+deadline. Full-record access has its own 24-hour bound, payment-only access has
+its own expiry/revocation, and sessions have an eight-hour database ceiling.
+Access/session/CSRF fields accept lowercase SHA-256 hex digests, never plaintext
+bearer tokens. Hash generation, idle checks, link authorization, permission checks
+and provider verification belong to the later access/workflow services. No card
+data columns, password columns or raw webhook payload storage exist.
+
+Storage ownership and boundaries:
+
+| Records | Owner and invariant |
+| --- | --- |
+| `administrators`, `sessions`, `private_access` | Identity/access services; verified stable subjects and scoped digests only. No identity is provisioned by migration. |
+| `inquiries` | Intake/workspace services; recommendations share the durable reference/contact envelope, conversions link to their original, archive/version stays separate from business state. |
+| `price_versions`, `quotes` | Pricing service; append immutable request/approval revisions, preserving exact rates and gear/service selection in snapshots. |
+| `approvals`, `calendar_allocations` | Tyson approval/calendar service; approval snapshots require an enabled Tyson identity. Active half-open intervals cannot overlap, including archived bookings. Explicitly release expired holds before allocating again. |
+| `checkout_attempts`, `payments`, `refunds`, `credits`, `change_requests` | Booking/payment services; separate provider/session generations, independent financial and review states, original receipt and transfer links. |
+| `content`, `assets` | Content service and private R2; permissions, preview/live visibility, source/credit and photo metadata. Retained backup references protect photos. |
+| `square_cache` | Square adapter; expendable featured public references with 15-minute fresh/30-minute stale limits. Square owns merchandise and orders. |
+| `outbox`, `provider_events` | Delivery/reconciliation services; recipient/event dedupe, due-work indexes, finite retry metadata and visible exceptions. No sends occur here. |
+| `audit_entries`, `deletion_markers` | Auditing/reviewed deletion services; actor/operation attribution and non-sensitive restore deletion replay. Never put contacts, credentials or tokens in audit details. |
+| `usage_budgets`, `budget_reservations`, `submission_counters` | Capacity service; usage windows, backup headroom, operation reservations and short-lived hashed submission counters. |
+| `backup_manifests`, `backup_asset_references` | Recovery service; version, timestamp, checksum, size, outcome, seven-day retention and retained photo references. R2 stores private snapshot objects. |
+
+Repositories are internal persistence primitives, not authorized HTTP endpoints.
+Workflow services must enforce actors, transitions, recent authentication and
+transactional multi-record operations (D1 `batch`/conditional SQL), append audit
+and outbox intent atomically, and interpret provider outcomes before success.
+A failed insert propagates; a stale `editInquiry` returns false and leaves the
+newer record intact. Do not serialize raw rows into public responses, exports or
+logs: they include personal fields and secret digests. Use explicit selected-scope
+export DTOs when that workflow is implemented. This layer does not activate
+booking, authentication, payments, notifications, deletion or backups by itself.
 
 ## Environment placeholders and launch boundary
 

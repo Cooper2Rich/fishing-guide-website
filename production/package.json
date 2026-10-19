@@ -13,6 +13,8 @@
     "lint": "eslint . --max-warnings 0",
     "test": "node --test test/*.test.ts",
     "build": "node scripts/wrangler.mjs build",
+    "db:migrate": "node scripts/wrangler.mjs db-migrate",
+    "db:status": "node scripts/wrangler.mjs db-status",
     "check": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "devDependencies": {

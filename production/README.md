@@ -416,3 +416,43 @@ after QA. No test contacts Google, provisions accounts, or uses a provider crede
 References reviewed 2026-10-19: [Google token verification](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token),
 [GIS setup, CSP and origin policy](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid),
 [jose JWT verification](https://github.com/panva/jose/blob/main/docs/jwt/verify/functions/jwtVerify.md).
+
+### Requests and retained history
+
+Both approved administrators enter `/guide/requests` after sign-in. Requests and
+`/guide/history` have native, script-free search, kind and active/archived/all
+filters. Search matches a name, email or reference prefix (no wildcard query).
+Pages use a creation-time/id keyset and return at most 25 records. Quote history
+also uses 25-record keyset pages; linked conversions return at most 26 links.
+Contact, original customer notes, readable submitted arrangements, original quote
+breakdowns and staff follow-up are visible on protected detail pages.
+
+Migration `0005_workspace.sql` adds expression indexes for prefix search. Each
+search branch returns at most 26 rows; merging at most six branches bounds the
+application result to 156 rows before deduplication. SQLite may examine/sort more
+matching rows to apply chronology and kind filters. These response bounds are not
+an assertion of a fixed D1 read cost; operational usage measurement and circuit
+controls remain part of Service status (US-025). Empty queries use the existing
+inbox index. No OFFSET, user SQL identifier or interpolated search text is used.
+
+Follow-up and archive/unarchive are separate optimistic edits. Every successful
+edit records the approved actor, opaque operation key and payload fingerprint in
+an atomic D1 batch with its version comparison. Identical retries cannot apply a
+second edit or audit. Stale values remain in the form with the current values and
+a reload/review instruction. Archive/unarchive update only `archived` and
+`version`, plus audit: they cannot change business/payment state, calendar
+allocations, quotes, notes, source linkage or messages. There is no approval,
+confirmation, export or deletion action in this story.
+
+Calendar, Trip prices, Testimonials and Service status are protected navigation
+pages that clearly show their tools are forthcoming. History/Exports currently
+provides retained history; selected exports arrive in US-023. Optional owner-set
+`SQUARE_DASHBOARD_URL`, `PRINTFUL_DASHBOARD_URL` and `STRIPE_DASHBOARD_URL` show
+read-only dashboard links only when a valid HTTPS URL without embedded credentials
+is configured. No dashboard URL is guessed and no provider API is called.
+
+The disposable RSA browser fixture includes synthetic requests, a linked
+recommendation, immutable quotes, a calendar reservation, payment and outbox row.
+It runs entirely on port 8788 in memory; it never enables staff access in the
+Worker. Tests cover exact SQL/index plans, all route guards, escaped corrections,
+D1 CAS races, late audit-failure rollback and unchanged related records.

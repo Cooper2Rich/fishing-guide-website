@@ -7,6 +7,9 @@ export interface RuntimeEnv {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_TYSON_SUBJECT?: string;
   GOOGLE_COOPER_SUBJECT?: string;
+  SQUARE_DASHBOARD_URL?: string;
+  PRINTFUL_DASHBOARD_URL?: string;
+  STRIPE_DASHBOARD_URL?: string;
   DB?: D1Database;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }

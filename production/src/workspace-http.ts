@@ -1,0 +1,49 @@
+import type { RuntimeEnv } from './env.ts';
+import type { AuthDependencies } from './staff-auth.ts';
+import { requireAdmin, staffSetup, StaffAuthError } from './staff-auth.ts';
+import { boundedFields } from './intake-http.ts';
+import { Repositories } from './storage/repositories.ts';
+import type { InquiryRow } from './storage/records.ts';
+import { detailBody, listBody, recordPath, workspacePage } from './workspace-view.ts';
+import { saveWorkspaceEdit, workspaceEdit, workspaceFilter, workspaceList, workspaceRecord } from './workspace-store.ts';
+
+const areas: Record<string, string> = { '/guide/calendar': 'Calendar', '/guide/prices': 'Trip prices', '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
+export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}): Promise<Response | null> {
+  const url = new URL(request.url); const path = url.pathname;
+  if (path !== '/guide' && !path.startsWith('/guide/')) return null;
+  if (['/guide/login', '/guide/logout', '/guide/auth/google'].includes(path)) return null;
+  try {
+    let fields: Record<string, string> = {};
+    if (request.method === 'POST') { try { fields = await boundedFields(request); } catch { throw new StaffAuthError(400); } }
+    const actor = await requireAdmin(request, env, fields.csrf, deps); const { db } = await staffSetup(env, deps);
+    const page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status);
+    if (path === '/guide' && ['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 303, headers: { Location: '/guide/requests' } });
+    const detail = /^\/guide\/requests\/([^/]+)$/.exec(path);
+    if (!['GET', 'HEAD'].includes(request.method) && !(detail && request.method === 'POST')) return page('Method unavailable', '<p>Use the visible workspace forms.</p>', 405);
+    if (areas[path]) return page(areas[path]!, '<p>This workspace area is not available yet. No changes can be made here.</p><p><a href="/guide/requests">Return to Requests</a></p>');
+    if (path === '/guide/requests' || path === '/guide/history') {
+      const filter = workspaceFilter(url.searchParams, path === '/guide/history');
+      return page(path === '/guide/history' ? 'History/Exports' : 'Requests', listBody(await workspaceList(db, filter), filter, path));
+    }
+    if (!detail) return page('Workspace page unavailable', '<p><a href="/guide/requests">Return to Requests</a></p>', 404);
+    let id: string; try { id = decodeURIComponent(detail[1]!); } catch { throw new RangeError('Invalid reference.'); }
+    if (!id || id.length > 100) throw new RangeError('Invalid reference.');
+    let row = await workspaceRecord(db, id); if (!row) return page('Record unavailable', '<p>Return to Requests or search History.</p>', 404);
+    const cursor = workspaceFilter(url.searchParams).cursor;
+    const quotes = await new Repositories(db).quoteHistory(id, 25, cursor);
+    const linked = await db.prepare('SELECT * FROM inquiries WHERE source_recommendation_id = ? ORDER BY created_at DESC, id DESC LIMIT 26').bind(id).all<InquiryRow>();
+    let error = ''; let status = 200;
+    if (request.method === 'POST') {
+      try {
+        const edit = workspaceEdit(fields); const result = await saveWorkspaceEdit(db, id, actor.id, edit, deps.now ?? Date.now());
+        if (result === 'saved') return new Response(null, { status: 303, headers: { Location: recordPath(id) } });
+        status = 409; error = result === 'stale' ? 'Another administrator changed this record. Review the current values before saving again.' : 'This operation key has already been used for a different edit. Reload and review.';
+      } catch (failure) { status = failure instanceof RangeError ? 400 : 503; error = failure instanceof RangeError ? failure.message : 'The save could not be verified. Your draft is preserved; reload and review before retrying.'; }
+      try { row = await workspaceRecord(db, id) ?? row; } catch { status = 503; error += ' Current values could not be refreshed; displayed values are from the last successful read. Your entered draft is preserved.'; }
+    }
+    return page(row.reference, detailBody(row, quotes, linked.results, actor.csrf, fields, error), status);
+  } catch (error) {
+    const status = error instanceof StaffAuthError ? error.status : error instanceof RangeError ? 400 : 503;
+    return new Response(`<h1>${status === 400 ? 'Invalid workspace filter or form' : 'Workspace access unavailable'}</h1><p>No record data is shown.</p><p><a href="/guide/login">Sign in again</a></p>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  }
+}

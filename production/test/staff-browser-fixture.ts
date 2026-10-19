@@ -4,12 +4,15 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
+import { workspaceRoute } from '../src/workspace-http.ts';
+import { seedWorkspace } from './workspace-fixture.ts';
 import { staffRoute } from '../src/staff-http.ts';
 import { secureResponse } from '../src/http.ts';
 import { IDLE_AGE, requireRecent, requireTyson, StaffAuthError } from '../src/staff-auth.ts';
 import { staffEnv, staffFixture } from './staff-fixture.ts';
 
 const f = await staffFixture(Date.now()); let clock = Date.now(); let missing = false;
+await seedWorkspace(f.port, clock);
 let proof: unknown = null;
 const controls = () => `<h1>Offline authentication fixture</h1><p>Synthetic accounts and local public keys only. No provider calls.</p>
   <p><a href="/guide/login">Sign-in page</a> · <a href="/guide">Workspace</a> · <a href="/__fixture/expire">Expire idle session</a> · <a href="/__fixture/missing">Missing configuration</a> · <a href="/__fixture/ready">Restore configuration</a></p>
@@ -39,7 +42,7 @@ const server = createServer(async (incoming, outgoing) => {
           const actor = url.pathname === '/fixture-tyson' ? await requireTyson(request, env, '', deps) : await requireRecent(request, env, '', deps);
           response = new Response(`Guard accepted ${actor.role}`, { headers: { 'Content-Type': 'text/plain' } });
         } catch (error) { response = new Response('Guard denied', { status: error instanceof StaffAuthError ? error.status : 503 }); }
-      } else response = await staffRoute(request, env, deps) ?? new Response('Fixture not found', { status: 404 });
+      } else response = await workspaceRoute(request, env, deps) ?? await staffRoute(request, env, deps) ?? new Response('Fixture not found', { status: 404 });
       if (url.pathname === '/guide/login' && response.status === 200) {
         let body = await response.text();
         const nonce = /data-nonce="([a-f0-9]+)"/.exec(body)![1]!; const csrf = /data-csrf="([a-f0-9]+)"/.exec(body)![1]!;

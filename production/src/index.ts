@@ -2,6 +2,7 @@ import { previewConfig, PreviewUnavailableError } from './config.ts';
 import type { RuntimeEnv } from './env.ts';
 import { json, secureResponse } from './http.ts';
 import { publicRedirect, renderPublicPage } from './public-pages.ts';
+import { workspaceRoute } from './workspace-http.ts';
 import { staffRoute } from './staff-http.ts';
 import { bookingRoute, isBookingFormPath } from './booking-http.ts';
 import { recommendationRoute, isRecommendationFormPath } from './recommendation-http.ts';
@@ -9,6 +10,11 @@ import { recommendationRoute, isRecommendationFormPath } from './recommendation-
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
   const path = new URL(request.url).pathname;
+  // Legacy public links carry no record data and retain their safe destinations.
+  const legacy = ['GET', 'HEAD'].includes(request.method) ? publicRedirect(path) : undefined;
+  if (legacy) return new Response(null, { status: 308, headers: { Location: legacy } });
+  const workspace = await workspaceRoute(request, env);
+  if (workspace) return workspace;
   const staff = await staffRoute(request, env);
   if (staff) return staff;
   const recommendation = await recommendationRoute(request, env);
@@ -23,8 +29,6 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
     return json({ status: 'ok', ...config });
   }
   if ((request.method === 'GET' || request.method === 'HEAD') && !path.startsWith('/api/')) {
-    const redirect = publicRedirect(path);
-    if (redirect) return new Response(null, { status: 308, headers: { Location: redirect } });
     const page = renderPublicPage(path, env.APP_ENV === 'preview' && new URL(request.url).searchParams.get('demo') === '1');
     if (page) return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     const asset = await env.ASSETS.fetch(request);

@@ -707,3 +707,42 @@ Stripe requests. Sources checked October 19, 2026:
 [idempotency](https://docs.stripe.com/api/idempotent_requests),
 [webhooks](https://docs.stripe.com/webhooks),
 [refund create](https://docs.stripe.com/api/refunds/create).
+
+## Tyson approval and provisional recovery
+
+Tyson opens **Prepare final approval** on a requested trip, enters its actual
+Chicago start/end, final eligible service, meeting/gear and explicit personal-gear
+permission, then reviews the current quote and exact deposit deadline in Chicago
+and UTC. The inclusive business window remains 30 minutes–72 elapsed hours and
+strictly before the start. Cooper cannot invoke the approval route directly.
+Invalid/stale forms preserve corrections and require a fresh revised review.
+
+Migration `0011_approval_preparations.sql` stores an internal immutable recipe,
+with an indexed unique checkout-attempt identity. The preparation transaction
+reserves measured account-wide capacity, a conflict-free provisional interval
+of at most five minutes, and the durable Stripe operation before dispatch. It
+creates no approval quote/row, customer grant or customer email. Finalization
+rechecks the actor, inquiry version, exact allocation and current price/readiness
+versions atomically after verified initial provider provisioning. Only that batch
+creates the approval quote, fixed deadline/hold, initial checkout, both scoped
+customer grants and one customer outbox intent. The intent stores opaque issuance
+IDs; the existing link renderer reconstructs stable links without storing tokens
+or raw provider URLs. This story queues no actual mail and processes no payment.
+
+The preview scheduled handler runs a bounded 25-preparation recovery pass each
+minute when sandbox configuration is explicitly available. Defaults remain
+disabled. In local Wrangler, invoke its scheduled endpoint to exercise the hook;
+local cron is not automatic. Tyson may also use **Reconcile preparation** or
+**Abandon and safely release** on a pending record. Elapsed locks remain active
+until a never-dispatched operation is fenced, a known first failure proves no
+session was created, or a provider query/expiry verifies terminal unpaid truth.
+Lost/unknown/paid outcomes retain capacity and visible recovery state. Cleanup
+never extends deadlines, resets a newer preparation or expires a winning approved
+session. The approved-hold replacement/payment/email lifecycle remains later work.
+
+Offline checks: `node --test production/test/approval*.test.ts`, then the required
+`npm --prefix production run check`. `node production/test/approval-browser-fixture.ts`
+serves disposable RSA-authenticated synthetic records and an injected synthetic
+Stripe transport on localhost:8788. It is absent from the production import graph;
+no runtime authentication/provider bypass flag is added. Real sandbox clock and
+shortest-window feasibility remain the US-028 owner verification gate.

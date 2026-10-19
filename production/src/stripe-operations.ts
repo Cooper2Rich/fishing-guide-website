@@ -84,7 +84,13 @@ export class StripeOperations {
       JOIN approvals a ON a.id = c.approval_id AND a.inquiry_id = c.inquiry_id JOIN inquiries i ON i.id = c.inquiry_id WHERE c.id = ?`)
       .bind(attempt).first<{ id: string; inquiry_id: string; approval_id: string; generation: number; environment: string;
         state: string; provider_session_id: string | null; native_expires_at: number; deadline: number; mode: string;
-        business_state: string; replacement_operation_key: string }>();
+        business_state: string; replacement_operation_key: string }>().then(async row => row ?? this.db.prepare(`SELECT
+          json_extract(p.draft_json,'$.attempt') id,p.inquiry_id,json_extract(p.draft_json,'$.approval') approval_id,
+          1 generation,'preview' environment,'provisioning' state,p.provider_session_id,
+          json_extract(p.draft_json,'$.expires') native_expires_at,json_extract(p.draft_json,'$.deadline') deadline,
+          'online' mode,i.business_state,json_extract(p.draft_json,'$.providerKey') replacement_operation_key
+          FROM approval_preparations p JOIN inquiries i ON i.id=p.inquiry_id
+          WHERE json_extract(p.draft_json,'$.attempt')=? AND p.state IN ('preparing','abandoning')`).bind(attempt).first<NonNullable<typeof row>>());
   }
   private expected(row: { id: string; inquiry_id: string; approval_id: string; generation: number; native_expires_at: number }): CheckoutExpectation {
     return { booking: row.inquiry_id, approval: row.approval_id, attempt: row.id, generation: row.generation, expires: row.native_expires_at };

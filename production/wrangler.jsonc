@@ -17,6 +17,7 @@
   "env": {
     "preview": {
       "name": "tyson-rich-outdoors-preview",
+      "triggers": { "crons": ["* * * * *"] },
       "vars": { "APP_ENV": "preview", "PROVIDER_MODE": "disabled", "GOOGLE_AUTH_ENABLED": "false", "STRIPE_SANDBOX_ENABLED": "false" },
       "d1_databases": [{
         "binding": "DB",

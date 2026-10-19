@@ -12,9 +12,11 @@ import { currentReadiness, readinessEdit, saveReadiness } from './readiness.ts';
 import { readinessBody } from './readiness-view.ts';
 import { calendarWorkspace } from './calendar-http.ts';
 import { customerAccessControls, customerAdminAction } from './customer-admin.ts';
+import { approvalControls, approvalRoute } from './approval-http.ts';
+import type { Stripe } from './stripe.ts';
 
 const areas: Record<string, string> = { '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
-export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}): Promise<Response | null> {
+export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}, approvalStripe?: Stripe): Promise<Response | null> {
   const url = new URL(request.url); const path = url.pathname;
   if (path !== '/guide' && !path.startsWith('/guide/')) return null;
   if (['/guide/login', '/guide/logout', '/guide/auth/google'].includes(path)) return null;
@@ -23,6 +25,11 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if (request.method === 'POST') { try { fields = await boundedFields(request); } catch { throw new StaffAuthError(400); } }
     const actor = await requireAdmin(request, env, fields.csrf, deps); const { db } = await staffSetup(env, deps);
     const page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status);
+    const approvalAction = /^\/guide\/requests\/([^/]+)\/approve$/.exec(path);
+    if (approvalAction) {
+      const id=decodeURIComponent(approvalAction[1]!); if(!id || id.length>100) throw new RangeError('Invalid reference.');
+      return await approvalRoute(request,db,env,actor,id,fields,deps.now??Date.now(),page,approvalStripe,deps.now===undefined?Date.now:()=>deps.now!);
+    }
     const accessAction = /^\/guide\/requests\/([^/]+)\/access$/.exec(path);
     if (accessAction) {
       let id: string; try { id = decodeURIComponent(accessAction[1]!); } catch { throw new RangeError('Invalid reference.'); }
@@ -87,7 +94,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     let accessControls: string;
     try { accessControls = await customerAccessControls(db, id, actor.csrf, env, deps.now ?? Date.now()); }
     catch { status = 503; accessControls = '<h2>Customer private links</h2><p>Private link eligibility could not be verified. Reload the record before managing access.</p>'; }
-    return page(row.reference, detailBody(row, quotes, linked.results, actor.csrf, fields, error) + accessControls, status);
+    return page(row.reference, detailBody(row, quotes, linked.results, actor.csrf, fields, error) + await approvalControls(db,id,actor.csrf,actor.role==='tyson') + accessControls, status);
   } catch (error) {
     const status = error instanceof StaffAuthError ? error.status : error instanceof RangeError ? 400 : 503;
     return new Response(`<h1>${status === 400 ? 'Invalid workspace filter or form' : 'Workspace access unavailable'}</h1><p>No record data is shown.</p><p><a href="/guide/login">Sign in again</a></p>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });

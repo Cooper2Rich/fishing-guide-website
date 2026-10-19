@@ -13,6 +13,8 @@ import { currentPrices } from './prices.ts';
 import { atomicDatabaseForD1 } from './storage/repositories.ts';
 import type { PriceVersion } from './domain/quotes.ts';
 import { stripeWebhookRoute } from './stripe-webhook.ts';
+import { Approvals } from './approval.ts';
+import { Stripe, stripeConfig } from './stripe.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
@@ -53,6 +55,12 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
 }
 
 export default {
+  async scheduled(_controller: ScheduledController, env: RuntimeEnv): Promise<void> {
+    // Provisional abandonment only. Approved-hold/payment/email lifecycle is
+    // intentionally owned by later workflows. Disabled providers retain locks.
+    const config=stripeConfig(env); if(!config || !env.DB) return;
+    await new Approvals(atomicDatabaseForD1(env.DB),new Stripe(config),env.CUSTOMER_ACCESS_SECRET??'').recover();
+  },
   async fetch(request: Request, env: RuntimeEnv): Promise<Response> {
     let response: Response;
     try {

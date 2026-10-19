@@ -23,6 +23,7 @@ export interface RuntimeEnv {
   TYSON_ALERT_EMAIL?: string;
   MAIL_ORIGIN?: string;
   DB?: D1Database;
+  MEDIA?: R2Bucket;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 

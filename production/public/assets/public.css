@@ -30,3 +30,4 @@ html:not(.js) .header-inner{height:108px;align-items:center;padding-block:0;flex
 @media(max-width:480px) { .recommendation-receipt h1 { font-size:32px; } }
 
 .seasonal-readiness,.request-layout .content-rule{overflow-wrap:anywhere;min-width:0}
+.sample-controls[hidden]{display:none}.sample-controls .button{min-height:44px;min-width:44px}.sample-track p{overflow-wrap:anywhere;white-space:pre-wrap}.sample-track:focus-visible{outline:3px solid var(--ink);outline-offset:5px}.sample-gallery .sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.sample-track img{object-fit:contain;background:var(--soft)}

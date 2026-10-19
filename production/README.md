@@ -50,12 +50,17 @@ checkout and editing behavior is retired. `/photo-credits` leads to the footer�
 attribution disclosure; `/photo-sources.json` retains the complete source metadata.
 The copied logo and photographs are byte-identical to the supplied assets.
 
-The default testimonials page intentionally has no stories. The original two
+The testimonials page renders approved published stories; an empty collection
+intentionally shows a useful fallback. Both administrators can edit private
+one-photo drafts and publication state in the protected Testimonials area. See
+[TESTIMONIALS.md](TESTIMONIALS.md) for upload limits, capacity IDs and recovery.
+The original two
 representative slides are available at `/testimonials?demo=1` only in preview,
 each explicitly labeled as a demo, with next/previous/count/pause controls and a
 five-second interval. Reduced-motion preference starts playback paused and
 disables CSS animation. Both slides remain horizontally readable without script.
-All ordinary public pages use no JavaScript, including the native request forms.
+Substantive public content and native request forms work without JavaScript;
+the gallery enhancement is optional.
 Public pages explain the request → Tyson approval → $75 deposit → confirmed
 reservation sequence. Local intake requires explicit offline setup below;
 payments and message delivery remain unavailable. Seasonal requests remain call-only until Tyson
@@ -255,8 +260,8 @@ caps published/private website assets plus upload reservations at 2,000,000,000,
 and caps Class A at 100/day. Media reservations declare `mediaUnits` as part of
 their total storage units; finalize the asset and settle its reservation in one
 batch. Backup operations use the protected headroom. Byte units are decimal
-MB/GB. R2 read budgets remain explicit operation costs; future media handlers
-must use at most one ordinary R2 read and reserve recovery reads separately.
+MB/GB. R2 read budgets remain explicit operation costs; testimonial media uses
+at most one ordinary R2 read and reserves recovery reads separately.
 
 Measurements must cover the account, including preview/other use; provider
 counters outside this app cannot be constrained by app counters. A fresh snapshot

@@ -103,55 +103,37 @@ test('CSP allows only local presentation assets and optional local gallery enhan
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|https:|\*/);
 });
 
-test('optional gallery respects reduced motion, explicit pause and background tabs while keeping manual controls', () => {
+test('optional gallery respects motion, hover/focus, explicit pause and background tabs with any slide count', () => {
   const script = readFileSync(new NodeURL('../public/assets/gallery.js', import.meta.url), 'utf8');
-  function galleryFixture(reduced: boolean) {
-    type Event = { key: string; preventDefault(): void };
+  function galleryFixture(reduced: boolean, length = 3) {
+    type Event = { key?: string; relatedTarget?: unknown; preventDefault(): void };
     function element() {
-      const listeners = new Map<string, (event?: Event) => void>();
-      const attributes = new Map<string, string>();
-      return { textContent: '', hidden: true, listeners, attributes,
-        setAttribute: (key: string, value: string) => attributes.set(key, value),
-        addEventListener: (key: string, fn: (event?: Event) => void) => listeners.set(key, fn),
-      };
+      const listeners = new Map<string, (event?: Event) => void>(); const attributes = new Map<string,string>();
+      return { textContent: '', hidden: true, listeners, attributes, setAttribute: (k:string,v:string) => attributes.set(k,v), addEventListener: (k:string,fn:(event?:Event)=>void) => listeners.set(k,fn) };
     }
-    const count = element(); const pause = element(); const next = element(); const previous = element(); const controls = element();
-    const track = { ...element(), clientWidth: 500, scrollLeft: 0, scrollTo: ({ left }: { left: number }) => { track.scrollLeft = left; } };
-    const selectors: Record<string, unknown> = { '.sample-track': track, '.sample-controls': controls, '[data-pause]': pause, '.sample-count': count, '[data-next]': next, '[data-prev]': previous };
-    const motion = { matches: reduced, addEventListener: (_name: string, callback: () => void) => { motionChange = callback; } };
-    let motionChange = () => {};
-    let tick = () => {};
-    let interval = 0;
-    const gallery = { querySelector: (key: string) => selectors[key], contains: () => false, matches: () => false };
-    const document = { hidden: false, activeElement: null, querySelector: () => gallery };
-    runInNewContext(script, { document, window: { matchMedia: () => motion, setInterval: (callback: () => void, ms: number) => { tick = callback; interval = ms; } } });
-    return { count, pause, next, previous, controls, motion, document, tick: () => tick(), motionChange: () => motionChange(), interval };
+    const count=element(), pause=element(), next=element(), previous=element(), controls=element(), announcement=element();
+    const slides=Array.from({length},()=>({querySelector:()=>({textContent:'Trip story'})}));
+    const track={...element(),clientWidth:500,scrollLeft:0,querySelectorAll:()=>slides,scrollTo:({left}:{left:number})=>{track.scrollLeft=left;}};
+    const selectors:Record<string,unknown>={'.sample-track':track,'.sample-controls':controls,'[data-pause]':pause,'.sample-count':count,'[data-next]':next,'[data-prev]':previous,'.gallery-announcement':announcement};
+    const gallery={...element(),dataset:{},querySelector:(k:string)=>selectors[k],contains:(target:unknown)=>target===pause};
+    let motionChange=()=>{};const motion={matches:reduced,addEventListener:(_name:string,fn:()=>void)=>{motionChange=fn;}};
+    const document={...element(),hidden:false,activeElement:null,querySelectorAll:()=>[gallery]};
+    let timer:(()=>void)|undefined;let delay=0;
+    runInNewContext(script,{document,window:{matchMedia:()=>motion,setTimeout:(fn:()=>void,ms:number)=>{timer=fn;delay=ms;return 1;},clearTimeout:()=>{timer=undefined;},addEventListener:()=>{}}});
+    return {count,pause,next,previous,controls,announcement,track,gallery,motion,document,tick:()=>{const fn=timer;timer=undefined;fn?.();},motionChange:()=>motionChange(),delay:()=>delay};
   }
-  const regular = galleryFixture(false);
-  assert.equal(regular.interval, 5000);
-  assert.equal(regular.controls.hidden, false);
-  regular.tick();
-  assert.equal(regular.count.textContent, '2 / 2');
-  regular.pause.listeners.get('click')!();
-  assert.equal(regular.pause.textContent, 'Play');
-  regular.tick();
-  assert.equal(regular.count.textContent, '2 / 2');
-  regular.previous.listeners.get('click')!();
-  assert.equal(regular.count.textContent, '1 / 2');
-  regular.pause.listeners.get('click')!();
-  regular.document.hidden = true;
-  regular.tick();
-  assert.equal(regular.count.textContent, '1 / 2');
-  regular.document.hidden = false;
-  regular.motion.matches = true;
-  regular.motionChange();
-  assert.equal(regular.pause.textContent, 'Play');
-  regular.tick();
-  assert.equal(regular.count.textContent, '1 / 2');
-  const reduced = galleryFixture(true);
-  assert.equal(reduced.pause.attributes.get('aria-pressed'), 'true');
-  reduced.tick();
-  assert.equal(reduced.count.textContent, '');
-  reduced.next.listeners.get('click')!();
-  assert.equal(reduced.count.textContent, '2 / 2');
+  const f=galleryFixture(false);assert.equal(f.delay(),5000);assert.equal(f.controls.hidden,false);
+  f.tick();assert.equal(f.count.textContent,'2 / 3');assert.equal(f.announcement.textContent,'');
+  f.gallery.listeners.get('mouseenter')!();f.tick();assert.equal(f.count.textContent,'2 / 3');
+  f.pause.listeners.get('click')!();f.gallery.listeners.get('mouseleave')!();f.tick();assert.equal(f.count.textContent,'2 / 3');
+  f.next.listeners.get('click')!();assert.equal(f.count.textContent,'3 / 3');assert.match(f.announcement.textContent,/Story 3 of 3/);
+  f.pause.listeners.get('click')!();f.gallery.listeners.get('focusin')!();f.tick();assert.equal(f.count.textContent,'3 / 3');
+  f.gallery.listeners.get('focusout')!({relatedTarget:null,preventDefault(){}});f.tick();assert.equal(f.count.textContent,'1 / 3');
+  f.track.listeners.get('keydown')!({key:'ArrowLeft',preventDefault(){}});assert.equal(f.count.textContent,'3 / 3');
+  f.track.clientWidth=0;f.track.listeners.get('scroll')!();f.next.listeners.get('click')!();assert.equal(f.count.textContent,'3 / 3');f.track.clientWidth=500;
+  f.document.hidden=true;f.tick();assert.equal(f.count.textContent,'3 / 3');
+  f.document.hidden=false;f.motion.matches=true;f.motionChange();assert.equal(f.pause.attributes.get('aria-pressed'),'true');
+  f.motion.matches=false;f.motionChange();f.tick();assert.equal(f.count.textContent,'3 / 3');
+  const reduced=galleryFixture(true);assert.equal(reduced.pause.attributes.get('aria-pressed'),'true');reduced.tick();assert.equal(reduced.count.textContent,'');reduced.next.listeners.get('click')!();assert.equal(reduced.count.textContent,'2 / 3');
+  for(const n of [0,1])assert.equal(galleryFixture(false,n).controls.hidden,true);
 });

@@ -22,6 +22,9 @@ import { resendWebhookRoute } from './resend-webhook.ts';
 import { Resend, resendConfig } from './resend.ts';
 import { MailDelivery } from './mail-delivery.ts';
 import { scheduleReminder, releaseMailEnvelope } from './mail-schedule.ts';
+import { testimonialRoute } from './testimonial-http.ts';
+import { testimonials } from './testimonials.ts';
+import { testimonialGallery } from './testimonial-view.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
@@ -35,6 +38,8 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   if (legacy) return new Response(null, { status: 308, headers: { Location: legacy } });
   const customer = await customerRoute(request, env);
   if (customer) return customer;
+  const photos = await testimonialRoute(request,env);
+  if (photos) return photos;
   const workspace = await workspaceRoute(request, env);
   if (workspace) return workspace;
   const staff = await staffRoute(request, env);
@@ -51,6 +56,16 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
     return json({ status: 'ok', ...config });
   }
   if ((request.method === 'GET' || request.method === 'HEAD') && !path.startsWith('/api/')) {
+    if (path === '/testimonials' && env.DB) {
+      const before = new URL(request.url).searchParams.get('before');
+      if (before && !/^\d{1,16}$/.test(before)) return json({ error:'invalid_page' },400);
+      try {
+        const cursorId = new URL(request.url).searchParams.get('id');
+        if (cursorId && !/^[a-f0-9-]{36}$/.test(cursorId)) return json({ error:'invalid_page' },400);
+        const rows = await testimonials(atomicDatabaseForD1(env.DB),env.APP_ENV ?? '',true,before ? Number(before) : undefined,cursorId ?? undefined);
+        if (rows.length) return new Response(testimonialGallery(rows),{headers:{'Content-Type':'text/html; charset=utf-8'}});
+      } catch { /* Readable empty collection and phone fallback remain available. */ }
+    }
     let prices: PriceVersion | null = null;
     try { if (env.DB && publicPricePaths.includes(path)) prices = await currentPrices(atomicDatabaseForD1(env.DB)); } catch { /* Static information and phone fallback remain readable. */ }
     let readiness: Readiness = { id: CLOSED_READINESS, entries: [] };

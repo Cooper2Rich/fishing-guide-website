@@ -4,8 +4,9 @@ This TypeScript Cloudflare Worker is a separate local preview of the approved
 [production PRD](../docs/PRODUCTION-WEBSITE-PRD.md). The foundation currently serves
 JSON liveness, safe errors and static assets, plus service/quote rules and a
 versioned storage/repository layer, transactional outbox and conservative capacity
-primitives. Public pages, business workflow orchestration
-and provider adapters are later work. A healthy response means the
+primitives. The public page map now preserves the demo’s visual baseline, real
+photographs and attribution, with server-rendered service information and native
+FAQ disclosures. Business workflow orchestration and provider adapters are later work. A healthy response means the
 preview process is running; it does not claim database or provider readiness.
 
 ## Local commands
@@ -17,8 +18,9 @@ npm --prefix production ci
 npm --prefix production run dev
 ```
 
-Open `http://127.0.0.1:8787/api/health`; `/robots.txt` exercises the static binding.
-Other routes return a JSON 404 with the phone fallback. Stop with Ctrl+C.
+Open `http://127.0.0.1:8787/` for the website or `/api/health` for liveness;
+`/robots.txt` exercises the static binding. Unknown routes return a JSON 404
+with the phone fallback. Stop with Ctrl+C.
 Installation needs npm registry access once. After installation, development,
 tests and the build need no cloud credentials, login or remote resources.
 The dev wrapper fixes `--local`, `--env preview`, loopback, port 8787 and local
@@ -37,6 +39,25 @@ and test runner. `build` runs Wrangler with `--dry-run` and writes the bundle to
 ignored `production/dist/`; it does not upload or deploy. Wrangler telemetry is
 disabled, and local Request.cf metadata uses Miniflare's built-in fallback
 instead of fetching Cloudflare metadata. There is deliberately no deployment script.
+
+The seven direct navigation tabs lead to all public pages, including lake detail,
+bass, seasonal, story and electronics paths. Old crappie links redirect to Seasonal
+Trips; old demo commerce URLs lead to the empty merchandise showcase. Local cart,
+checkout and editing behavior is retired. `/photo-credits` leads to the footer’s
+attribution disclosure; `/photo-sources.json` retains the complete source metadata.
+The copied logo and photographs are byte-identical to the supplied assets.
+
+The default testimonials page intentionally has no stories. The original two
+representative slides are available at `/testimonials?demo=1` only in preview,
+each explicitly labeled as a demo, with next/previous/count/pause controls and a
+five-second interval. Reduced-motion preference starts playback paused and
+disables CSS animation. Both slides remain horizontally readable without script.
+All ordinary public pages use no JavaScript. Public pages explain the request →
+Tyson approval → $75 deposit → confirmed reservation sequence; they do not yet
+accept requests or payments. Seasonal requests remain call-only until Tyson
+configures windows and equipment. Biography, portrait, real stories and actual
+merchandise remain unpublished until supplied and approved. License/access text
+links to official TPWD sources and remains review-gated before public launch.
 
 ## Bindings and private local state
 

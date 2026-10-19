@@ -1,6 +1,7 @@
 import { previewConfig, PreviewUnavailableError } from './config.ts';
 import type { RuntimeEnv } from './env.ts';
 import { json, secureResponse } from './http.ts';
+import { guideUnavailable, publicRedirect, renderPublicPage } from './public-pages.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
@@ -13,6 +14,10 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
     return json({ status: 'ok', ...config });
   }
   if ((request.method === 'GET' || request.method === 'HEAD') && !path.startsWith('/api/')) {
+    const redirect = publicRedirect(path);
+    if (redirect) return new Response(null, { status: 308, headers: { Location: redirect } });
+    const page = path === '/guide' || path === '/guide/login' ? guideUnavailable() : renderPublicPage(path, env.APP_ENV === 'preview' && new URL(request.url).searchParams.get('demo') === '1');
+    if (page) return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     const asset = await env.ASSETS.fetch(request);
     if (asset.status !== 404) return asset;
   }

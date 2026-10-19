@@ -15,6 +15,7 @@ export function secureResponse(response: Response, request: Request, options: { 
   if (options.googleSignIn) headers.set('Referrer-Policy', new URL(request.url).protocol === 'https:' ? 'strict-origin-when-cross-origin' : 'origin');
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Content-Security-Policy', "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  if(new URL(request.url).pathname==='/merch'&&response.headers.get('Content-Type')?.startsWith('text/html'))headers.set('Content-Security-Policy',"default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' https://items-images-production.s3.us-west-2.amazonaws.com; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   if (options.googleSignIn) headers.set('Content-Security-Policy', "default-src 'none'; style-src 'self' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   headers.set('X-Robots-Tag', 'noindex, nofollow');

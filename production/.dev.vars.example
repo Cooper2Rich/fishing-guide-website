@@ -21,4 +21,10 @@ TYSON_ALERT_EMAIL=
 RESEND_TEST_RECIPIENT=
 MAIL_ORIGIN=
 SQUARE_ACCESS_TOKEN=
+# Read-only exact approved references; enable only after owner configuration review.
+SQUARE_CATALOG_ENABLED=false
+SQUARE_STORE_ORIGIN=
+SQUARE_ONLINE_CHANNEL=
+# Remains blank until actual controlled US-028 proof; never enable from fixtures.
+SQUARE_FULFILLMENT_PROOF=
 PRINTFUL_API_TOKEN=

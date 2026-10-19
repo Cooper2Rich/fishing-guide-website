@@ -813,3 +813,16 @@ RSA/native-form fixture on port8788 with scripts blocked and providers disabled.
 The protected Service status page shows delivery progress, exceptions and an
 audited, version-fenced mail circuit review. See [MAIL-DELIVERY.md](MAIL-DELIVERY.md)
 for protocol sources, capacity accounting, retry limits and remaining launch gates.
+
+## Square merchandise showcase
+
+The branded `/merch` collection reads only explicit approved Square references.
+Both administrators can feature, refresh and remove references at
+`/guide/featured`; names, variants, inventory, carts and orders remain provider
+owned. Exact published listing/photo matching, immutable approval revisions,
+15-minute freshness and a strict 30-minute failed-refresh expiry protect the
+public display. Tyson’s per-item readiness approval binds to the exact verified
+USD variant display, and actual fulfillment/branding/return-link proof remains a
+separate closed US-028/029 gate. No actual catalog call or sales activation was
+performed. See [MERCHANDISE.md](MERCHANDISE.md) for configuration, primary protocol
+sources, offline browser fixture commands and precise remaining owner gates.

@@ -9,6 +9,11 @@ export interface RuntimeEnv {
   GOOGLE_TYSON_SUBJECT?: string;
   GOOGLE_COOPER_SUBJECT?: string;
   SQUARE_DASHBOARD_URL?: string;
+  SQUARE_STORE_ORIGIN?: string;
+  SQUARE_ONLINE_CHANNEL?: string;
+  SQUARE_CATALOG_ENABLED?: string;
+  SQUARE_ACCESS_TOKEN?: string;
+  SQUARE_FULFILLMENT_PROOF?: string;
   PRINTFUL_DASHBOARD_URL?: string;
   STRIPE_DASHBOARD_URL?: string;
   STRIPE_SANDBOX_ENABLED?: string;

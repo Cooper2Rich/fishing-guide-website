@@ -25,6 +25,7 @@ import { scheduleReminder, releaseMailEnvelope } from './mail-schedule.ts';
 import { testimonialRoute } from './testimonial-http.ts';
 import { testimonials } from './testimonials.ts';
 import { testimonialGallery } from './testimonial-view.ts';
+import { merchandiseRoute } from './merchandise-http.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
@@ -36,6 +37,8 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   // Legacy public links carry no record data and retain their safe destinations.
   const legacy = ['GET', 'HEAD'].includes(request.method) ? publicRedirect(path) : undefined;
   if (legacy) return new Response(null, { status: 308, headers: { Location: legacy } });
+  const merchandise=await merchandiseRoute(request,env);
+  if(merchandise)return merchandise;
   const customer = await customerRoute(request, env);
   if (customer) return customer;
   const photos = await testimonialRoute(request,env);

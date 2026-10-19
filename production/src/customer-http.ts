@@ -8,6 +8,7 @@ import type { CustomerScope } from './customer-access.ts';
 import { customerEntry, customerPage, customerRecord } from './customer-view.ts';
 import { CheckoutLifecycle } from './checkout-lifecycle.ts';
 import { Stripe, stripeConfig } from './stripe.ts';
+import { balanceSummary } from './balance.ts';
 
 export const customerCookieName = (scope: CustomerScope) => scope === 'full-record' ? '__Secure-trip-full' : '__Secure-trip-payment';
 export const customerCookie = (scope: CustomerScope, token: string, seconds: number) => `${customerCookieName(scope)}=${token}; Path=/private/${scope === 'full-record' ? 'full' : 'payment'}/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`;
@@ -49,6 +50,6 @@ export async function customerRoute(request: Request, env: RuntimeEnv, dbPort?: 
     }
     if (match[3]) return denied();
     const access = await customerSession(db, token, id, scope, now);
-    return access ? customerRecord(scope, id, access, await customerCsrf(secret, token),Boolean(checkoutStripe?.config??stripeConfig(env))) : customerEntry(scope, id, Boolean(token));
+    return access ? customerRecord(scope, id, access, await customerCsrf(secret, token),Boolean(checkoutStripe?.config??stripeConfig(env)),await balanceSummary(db,id)) : customerEntry(scope, id, Boolean(token));
   } catch { return denied(); }
 }

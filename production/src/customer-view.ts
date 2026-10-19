@@ -4,6 +4,8 @@ import { calendarDisplay } from './calendar-time.ts';
 import { formatUsd } from './domain/money.ts';
 import { customerPath } from './customer-access.ts';
 import type { ApprovedAccess, CustomerScope } from './customer-access.ts';
+import type { BalanceSummary } from './balance.ts';
+import { paymentSummary } from './payment-view.ts';
 
 export function customerPage(title: string, body: string, status = 200) {
   const html = layout('', title, `<section class="container workspace"><p class="eyebrow">PRIVATE TRIP ACCESS</p><h1>${e(title)}</h1>${body}<p><a href="tel:+19032863878">Call Tyson at (903) 286-3878</a></p></section>`)
@@ -25,10 +27,10 @@ export function approvedSummary(access: ApprovedAccess): string {
     <dt>Approved total</dt><dd>${formatUsd(access.quote.total_cents)}</dd><dt>Deposit credit</dt><dd>${formatUsd(access.quote.deposit_cents)}</dd><dt>Remaining balance after deposit</dt><dd>${formatUsd(access.quote.balance_cents)}</dd>
     <dt>Original deposit deadline</dt><dd>${access.approval.booking_deadline_at ? e(calendarDisplay(access.approval.booking_deadline_at)) : 'Phone arrangement — no online deposit deadline'}</dd></dl>`;
 }
-export function customerRecord(scope: CustomerScope, id: string, access: ApprovedAccess & { expires: number }, csrf: string, paymentEnabled=false) {
+export function customerRecord(scope: CustomerScope, id: string, access: ApprovedAccess & { expires: number }, csrf: string, paymentEnabled=false,balance:BalanceSummary|null=null) {
   const full = scope === 'full-record';
   const own = full ? `<h2>Your original request</h2><dl class="workspace-details"><dt>Name</dt><dd>${e(access.inquiry.name)}</dd><dt>Email</dt><dd>${e(access.inquiry.email)}</dd><dt>Callback</dt><dd>${e(access.inquiry.phone ?? '')}</dd><dt>Your notes</dt><dd class="workspace-copy">${e(access.inquiry.notes)}</dd><dt>Trip state</dt><dd>${e(access.inquiry.business_state)}</dd></dl>${readableDetails(access.inquiry.details_json)}` : '';
-  return customerPage(full ? 'Your trip record' : 'Your deposit summary', `${approvedSummary(access)}${own}
+  return customerPage(full ? 'Your trip record' : 'Your deposit summary', `${approvedSummary(access)}${balance?paymentSummary(balance):''}${own}
     ${full ? '' : `<h2>Deposit and terms</h2><p>The $75 USD deposit is credited toward the approved total. A reservation requires verified payment. Customer cancellation more than 48 hours before the scheduled start qualifies for a full $75 refund; at 48 hours or less the deposit is non-refundable. If Tyson cancels before the trip starts, including weather or safety, you may choose a full $75 refund or transfer to an agreed new date. Call Tyson for changes or cancellation; receipt time determines the policy.</p>
       <p>Booking terms are a preview draft pending business review. ${paymentEnabled?'Sandbox payment only: continue to Stripe-hosted card entry. Your original deadline and approved price stay fixed.':'Online payment is not available in this preview. Call Tyson to review the approved arrangements and cancellation terms before paying. This page cannot create, renew or reopen a checkout.'}</p>
       ${paymentEnabled?`<form method="post" action="${customerPath(scope,id)}/pay"><input type="hidden" name="csrf" value="${csrf}"><button class="button button-primary">Continue to Stripe sandbox — $75 deposit</button></form>`:''}`}

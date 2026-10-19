@@ -67,12 +67,13 @@ test('early expiry inbox affects attempt only; late/duplicate/conflicting verifi
  await s.move(NOW+72*HOUR);assert.equal((await s.flow.run('REQUEST-A')).state,'expired');
  first.status='complete';first.payment_status='paid';first.payment_intent='pi_late';
  const late=event('evt_late','checkout.session.completed',NOW+72*HOUR-1000);
- assert.equal(await receiveStripeEvent(f.port,late,s.clock()),'received');assert.equal(await receiveStripeEvent(f.port,late,s.clock()),'received');
+ assert.equal(await receiveStripeEvent(f.port,late,s.clock()),'failed');assert.equal(await receiveStripeEvent(f.port,late,s.clock()),'failed');
  assert.equal((await s.flow.run('REQUEST-A')).state,'unavailable');
  assert.equal(f.db.prepare('SELECT exception_code FROM checkout_lifecycles').get()!.exception_code,'late-or-conflicting-payment');
  assert.equal(f.db.prepare("SELECT count(*) n FROM provider_events WHERE provider_event_id='evt_late'").get()!.n,1);
  assert.equal(f.db.prepare('SELECT business_state FROM inquiries').get()!.business_state,'expired-unpaid');assert.equal(f.db.prepare("SELECT state FROM calendar_allocations WHERE kind='hold'").get()!.state,'released');
- assert.equal(f.db.prepare('SELECT count(*) n FROM payments').get()!.n,0);
+ assert.equal(f.db.prepare('SELECT count(*) n FROM payments').get()!.n,1);
+ assert.equal(f.db.prepare('SELECT count(*) n FROM deposit_confirmations').get()!.n,0);
 });
 test('one-minute recovery proactively prepares final; missing last30min never creates too-short native attempt',async t=>{
  const f=fixture();t.after(f.close);const s=await setupCheckout(f.port);await s.move(NOW+48*HOUR+15*60000);await s.flow.recover();

@@ -55,7 +55,9 @@ function allocation(overrides: Partial<AllocationRow> = {}): AllocationRow {
 test('versioned schema has all core records and valid foreign keys from empty SQLite', t => {
   const f = fixture(); t.after(f.close);
   const tables = f.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name);
-  assert.equal(tables.length, 37);
+  assert.equal(tables.length, 39);
+  assert.ok(tables.includes('deposit_confirmations'));
+  assert.ok(tables.includes('offline_collections'));
   assert.ok(tables.includes('checkout_lifecycles'));
   assert.ok(tables.includes('approval_preparations'));
   assert.ok(tables.includes('stripe_operations'));

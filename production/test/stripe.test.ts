@@ -153,15 +153,15 @@ test('first provider rejection stays visible, crash lease recovers same key, and
   } finally { f.close(); }
 });
 
-test('webhook match/replay stores occurrence separately without domain mutations; unmatched facts remain reconcilable', async () => {
+test('webhook match/replay retains dated money without confirming an unapproved preparation; unmatched facts remain reconcilable', async () => {
   const f = fixture(); try {
     await seedStripe(f.port); await f.port.prepare("UPDATE checkout_attempts SET provider_session_id='cs_test_synthetic'").run();
     const before = JSON.stringify(f.db.prepare('SELECT * FROM inquiries').all());
     const outboxBefore = f.db.prepare('SELECT count(*) n FROM outbox').get()!.n;
     const paymentsBefore = f.db.prepare('SELECT count(*) n FROM payments').get()!.n;
     const raw = JSON.stringify(stripeEvent());
-    assert.equal(await receiveStripeEvent(f.port, raw, now + 60_000), 'received');
-    assert.equal(await receiveStripeEvent(f.port, raw, now + 120_000), 'received');
+    assert.equal(await receiveStripeEvent(f.port, raw, now + 60_000), 'failed');
+    assert.equal(await receiveStripeEvent(f.port, raw, now + 120_000), 'failed');
     assert.equal(f.db.prepare('SELECT count(*) n FROM provider_events').get()!.n, 1);
     const stored = f.db.prepare('SELECT * FROM provider_events').get()!;
     assert.equal(stored.occurred_at, now); assert.equal(stored.received_at, now + 60_000);
@@ -177,7 +177,8 @@ test('webhook match/replay stores occurrence separately without domain mutations
       assert.match(String(early.db.prepare("SELECT verified_json FROM stripe_event_details WHERE event_id='stripe-evt_early'").get()!.verified_json), /unmatched.*cs_test_synthetic/);
     } finally { early.close(); }
     assert.equal(JSON.stringify(f.db.prepare('SELECT * FROM inquiries').all()), before);
-    assert.equal(f.db.prepare('SELECT count(*) n FROM payments').get()!.n, paymentsBefore);
+    assert.equal(f.db.prepare('SELECT count(*) n FROM payments').get()!.n, Number(paymentsBefore)+1);
+    assert.equal(f.db.prepare('SELECT count(*) n FROM deposit_confirmations').get()!.n, 0);
     assert.equal(f.db.prepare('SELECT count(*) n FROM outbox').get()!.n, outboxBefore);
   } finally { f.close(); }
 });

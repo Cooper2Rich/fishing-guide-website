@@ -2,6 +2,7 @@ import type { RuntimeEnv } from './env.ts';
 import type { AtomicDatabase } from './storage/repositories.ts';
 import { atomicDatabaseForD1 } from './storage/repositories.ts';
 import { json } from './http.ts';
+import { depositStatements } from './deposits.ts';
 import { boundedText, digest, object, opaque, refundResult, sessionResult, stripeConfig, StripeError, STRIPE_VERSION } from './stripe.ts';
 
 /** Authenticate exact raw UTF-8 bytes BEFORE JSON parsing or database access.
@@ -26,7 +27,7 @@ export async function verifyStripeSignature(raw: string, header: string, secret:
 /** Durable normalized inbox only. US-014/019 consume matched facts in the same
  * transaction as confirmation/refund mutations; HTTP/browser success is never
  * payment proof. Failed/unmatched facts remain visible for reconciliation. */
-export async function receiveStripeEvent(db: AtomicDatabase, raw: string, now: number): Promise<'received' | 'failed' | 'ignored'> {
+export async function receiveStripeEvent(db: AtomicDatabase, raw: string, now: number): Promise<'received' | 'processed' | 'failed' | 'ignored'> {
   const event = object(JSON.parse(raw));
   if (!opaque(event.id) || !event.id.startsWith('evt_') || event.object !== 'event' || event.livemode !== false
     || event.api_version !== STRIPE_VERSION || event.account !== undefined || event.context !== undefined
@@ -83,12 +84,16 @@ export async function receiveStripeEvent(db: AtomicDatabase, raw: string, now: n
       processed_at,attempts,next_attempt_at,exception_code) VALUES (?,'stripe','preview',?,?,?,?,?,?,NULL,0,?,?)
       ON CONFLICT(provider,environment,provider_event_id) DO NOTHING`).bind(id, event.id, event.type, hash, state,
         Number(event.created) * 1000, now, state === 'received' ? now : null, state === 'failed' ? 'reconcile-required' : null),
+    // Abort the WHOLE batch on event-ID collision before financial mutations.
+    // A mismatch must not commit effects and only then fail the HTTP request.
+    db.prepare('UPDATE provider_events SET payload_hash=NULL WHERE id=? AND payload_hash<>?').bind(id,hash),
     db.prepare(`INSERT INTO stripe_event_details(event_id,checkout_id,refund_id,verified_json)
       SELECT id,?,?,? FROM provider_events WHERE id=? AND payload_hash=? ON CONFLICT(event_id) DO NOTHING`)
       .bind(checkout, refund, JSON.stringify(verified), id, hash),
+    ...depositStatements(db,id,now),
   ]);
   const stored = await db.prepare('SELECT payload_hash,state FROM provider_events WHERE id=?').bind(id)
-    .first<{ payload_hash: string; state: typeof state }>();
+    .first<{ payload_hash: string; state: 'received' | 'processed' | 'failed' | 'ignored' }>();
   if (!stored || stored.payload_hash !== hash) throw new StripeError('mismatch');
   return stored.state;
 }

@@ -23,7 +23,7 @@ test('actual isolated D1 journal serializes provider dispatch/events and rolls b
         db.prepare('INSERT INTO fixture_migrations(name) VALUES (?)').bind(name)]); applied++;
     }
   };
-  await migrate(); assert.equal(applied, 12); await migrate(); assert.equal(applied, 12);
+  await migrate(); assert.equal(applied, 13); await migrate(); assert.equal(applied, 13);
   await seedStripe(port);
   let requests = 0; const keys: string[] = []; let release: (() => void) | undefined;
   const responseGate = new Promise<void>(resolve => { release = resolve; });
@@ -59,15 +59,17 @@ test('actual isolated D1 journal serializes provider dispatch/events and rolls b
   assert.equal((await operations.get('pay-checkout'))!.version, sending.version);
 
   await db.prepare("UPDATE checkout_attempts SET provider_session_id='cs_test_synthetic',state='open'").run();
-  const before = JSON.stringify(await Promise.all(['inquiries','approvals','payments','refunds','outbox','calendar_allocations'].map(async name => (await db.prepare(`SELECT * FROM ${name} ORDER BY id`).all()).results)));
+  const before = JSON.stringify(await Promise.all(['inquiries','approvals','refunds','outbox','calendar_allocations'].map(async name => (await db.prepare(`SELECT * FROM ${name} ORDER BY id`).all()).results)));
   const raw = JSON.stringify(stripeEvent());
   const eventOutcomes = await Promise.all(Array.from({ length: 6 }, () => receiveStripeEvent(port, raw, now + 120_000)));
-  assert.ok(eventOutcomes.every(o => o === 'received'));
+  assert.ok(eventOutcomes.every(o => o === 'failed')); // Preparation lacks the original approved active hold.
   assert.equal((await db.prepare('SELECT count(*) n FROM provider_events').first<{ n: number }>())!.n, 1);
   assert.equal((await db.prepare('SELECT count(*) n FROM stripe_event_details').first<{ n: number }>())!.n, 1);
   const fact = (await db.prepare('SELECT occurred_at,received_at FROM provider_events').first<{ occurred_at: number; received_at: number }>())!;
   assert.deepEqual(fact, { occurred_at: now, received_at: now + 120_000 });
-  assert.equal(JSON.stringify(await Promise.all(['inquiries','approvals','payments','refunds','outbox','calendar_allocations'].map(async name => (await db.prepare(`SELECT * FROM ${name} ORDER BY id`).all()).results))), before);
+  assert.equal(JSON.stringify(await Promise.all(['inquiries','approvals','refunds','outbox','calendar_allocations'].map(async name => (await db.prepare(`SELECT * FROM ${name} ORDER BY id`).all()).results))), before);
+  assert.equal((await db.prepare("SELECT count(*) n FROM payments WHERE inquiry_id='PAY-SAMPLE'").first<{n:number}>())!.n,1);
+  assert.equal((await db.prepare('SELECT count(*) n FROM deposit_confirmations').first<{n:number}>())!.n,0);
   // Fail event detail persistence. The event insert must roll back too so Stripe
   // receives non-2xx and retries instead of losing an acknowledged event.
   await db.prepare("CREATE TRIGGER fixture_intake_failure BEFORE INSERT ON stripe_event_details WHEN NEW.event_id='stripe-evt_rollback' BEGIN SELECT RAISE(ABORT,'fixture storage failure'); END").run();
@@ -77,7 +79,7 @@ test('actual isolated D1 journal serializes provider dispatch/events and rolls b
   assert.equal(response?.status, 503);
   assert.equal(await db.prepare("SELECT id FROM provider_events WHERE id='stripe-evt_rollback'").first(), null);
   await db.prepare('DROP TRIGGER fixture_intake_failure').run();
-  assert.equal(await receiveStripeEvent(port, failingRaw, now), 'received');
+  assert.equal(await receiveStripeEvent(port, failingRaw, now), 'failed');
   await assert.rejects(() => receiveStripeEvent(port, failingRaw + ' ', now));
   assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results, []);
 });
@@ -112,6 +114,6 @@ test('actual isolated D1 full refund operations recover one key and reject a sec
   const invalid = JSON.stringify(stripeEvent('evt_wrong_refund', refundValue({ amount: 7499 }), { type: 'refund.updated' }));
   assert.equal(await receiveStripeEvent(port, invalid, now), 'failed');
   assert.equal((await db.prepare("SELECT state FROM refunds WHERE id='refund-synthetic'").first<{ state: string }>())!.state, 'pending');
-  await db.prepare("UPDATE payments SET kind='balance' WHERE id='payment-synthetic'").run();
+  await assert.rejects(()=>db.prepare("UPDATE payments SET kind='balance' WHERE id='payment-synthetic'").run(),/immutable/);
   await assert.rejects(() => operations.createRefund('refund-other', now + 120_000)); assert.equal(requests, 2);
 });

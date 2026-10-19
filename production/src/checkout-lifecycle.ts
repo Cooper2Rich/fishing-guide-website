@@ -39,6 +39,8 @@ export class CheckoutLifecycle {
        eventKey:`${a.id}:checkout-recovery`,recipientKey:'tyson',template:'staff-checkout-recovery',payload:{approval:a.id}},now)]:[])]);
  }
  private expected(c: Attempt) { return {booking:c.inquiry_id,approval:c.approval_id,attempt:c.id,generation:c.generation,expires:c.native_expires_at}; }
+ private receipt(a:Approval) { return this.db.prepare(`SELECT p.checkout_id FROM deposit_confirmations r JOIN payments p ON p.id=r.payment_id
+   WHERE r.approval_id=?`).bind(a.id).first<{checkout_id:string}>(); }
  private async payable(a:Approval,c:Attempt,token:string) {
    return Boolean(await this.db.prepare(`SELECT a.id FROM approvals a JOIN inquiries i ON i.id=a.inquiry_id
      JOIN calendar_allocations h ON h.approval_id=a.id AND h.kind='hold' AND h.state='active'
@@ -56,10 +58,14 @@ export class CheckoutLifecycle {
      OR EXISTS(SELECT 1 FROM payments WHERE inquiry_id=a.inquiry_id AND state IN ('pending','unknown','succeeded'))
      OR EXISTS(SELECT 1 FROM checkout_attempts WHERE inquiry_id=a.inquiry_id AND state='paid'))`).bind(a.id).first();
    if (!row) return false;
-   // Leave verified inbox facts available to the US-016 confirmation consumer.
-   // A late/duplicate/conflicting fact can never resurrect released capacity.
+   // A dated authenticated inbox receipt is the confirmation authority. Query
+   // observations alone still require review and never invent occurrence time.
    await this.db.batch([this.fence(a,token),this.revoke(a,this.clock())]);
-   await this.exception(a,token,a.booking_deadline_at<=this.clock() || a.business_state!=='awaiting-deposit'?'late-or-conflicting-payment':'payment-review-required');
+   const confirmed=await this.db.prepare(`SELECT r.approval_id FROM deposit_confirmations r WHERE r.approval_id=?
+     AND NOT EXISTS(SELECT 1 FROM payments p WHERE p.inquiry_id=r.inquiry_id AND p.kind='deposit' AND p.id<>r.payment_id AND p.state IN ('pending','unknown','succeeded'))
+     AND NOT EXISTS(SELECT 1 FROM provider_events e JOIN stripe_event_details d ON d.event_id=e.id
+       JOIN checkout_attempts c ON c.id=d.checkout_id WHERE c.inquiry_id=r.inquiry_id AND e.state='failed')`).bind(a.id).first();
+   await this.exception(a,token,confirmed?'':a.booking_deadline_at<=this.clock() || a.business_state!=='awaiting-deposit'?'late-or-conflicting-payment':'payment-review-required');
    return true;
  }
  private async verify(a: Approval,c: Attempt,token: string,expire: boolean): Promise<Session | null> {
@@ -111,7 +117,34 @@ export class CheckoutLifecycle {
    const wake=(await this.db.prepare('SELECT wake_sequence FROM checkout_lifecycles WHERE approval_id=?').bind(a.id).first<{wake_sequence:number}>())!.wake_sequence;
    const cap=new Capacity(this.db); const budget=`checkout-${token}`; let reserved=false;
    try {
-     if (await this.facts(a,token)) return {state:'unavailable'};
+     const receipt=await this.receipt(a);
+     if (!receipt && await this.facts(a,token)) return {state:'unavailable'};
+     // A confirmed payment can leave a newer raw session open. Its cleanup is
+     // durable provider work, independent of the atomic financial receipt.
+     // No cleanup failure may undo confirmation or free its reserved capacity.
+     if(receipt) {
+       const remaining=(await this.attempts(a)).results.filter(c=>c.id!==receipt.checkout_id && c.state!=='expired' && c.state!=='failed');
+       if(!remaining.length) { await this.facts(a,token); return {state:'unavailable'}; }
+       if(!this.operations.stripe.config) { await this.exception(a,token,'confirmed-checkout-cleanup-unavailable');return {state:'unavailable'}; }
+       await this.db.batch(cap.reserveStatements(budget,'existing-work',[
+         {budgetId:'intake-requests',units:10},{budgetId:'intake-reads',units:500},{budgetId:'intake-writes',units:200},
+         {budgetId:'intake-storage',units:16000},{budgetId:'intake-cpu',units:200}],start,start+LEASE));reserved=true;
+       let providerRequests=0;
+       for(const c of remaining.slice(0,3)) {
+         // A lost create may need its original key replay before GET/expire/GET.
+         // Keep that fourth request inside the reserved ten-request envelope.
+         const requests=c.provider_session_id?3:4;
+         if(providerRequests+requests>10)break;
+         providerRequests+=requests;
+         if(c.state==='paid') {await this.exception(a,token,'additional-payment-review-required');return {state:'unavailable'};}
+         const terminal=await this.verify(a,c,token,true);
+         if(!terminal || terminal.status!=='expired') {await this.exception(a,token,'confirmed-checkout-cleanup-required');return {state:'unavailable'};}
+       }
+       const pending=(await this.attempts(a)).results.some(c=>c.id!==receipt.checkout_id && c.state!=='expired' && c.state!=='failed');
+       if(pending)await this.exception(a,token,'confirmed-checkout-cleanup-required');
+       else await this.facts(a,token);
+       return {state:'unavailable'};
+     }
      if (!this.operations.stripe.config) { await this.exception(a,token,'provider-unavailable'); return {state:'unavailable'}; }
      // Existing booking/recovery priority still needs fresh measured headroom.
      await this.db.batch(cap.reserveStatements(budget,'existing-work',[
@@ -187,6 +220,12 @@ export class CheckoutLifecycle {
        next=!status?.exception_code && c?.state==='open'
          ?Math.min(c.native_expires_at,a.booking_deadline_at-FINAL_WINDOW>this.clock()?a.booking_deadline_at-FINAL_WINDOW:a.booking_deadline_at)
          :c?.state==='paid'?Math.max(this.clock()+60_000,a.booking_deadline_at):Math.max(this.clock()+60_000,retry?.due??0);
+     }
+     if(latest?.id===a.id && await this.receipt(a)) {
+       const pending=await this.db.prepare(`SELECT c.id FROM checkout_attempts c JOIN payments p ON p.id=
+         (SELECT payment_id FROM deposit_confirmations WHERE approval_id=?)
+         WHERE c.approval_id=? AND c.id<>p.checkout_id AND c.state NOT IN ('expired','failed') LIMIT 1`).bind(a.id,a.id).first();
+       if(pending)next=this.clock()+60_000;
      }
      await this.db.prepare(`UPDATE checkout_lifecycles SET lease_token=NULL,lease_until_at=NULL,
        next_check_at=CASE WHEN approval_id<>(SELECT id FROM approvals WHERE inquiry_id=? ORDER BY revision DESC LIMIT 1) THEN NULL

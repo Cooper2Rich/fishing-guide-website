@@ -27,7 +27,7 @@ export function workspacePage(title: string, body: string, actor: StaffActor, en
 }
 const option = (value: string, label: string, current: string) => `<option value="${value}"${current === value ? ' selected' : ''}>${label}</option>`;
 const date = (time: number) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', dateStyle: 'medium', timeStyle: 'short' }).format(time) + ' Central';
-const businessLabel = (value:string) => value==='awaiting-deposit'?'Approved — deposit due':value==='preparing-approval'?'Preparing approval':value==='requested'?'Requested':value;
+const businessLabel = (value:string) => value==='confirmed'?'Reservation confirmed':value==='awaiting-deposit'?'Approved — deposit due':value==='preparing-approval'?'Preparing approval':value==='requested'?'Requested':value;
 export function listBody(page: Page<InquiryRow>, filter: WorkspaceFilter, path: string): string {
   const params = new URLSearchParams({ archive: filter.archive, kind: filter.kind, q: filter.search });
   if (page.next) { params.set('before', String(page.next.createdAt)); params.set('id', page.next.id); }

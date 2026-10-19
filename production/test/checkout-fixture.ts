@@ -4,10 +4,11 @@ import { CheckoutLifecycle } from '../src/checkout-lifecycle.ts';
 import { APPROVAL_NOW as NOW, APPROVAL_SECRET, approvalInput, seedApproval, syntheticApprovalStripe } from './approval-fixture.ts';
 import { reconstructCustomerLink } from '../src/customer-access.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
+import type { ApprovalInput } from '../src/approval.ts';
 import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
-export async function setupCheckout(db:AtomicDatabase) {
+export async function setupCheckout(db:AtomicDatabase,patch:Partial<ApprovalInput>={}) {
  let now=NOW; await seedApproval(db,['REQUEST-A']); const provider=syntheticApprovalStripe(()=>now);
- const input=approvalInput(); assert.equal(await new Approvals(db,provider.stripe,APPROVAL_SECRET,()=>now).approve('REQUEST-A','owner-fixture',input),'approved');
+ const input=approvalInput(patch); assert.equal(await new Approvals(db,provider.stripe,APPROVAL_SECRET,()=>now).approve('REQUEST-A','owner-fixture',input),'approved');
  const flow=new CheckoutLifecycle(db,provider.stripe,()=>now);
  const move=async (next:number)=>{now=next;for(const sql of localBudgetSql(now,0).split(';').filter(s=>s.trim())) await db.prepare(sql).run();};
  const original=await db.prepare('SELECT * FROM approvals').first();

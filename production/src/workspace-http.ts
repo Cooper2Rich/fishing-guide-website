@@ -8,8 +8,9 @@ import { detailBody, listBody, recordPath, workspacePage } from './workspace-vie
 import { saveWorkspaceEdit, workspaceEdit, workspaceFilter, workspaceList, workspaceRecord } from './workspace-store.ts';
 import { currentPrices, priceEdit, savePrices } from './prices.ts';
 import { priceBody } from './prices-view.ts';
+import { calendarWorkspace } from './calendar-http.ts';
 
-const areas: Record<string, string> = { '/guide/calendar': 'Calendar', '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
+const areas: Record<string, string> = { '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
 export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}): Promise<Response | null> {
   const url = new URL(request.url); const path = url.pathname;
   if (path !== '/guide' && !path.startsWith('/guide/')) return null;
@@ -19,6 +20,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if (request.method === 'POST') { try { fields = await boundedFields(request); } catch { throw new StaffAuthError(400); } }
     const actor = await requireAdmin(request, env, fields.csrf, deps); const { db } = await staffSetup(env, deps);
     const page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status);
+    if (path === '/guide/calendar' || path.startsWith('/guide/calendar/')) return await calendarWorkspace(request, db, actor, deps.now ?? Date.now(), fields, page);
     if (path === '/guide' && ['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 303, headers: { Location: '/guide/requests' } });
     const detail = /^\/guide\/requests\/([^/]+)$/.exec(path);
     if (!['GET', 'HEAD'].includes(request.method) && !((detail || path === '/guide/prices') && request.method === 'POST')) return page('Method unavailable', '<p>Use the visible workspace forms.</p>', 405);

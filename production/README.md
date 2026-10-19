@@ -444,7 +444,7 @@ a reload/review instruction. Archive/unarchive update only `archived` and
 allocations, quotes, notes, source linkage or messages. There is no approval,
 confirmation, export or deletion action in this story.
 
-Calendar, Testimonials and Service status are protected navigation
+Testimonials and Service status are protected navigation
 pages that clearly show their tools are forthcoming. History/Exports currently
 provides retained history; selected exports arrive in US-023. Optional owner-set
 `SQUARE_DASHBOARD_URL`, `PRINTFUL_DASHBOARD_URL` and `STRIPE_DASHBOARD_URL` show
@@ -480,3 +480,30 @@ information and the phone fallback readable; affected form drafts are retained.
 Assets and public pages without prices do not query D1 for rates. The disposable
 RSA browser fixture exercises these paths with synthetic identities and records;
 it does not grant access to the Worker or activate any provider.
+
+### Calendar intervals and unavailability
+
+Both administrators use `/guide/calendar` to browse a bounded 1–31-day range,
+open interval details and create/edit/release travel, preparation, time-off and
+buffer blocks. Each form requires the actual start and end in America/Chicago.
+The server stores UTC milliseconds; spring clock gaps are rejected and repeated
+fall times require an explicit CDT/CST offset. There are no preset trip hours.
+Intervals include their start and exclude their end; buffers occupy their own
+interval. Released blocks retain their history and cannot be edited back active.
+
+Migration `0007_calendar_blocks.sql` adds bounded block metadata to allocations.
+Version comparisons, operation fingerprints and actor audit share the atomic D1
+write. Existing overlap triggers serialize competing blocks, short provisional
+locks (at most five minutes), unpaid holds and confirmed/manual reservations.
+Archive remains independent of capacity. Requested inquiries reserve no time.
+Elapsed active holds/locks remain protected until provider reconciliation; the
+calendar reports this recovery requirement and never guesses a payment outcome.
+
+`allocateBookingInterval` is an internal capacity seam for later approval and
+phone-booking workflows. It requires an enabled Tyson identity and exact persisted
+approval times/deadline for a hold/reservation. It does not change business or
+payment state. This screen provides no booking-confirmation bypass: new and
+replacement slots remain Tyson-only through their future complete workflows.
+All calendar routes use the existing administrator, Origin and session-bound CSRF
+guards; native forms need no JavaScript. Isolated D1 tests cover concurrent writes,
+adjacency, buffers, archive/manual protection, unknown expired outcomes and DST.

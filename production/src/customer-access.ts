@@ -17,7 +17,7 @@ async function mac(secret: string, value: string): Promise<string> {
 type Issuance = AccessRow & { id: string; nonce: string; approval_id: string; created_by: string | null; operation_key: string; key_version: 1 };
 export type ApprovedAccess = { inquiry: InquiryRow; approval: ApprovalRow; quote: QuoteRow };
 export async function approvedAccess(db: AtomicDatabase, id: string): Promise<ApprovedAccess | null> {
-  const inquiry = await db.prepare("SELECT * FROM inquiries WHERE id = ? AND kind <> ? AND business_state NOT IN ('requested','preparing-approval')").bind(id, 'recommendation').first<InquiryRow>();
+  const inquiry = await db.prepare("SELECT * FROM inquiries WHERE id = ? AND NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=inquiries.id) AND kind <> ? AND business_state NOT IN ('requested','preparing-approval')").bind(id, 'recommendation').first<InquiryRow>();
   if (!inquiry) return null;
   const approval = await db.prepare('SELECT * FROM approvals WHERE inquiry_id = ? ORDER BY revision DESC LIMIT 1').bind(id).first<ApprovalRow>();
   if (!approval) return null;

@@ -22,6 +22,8 @@ import { balanceEdit,recordBalance } from './balance.ts';
 import { staffChangeRoute } from './change-http.ts';
 import { changeMoneyRoute,changeMoneyControls } from './change-money-http.ts';
 import { mailStatus, resumeMail } from './mail-status.ts';
+import { deletionJob } from './record-privacy.ts';
+import { privacyRoute, privacyControls, exportForm } from './privacy-http.ts';
 
 const areas: Record<string, string> = { '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
 export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}, approvalStripe?: Stripe): Promise<Response | null> {
@@ -33,6 +35,10 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if (request.method === 'POST') { try { fields = await boundedFields(request); } catch { throw new StaffAuthError(400); } }
     const actor = await requireAdmin(request, env, fields.csrf, deps); const { db } = await staffSetup(env, deps);
     const page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status);
+    const privacy=await privacyRoute(request,db,actor,fields,deps.now??Date.now(),page);
+    if(privacy)return privacy;
+    const quarantined=/^\/guide\/requests\/([^/]+)/.exec(path);
+    if(quarantined&&await deletionJob(db,decodeURIComponent(quarantined[1]!)))return page('Deletion pending',`<p>This record is quarantined for confirmed deletion.</p><p><a href="${recordPath(decodeURIComponent(quarantined[1]!))}/delete">Continue deletion</a></p>`,409);
     if(path==='/guide/status'){
       if(request.method==='POST'){
         try{await resumeMail(db,actor,fields,deps.now??Date.now());return new Response(null,{status:303,headers:{Location:'/guide/status'}});}
@@ -116,7 +122,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if (areas[path]) return page(areas[path]!, '<p><a href="/guide/services">Seasonal readiness</a></p><p>This workspace area is not available yet. No changes can be made here.</p><p><a href="/guide/requests">Return to Requests</a></p>');
     if (path === '/guide/requests' || path === '/guide/history') {
       const filter = workspaceFilter(url.searchParams, path === '/guide/history');
-      return page(path === '/guide/history' ? 'History/Exports' : 'Requests', listBody(await workspaceList(db, filter), filter, path));
+      return page(path === '/guide/history' ? 'History/Exports' : 'Requests', listBody(await workspaceList(db, filter), filter, path)+(path==='/guide/history'?exportForm(actor.csrf):''));
     }
     if (!detail) return page('Workspace page unavailable', '<p><a href="/guide/requests">Return to Requests</a></p>', 404);
     let id: string; try { id = decodeURIComponent(detail[1]!); } catch { throw new RangeError('Invalid reference.'); }
@@ -137,7 +143,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     let accessControls: string;
     try { accessControls = await customerAccessControls(db, id, actor.csrf, env, deps.now ?? Date.now()); }
     catch { status = 503; accessControls = '<h2>Customer private links</h2><p>Private link eligibility could not be verified. Reload the record before managing access.</p>'; }
-    return page(row.reference, detailBody(row, quotes, linked.results, actor.csrf, fields, error) + `<p><a href="${recordPath(id)}/changes">Review change / cancellation requests</a></p>` + await paymentControls(db,id,actor.csrf) + await approvalControls(db,id,actor.csrf,actor.role==='tyson') + accessControls + await checkoutControls(db,id,actor.csrf), status);
+    return page(row.reference, detailBody(row, quotes, linked.results, actor.csrf, fields, error) + `<p><a href="${recordPath(id)}/changes">Review change / cancellation requests</a></p>` + await paymentControls(db,id,actor.csrf) + await approvalControls(db,id,actor.csrf,actor.role==='tyson') + accessControls + await checkoutControls(db,id,actor.csrf)+privacyControls(id,actor.csrf), status);
   } catch (error) {
     const status = error instanceof StaffAuthError ? error.status : error instanceof RangeError ? 400 : 503;
     return new Response(`<h1>${status === 400 ? 'Invalid workspace filter or form' : 'Workspace access unavailable'}</h1><p>No record data is shown.</p><p><a href="/guide/login">Sign in again</a></p>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });

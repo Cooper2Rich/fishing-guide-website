@@ -86,7 +86,7 @@ export class Repositories {
   records<K extends keyof Tables>(table: K): RecordRepository<K> { return new RecordRepository(this.db, table); }
 
   async inquiryByIntent(intent: string): Promise<InquiryRow | null> {
-    return this.db.prepare('SELECT * FROM inquiries WHERE intent_key = ?').bind(intent).first<InquiryRow>();
+    return this.db.prepare('SELECT * FROM inquiries WHERE intent_key = ? AND NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=inquiries.id)').bind(intent).first<InquiryRow>();
   }
 
   /** Stable keyset pages: same-time rows use id as tie breaker; no OFFSET or unbounded list. */

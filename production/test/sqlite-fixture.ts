@@ -17,7 +17,7 @@ class FixtureQuery implements PreparedQuery {
   run(): Promise<{ meta: { changes: number } }> {
     return Promise.resolve({ meta: { changes: Number(this.db.prepare(this.sql).run(...this.values).changes) } });
   }
-  execute() { return this.db.prepare(this.sql).run(...this.values); }
+  execute() { const statement=this.db.prepare(this.sql); return statement.columns().length ? { results: statement.all(...this.values) } : statement.run(...this.values); }
 }
 export function fixture(path = ':memory:') {
   const db = new DatabaseSync(path);

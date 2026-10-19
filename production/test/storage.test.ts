@@ -55,7 +55,8 @@ function allocation(overrides: Partial<AllocationRow> = {}): AllocationRow {
 test('versioned schema has all core records and valid foreign keys from empty SQLite', t => {
   const f = fixture(); t.after(f.close);
   const tables = f.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name);
-  assert.equal(tables.length, 53);
+  assert.equal(tables.length, 56);
+  for (const name of ['deletion_reviews','deletion_permits']) assert.ok(tables.includes(name));
   for (const name of ['testimonial_uploads','testimonial_revisions','media_usage']) assert.ok(tables.includes(name));
   for (const name of ['mail_recipes','mail_delivery_events','mail_circuit','mail_dispatches','notification_schedule']) assert.ok(tables.includes(name));
   assert.ok(tables.includes('change_operations'));
@@ -85,8 +86,8 @@ test('contact bounds, source linkage, UTC integer times, hashed scopes and FK co
   await r.records('inquiries').insert(inquiry('recommendation', { kind: 'recommendation', phone: null }));
   await r.records('inquiries').insert(inquiry('converted', { source_recommendation_id: 'recommendation' }));
   assert.throws(() => f.db.prepare('UPDATE inquiries SET source_recommendation_id = NULL WHERE id = ?').run('converted'), /immutable/);
-  f.db.prepare('DELETE FROM inquiries WHERE id = ?').run('recommendation');
-  assert.equal((await r.records('inquiries').get({ id: 'converted' }))?.source_recommendation_id, null);
+  assert.throws(() => f.db.prepare('DELETE FROM inquiries WHERE id = ?').run('recommendation'), /Reviewed deletion/);
+  assert.equal((await r.records('inquiries').get({ id: 'converted' }))?.source_recommendation_id, 'recommendation');
   await assert.rejects(async () => r.records('inquiries').insert(inquiry('duplicate', { intent_key: 'intent-request-1' })), /UNIQUE/);
   for (const token_hash of ['plaintext-token', 'A'.repeat(64), 'z'.repeat(64)]) {
     await assert.rejects(async () => r.records('private_access').insert({ token_hash, inquiry_id: 'request-1',
@@ -132,8 +133,8 @@ test('immutable request/approval quotes retain the original breakdown after live
   assert.equal(first.records[0]?.id, 'quote-revised');
   assert.equal((await r.quoteHistory('request-1', 1, first.next)).records[0]?.id, 'quote-approval');
   // Cascading reviewed removal can erase the entire eligible personal record without editing history in place.
-  f.db.prepare('DELETE FROM inquiries WHERE id = ?').run('request-1');
-  assert.equal((await r.quoteHistory('request-1')).records.length, 0);
+  assert.throws(() => f.db.prepare('DELETE FROM inquiries WHERE id = ?').run('request-1'), /Reviewed deletion/);
+  assert.equal((await r.quoteHistory('request-1')).records.length, 3);
 });
 
 test('Tyson-only immutable approval, checkout generations, provider and financial idempotency are separate', async t => {
@@ -177,7 +178,7 @@ test('archive CAS protects stale edits and leaves quote, reservation, payment an
   assert.equal((await r.records('payments').get({ id: 'payment-1' }))?.state, 'succeeded');
   assert.equal((await r.records('outbox').get({ id: 'mail-1' }))?.state, 'pending');
   assert.equal((await r.quoteHistory('request-1')).records.length, 2);
-  assert.throws(() => f.db.prepare('DELETE FROM inquiries WHERE id = ?').run('request-1'), /FOREIGN KEY/);
+  assert.throws(() => f.db.prepare('DELETE FROM inquiries WHERE id = ?').run('request-1'), /Reviewed deletion/);
   assert.equal(await r.editInquiry('request-1', 2, { archived: 0, followUp: '' }, NOW + 3), true);
 });
 

@@ -185,11 +185,11 @@ the application. Integer USD cents, positive versions, allowed states, JSON
 shape, foreign keys and unique operation/provider references are enforced in the
 schema. Quotes keep the complete domain snapshot as well as checked monetary
 columns; price/quote updates and direct quote-history deletion are rejected.
-New quotes use a new revision. Eligible reviewed inquiry deletion may cascade
-its quotes; financial/calendar references otherwise prevent casual deletion.
+New quotes use a new revision. Reviewed deletion drains eligible linked history
+in bounded stages; financial/calendar admission guards prevent casual deletion.
 An original recommendation link cannot be edited, but deleting that eligible
 recommendation may clear the FK without deleting its converted booking. The
-later deletion workflow must retain the non-sensitive deletion/audit marker.
+reviewed deletion workflow retains the non-sensitive deletion/audit marker.
 
 The approval's immutable `booking_deadline_at` is distinct from a checkout
 generation's `native_expires_at`; a shorter session cannot rewrite the original
@@ -223,7 +223,7 @@ and outbox intent atomically, and interpret provider outcomes before success.
 A failed insert propagates; a stale `editInquiry` returns false and leaves the
 newer record intact. Do not serialize raw rows into public responses, exports or
 logs: they include personal fields and secret digests. Use explicit selected-scope
-export DTOs when that workflow is implemented. This layer does not activate
+export DTOs from record-export.ts. This layer does not activate
 booking, authentication, payments, notifications, deletion or backups by itself.
 
 ## Transactional delivery and capacity primitives
@@ -451,7 +451,7 @@ confirmation, export or deletion action in this story.
 
 Testimonials and Service status are protected navigation
 pages that clearly show their tools are forthcoming. History/Exports currently
-provides retained history; selected exports arrive in US-023. Optional owner-set
+provides retained history and selected exports under US-023. Optional owner-set
 `SQUARE_DASHBOARD_URL`, `PRINTFUL_DASHBOARD_URL` and `STRIPE_DASHBOARD_URL` show
 read-only dashboard links only when a valid HTTPS URL without embedded credentials
 is configured. No dashboard URL is guessed and no provider API is called.
@@ -826,3 +826,52 @@ USD variant display, and actual fulfillment/branding/return-link proof remains a
 separate closed US-028/029 gate. No actual catalog call or sales activation was
 performed. See [MERCHANDISE.md](MERCHANDISE.md) for configuration, primary protocol
 sources, offline browser fixture commands and precise remaining owner gates.
+
+## Selected exports and reviewed deletion (US-023)
+
+Both approved administrators use History/Exports to select 1–10 exact record IDs
+and confirm their count. A separate scope review reports all selected row counts.
+Authenticated CSV downloads repeat current session/actor checks and refuse a
+changed scope, missing or quarantined record, more than 1,000 rows or 1 MB.
+History is never truncated. Explicit projections include contacts, notes, status,
+immutable quote selections and full frozen price tables, arrangements, website
+payment/refund references and audit timestamps. Raw JSON, credentials, access or
+session digests, provider payloads and card data are excluded. Formula cells are
+apostrophe-prefixed even behind whitespace/control characters. Private no-store
+attachment downloads belong outside Git.
+
+Archive changes visibility only. Deletion has separate eligibility/confirmation
+screens, an explicit checkbox, reviewed version/actor binding and sign-in less
+than ten minutes old. Atomic admission repeats current financial, trip, hold,
+refund, credit and dispatch-lease checks. Uncertain money, retained refundable
+credit and cross-record transfers block deletion; a completed/no-show consumed
+deposit can be eligible. Provider records are untouched.
+
+Confirmation admits a durable job and a non-sensitive intent marker. Quarantine
+immediately blocks customer links/receipts, ordinary workspace actions, linked
+writes and mail dispatch. Each continuation requires the original administrator's
+current recent session and job CAS. Up to four dependency stages drain at most
+100 rows each per request, with no lifetime cap on history. The native pending
+screen offers Continue confirmed deletion until all thirty stages finish.
+Admission preserves its financial eligibility witness as dependent confirmation
+and payment rows disappear. An error rolls back that pass, not prior committed
+passes. Finalization deletes the personal inquiry, retaining only non-sensitive
+deleted audit/marker. Recommendation pointers are cleared without changing other
+customers' personal fields. Delayed signed Stripe duplicates retain only an
+unlinked opaque event ID/hash and cannot rebuild the deleted detail.
+
+The server-only replayDeletion integration seam requires a paused isolated restore,
+externally verified later committed marker provenance and reconciliation of later
+authoritative facts. It has no HTTP force route. Snapshot versions may differ;
+identity, timestamp and current financial eligibility still govern admission.
+Large replay uses the same bounded stages. Live uncertain money cannot be forced
+through. Seven-day snapshot rotation and weekly encrypted off-provider recovery
+exports remain US-024/028 operational gates.
+
+From production/, node --test test/privacy.test.ts test/privacy-d1.test.ts checks
+exact SQLite SQL and actual isolated local D1: large histories, auth/CAS races,
+late audit rollback, stale reviews, frozen CSV values, formula/secret exclusions,
+bounds, trusted replay and delayed duplicates. The disposable browser fixture is
+started with node production/test/privacy-browser-fixture.ts from the repository
+root on localhost8788. It uses synthetic RSA identities, script-disabled production
+handlers and no provider calls; it never enters the Worker graph.

@@ -15,7 +15,7 @@ const money=(n:number)=>`$${(n/100).toFixed(2)}`;
  * headers, templates, sender, cc, bcc or reply-to. */
 export async function mailRecipe(db:AtomicDatabase,row:OutboxRow,config:ResendConfig,now:number):Promise<MailRecipe>{
  const fail=():never=>{throw new ObsoleteMail();};
- const inquiry=row.inquiry_id?await db.prepare('SELECT * FROM inquiries WHERE id=?').bind(row.inquiry_id).first<InquiryRow>():null;
+ const inquiry=row.inquiry_id?await db.prepare('SELECT * FROM inquiries WHERE id=? AND NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=inquiries.id)').bind(row.inquiry_id).first<InquiryRow>():null;
  if(!inquiry)return fail();
  const payload=object(JSON.parse(row.payload_json));let text:string;let subject:string;let full:string|null=null;let payment:string|null=null;let recipient:string;
  if(row.recipient_key==='tyson'){

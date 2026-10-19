@@ -125,7 +125,7 @@ export class SubmissionQuota {
       .bind(intentHash, reference, ipHourHash, now, (Math.floor(now / HOUR) + 1) * HOUR);
   }
   async accepted(intentHash: string): Promise<SubmissionReceipt | null> {
-    return this.db.prepare('SELECT intent_hash, reference, created_at FROM submission_receipts WHERE intent_hash = ?')
+    return this.db.prepare('SELECT intent_hash, reference, created_at FROM submission_receipts WHERE intent_hash = ? AND NOT EXISTS(SELECT 1 FROM inquiries i JOIN deletion_jobs j ON j.inquiry_id=i.id WHERE i.reference=submission_receipts.reference)')
       .bind(intentHash).first<SubmissionReceipt>();
   }
   /** Call in bounded one-minute maintenance passes; no personal identifier lives

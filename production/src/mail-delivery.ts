@@ -67,9 +67,9 @@ export class MailDelivery {
   const outbox=new Outbox(this.db);const now=this.clock();
   // Retain ambiguity explicitly if a provider may have accepted a timed-out send.
   await this.db.prepare(`UPDATE outbox SET state='failed',exception_code=CASE WHEN EXISTS(SELECT 1 FROM mail_recipes r WHERE r.outbox_id=outbox.id AND r.first_dispatch_at IS NOT NULL) THEN 'reconcile-required' ELSE 'retry-exhausted' END,
-   lease_until_at=NULL,updated_at=?,version=version+1 WHERE id IN(SELECT id FROM outbox WHERE state IN ('pending','sending') AND retry_until_at<? AND (lease_until_at IS NULL OR lease_until_at<=?) ORDER BY next_attempt_at,id LIMIT 1)`).bind(now,now,now).run();
+   lease_until_at=NULL,updated_at=?,version=version+1 WHERE id IN(SELECT id FROM outbox WHERE NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=outbox.inquiry_id) AND state IN ('pending','sending') AND retry_until_at<? AND (lease_until_at IS NULL OR lease_until_at<=?) ORDER BY next_attempt_at,id LIMIT 1)`).bind(now,now,now).run();
   const reminder=await this.db.prepare(`SELECT o.* FROM outbox o JOIN approvals a ON a.id=json_extract(o.payload_json,'$.approval') JOIN inquiries i ON i.id=a.inquiry_id
-   WHERE o.template='customer-trip-reminder' AND o.state IN ('pending','sending') AND o.next_attempt_at<=? AND o.retry_until_at>?
+   WHERE NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=o.inquiry_id) AND o.template='customer-trip-reminder' AND o.state IN ('pending','sending') AND o.next_attempt_at<=? AND o.retry_until_at>?
     AND (o.lease_until_at IS NULL OR o.lease_until_at<=?) AND i.business_state='confirmed'
     AND a.revision=(SELECT MAX(revision) FROM approvals WHERE inquiry_id=i.id) AND a.start_at-86400000<=? AND a.start_at-86340000>?
     AND EXISTS(SELECT 1 FROM calendar_allocations c WHERE c.approval_id=a.id AND c.kind='reservation' AND c.state='active')

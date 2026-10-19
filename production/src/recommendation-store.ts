@@ -8,7 +8,7 @@ import type { AtomicDatabase, PreparedDatabase } from './storage/repositories.ts
 export type RecommendationReceipt = Readonly<{ kind: 'recommendation'; reference: string; water: string; otherWater: string; receivedAt: number }>;
 export async function acceptedRecommendation(db: PreparedDatabase, intentHash: string): Promise<RecommendationReceipt | null> {
   const row = await db.prepare(`SELECT i.reference,i.details_json,i.received_at FROM submission_receipts r
-    JOIN inquiries i ON i.intent_key = r.intent_hash WHERE r.intent_hash = ? AND i.kind = 'recommendation'`)
+    JOIN inquiries i ON i.intent_key = r.intent_hash WHERE r.intent_hash = ? AND i.kind = 'recommendation' AND NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=i.id)`)
     .bind(intentHash).first<{ reference: string; details_json: string; received_at: number }>();
   if (!row) return null;
   const details = JSON.parse(row.details_json) as Pick<RecommendationInput, 'water' | 'otherWater'>;

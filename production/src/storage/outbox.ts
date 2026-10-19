@@ -44,7 +44,7 @@ export class Outbox {
   }
   async due(now: number, limit = 25): Promise<OutboxRow[]> {
     pageSize(limit);
-    return (await this.db.prepare(`SELECT * FROM outbox WHERE state IN ('pending', 'sending') AND next_attempt_at <= ?
+    return (await this.db.prepare(`SELECT * FROM outbox WHERE NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=outbox.inquiry_id) AND state IN ('pending', 'sending') AND next_attempt_at <= ?
       AND (lease_until_at IS NULL OR lease_until_at <= ?) ORDER BY next_attempt_at, id LIMIT ?`)
       .bind(now, now, limit).all<OutboxRow>()).results;
   }
@@ -53,7 +53,7 @@ export class Outbox {
   async claim(row: OutboxRow, now: number): Promise<OutboxRow | null> {
     const result = await this.db.prepare(`UPDATE outbox SET state = 'sending', attempts = attempts + 1,
       lease_until_at = ?, updated_at = ?, version = version + 1 WHERE id = ? AND version = ?
-      AND state IN ('pending','sending') AND next_attempt_at <= ? AND retry_until_at >= ?
+      AND NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=outbox.inquiry_id) AND state IN ('pending','sending') AND next_attempt_at <= ? AND retry_until_at >= ?
       AND (lease_until_at IS NULL OR lease_until_at <= ?)`)
       .bind(now + MINUTE, now, row.id, row.version, now, now, now).run();
     if (result.meta.changes !== 1) return null;
@@ -80,7 +80,7 @@ export class Outbox {
   }
   exhaustStatement(now: number): PreparedQuery {
     return this.db.prepare(`UPDATE outbox SET state = 'failed', exception_code = 'retry-exhausted', lease_until_at = NULL,
-      updated_at = ?, version = version + 1 WHERE id IN (SELECT id FROM outbox WHERE state IN ('pending','sending')
+      updated_at = ?, version = version + 1 WHERE id IN (SELECT id FROM outbox WHERE NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=outbox.inquiry_id) AND state IN ('pending','sending')
       AND retry_until_at < ? AND (lease_until_at IS NULL OR lease_until_at <= ?) ORDER BY next_attempt_at, id LIMIT 100)`)
       .bind(now, now, now);
   }

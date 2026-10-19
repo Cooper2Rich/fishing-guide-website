@@ -89,8 +89,16 @@ export async function receiveStripeEvent(db: AtomicDatabase, raw: string, now: n
     // A mismatch must not commit effects and only then fail the HTTP request.
     db.prepare('UPDATE provider_events SET payload_hash=NULL WHERE id=? AND payload_hash<>?').bind(id,hash),
     db.prepare(`INSERT INTO stripe_event_details(event_id,checkout_id,refund_id,verified_json)
-      SELECT id,?,?,? FROM provider_events WHERE id=? AND payload_hash=? ON CONFLICT(event_id) DO NOTHING`)
-      .bind(checkout, refund, JSON.stringify(verified), id, hash),
+      SELECT id,?,?,? FROM provider_events WHERE id=? AND payload_hash=?
+      AND NOT EXISTS(SELECT 1 FROM deletion_markers WHERE record_kind='inquiry' AND deleted_record_id=json_extract(?,'$.booking'))
+      ON CONFLICT(event_id) DO NOTHING`)
+      .bind(checkout, refund, JSON.stringify(verified), id, hash, JSON.stringify(verified)),
+    // A confirmed deletion cannot be undone by a delayed signed duplicate.
+    // Keep only the unlinked opaque event ID/hash, never rebuild its recipe.
+    db.prepare(`UPDATE provider_events SET state='ignored',exception_code=NULL,processed_at=? WHERE id=?
+      AND NOT EXISTS(SELECT 1 FROM stripe_event_details WHERE event_id=provider_events.id)
+      AND EXISTS(SELECT 1 FROM deletion_markers WHERE record_kind='inquiry' AND deleted_record_id=?)`)
+      .bind(now,id,typeof verified.booking==='string'?verified.booking:''),
     ...depositStatements(db,id,now),
     ...refundEventStatements(db,id,now),
   ]);

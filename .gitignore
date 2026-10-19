@@ -21,3 +21,4 @@ production/.dev.vars.*
 /.codex/ralph/*
 !/.codex/ralph/prd.json
 !/.codex/ralph/progress.txt
+!/.codex/ralph/US023-transfer-manifest.json

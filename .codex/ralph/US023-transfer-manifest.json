@@ -1,0 +1,38 @@
+{
+  "checkpoint": "7b702a644c3a44429f4427f1c994ca93f6389c3f",
+  "files": [
+    {
+      "path": "production/migrations/0019_reviewed_deletion.sql",
+      "sha256": "cda945106964ec9ebd069592e4836dc0e3c081c89f06057b47e0048c9dc85e8a"
+    },
+    {
+      "path": "production/src/change-money.ts",
+      "sha256": "b2304dcbd7be46c0bc1754346492718d8756bab89fe78966948fa3ae81e540c8"
+    },
+    {
+      "path": "production/src/privacy-http.ts",
+      "sha256": "804b2c0c0940ae7d008398ddf9e37126d1d6732ea24d2b6e0183713eba9e1038"
+    },
+    {
+      "path": "production/src/record-export.ts",
+      "sha256": "466a3c0d4c5ffa10e4898d7abdcf061ad0ce3023a967bdccabcf9b84ab306310"
+    },
+    {
+      "path": "production/src/record-privacy.ts",
+      "sha256": "e4c0155bc549da4f91e9da3adfa40eec13c8c9d720d98a77d197c485d8bd71b1"
+    },
+    {
+      "path": "production/src/workspace-http.ts",
+      "sha256": "79cfb0fcd7d34ebaa1da7f6c4acf861d9183549549b46d72c99e9f7b90eb998a"
+    },
+    {
+      "path": "production/src/workspace-view.ts",
+      "sha256": "d698940805b9dc57b8b1b9e6018f50d21abc2ca9478285a35c984d10314dc8bb"
+    },
+    {
+      "path": "production/test/storage.test.ts",
+      "sha256": "845943148a35ad4fe7a11a4b4934f56f2de4b707aac239529aaa19652bc76f58"
+    }
+  ],
+  "fingerprint": "dcd1b28f5a0261cd6260f241576ae425b64ae2888c5bbf11cf5570905b1749a7"
+}

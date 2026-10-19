@@ -35,7 +35,7 @@ test('both admins draft complete frozen quotes, only enabled Tyson confirms; ful
   assert.equal(f.db.prepare('SELECT business_state FROM inquiries WHERE id=?').get(id)!.business_state,'cancelled');
  }
  assert.equal(f.db.prepare('SELECT count(*) n FROM deposit_confirmations').get()!.n,0);
- assert.equal(f.db.prepare('SELECT count(*) n FROM checkout_attempts').get()!.n,0);assert.equal(f.db.prepare('SELECT count(*) n FROM outbox').get()!.n,0);assert.equal(f.db.prepare('SELECT count(*) n FROM private_access').get()!.n,0);
+ assert.equal(f.db.prepare('SELECT count(*) n FROM checkout_attempts').get()!.n,0);assert.equal(f.db.prepare("SELECT count(*) n FROM outbox WHERE template='customer-phone-confirmed'").get()!.n,2);assert.equal(f.db.prepare('SELECT count(*) n FROM private_access').get()!.n,0);
  assert.equal(f.db.prepare("SELECT count(*) n FROM payments WHERE provider='manual' AND checkout_id IS NULL AND provider_event_id IS NULL AND provider_payment_id IS NULL").get()!.n,2);
  assert.equal(f.db.prepare("SELECT count(*) n FROM budget_reservations WHERE state<>'settled'").get()!.n,0);
 });

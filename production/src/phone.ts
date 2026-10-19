@@ -10,6 +10,7 @@ import { Capacity, DAY } from './storage/capacity.ts';
 import { chicagoDay } from './calendar-time.ts';
 import { reviewApproval } from './approval.ts';
 import type { ApprovalInput } from './approval.ts';
+import { Outbox } from './storage/outbox.ts';
 
 function phoneCosts(value:unknown){return [{budgetId:'intake-requests',units:3},{budgetId:'intake-reads',units:500},{budgetId:'intake-writes',units:100},{budgetId:'intake-storage',units:40000+new TextEncoder().encode(JSON.stringify(value)).byteLength*3},{budgetId:'intake-cpu',units:100}];}
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -83,6 +84,8 @@ export async function confirmPhone(db:AtomicDatabase,id:string,actor:string,inpu
   db.prepare(`INSERT INTO calendar_allocations(id,resource,inquiry_id,approval_id,kind,state,start_at,end_at,expires_at,operation_key,created_by,created_at)
    VALUES(?,'tyson',?,?,'reservation','active',?,?,NULL,?,?,?)`).bind(`${key}-slot`,id,key,input.start,input.end,key,actor,now),
   db.prepare("UPDATE inquiries SET business_state='confirmed',version=version+1,updated_at=? WHERE id=?").bind(now,id),
+  new Outbox(db).enqueueStatement({id:`${key}-mail`,inquiryId:id,eventKey:`${key}:confirmed`,recipientKey:`customer:${id}`,
+   template:'customer-phone-confirmed',payload:{approval:key}},now),
   db.prepare(`INSERT INTO audit_entries(id,actor_id,actor_kind,inquiry_id,action,operation_key,detail_json,created_at)
    VALUES(?,?,'administrator',?,'phone.confirmed',?,?,?)`).bind(crypto.randomUUID(),actor,id,key,JSON.stringify({fingerprint,approval:key,mode:'phone',verifiedDepositCredit:0}),now),
   ...costs.map(c=>capacity.finishStatement(key,c.budgetId,'settled')),

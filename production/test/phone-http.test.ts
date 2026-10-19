@@ -29,7 +29,7 @@ test('native forms enforce Cooper draft/403 direct confirmation, Tyson exact fin
  const nextInput={...input,...hidden(await nextEditor!.text()),action:'review'};const nextReview=await workspaceRoute(post(next+'/phone-confirm',tyson.cookie,nextInput),staffEnv,f.deps);
  const rejected=await workspaceRoute(post(next+'/phone-confirm',tyson.cookie,{...nextInput,...hidden(await nextReview!.text()),action:'confirm'}),staffEnv,f.deps);assert.equal(rejected!.status,409);assert.match(await rejected!.text(),/overlaps/);
  const trip=await workspaceRoute(new Request(origin+path,{headers:{Cookie:cooper.cookie}}),staffEnv,f.deps);const saved=await trip!.text();assert.match(saved,/phone arrangement/);assert.match(saved,/\$500\.00/);assert.doesNotMatch(saved,/verified \$75 deposit credited/);
- assert.equal(f.db.prepare('SELECT count(*) n FROM approvals').get()!.n,1);assert.equal(f.db.prepare('SELECT count(*) n FROM outbox').get()!.n,0);
+ assert.equal(f.db.prepare('SELECT count(*) n FROM approvals').get()!.n,1);assert.equal(f.db.prepare("SELECT count(*) n FROM outbox WHERE template='customer-phone-confirmed'").get()!.n,1);
 });
 test('phone draft save and recovery read failures preserve contact, service and retry operation',async t=>{
  const f=await staffFixture(NOW);t.after(f.close);await seedApproval(f.port,[]);const login=await f.login();const fields:Record<string,string>={...phoneFields(),csrf:login.csrf,name:'<script>draft</script>'};let failed=false;

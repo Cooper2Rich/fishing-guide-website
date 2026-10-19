@@ -15,6 +15,13 @@ export interface RuntimeEnv {
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   STRIPE_RETURN_ORIGIN?: string;
+  RESEND_SANDBOX_ENABLED?: string;
+  RESEND_API_KEY?: string;
+  RESEND_WEBHOOK_SECRET?: string;
+  RESEND_FROM?: string;
+  RESEND_TEST_RECIPIENT?: string;
+  TYSON_ALERT_EMAIL?: string;
+  MAIL_ORIGIN?: string;
   DB?: D1Database;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }

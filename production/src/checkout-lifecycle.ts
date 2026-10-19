@@ -176,7 +176,12 @@ export class CheckoutLifecycle {
          AND NOT EXISTS(SELECT 1 FROM checkout_attempts WHERE approval_id=a.id AND (state<>'expired' OR verified_at<?)))`)
          .bind(now,id,a.id,now,start),
          this.db.prepare(`UPDATE calendar_allocations SET state='released',version=version+1 WHERE approval_id=? AND kind='hold' AND state='active'
-           AND EXISTS(SELECT 1 FROM inquiries WHERE id=? AND business_state='expired-unpaid')`).bind(a.id,id)]);
+           AND EXISTS(SELECT 1 FROM inquiries WHERE id=? AND business_state='expired-unpaid')`).bind(a.id,id),
+         this.db.prepare(`INSERT INTO outbox(id,inquiry_id,event_key,recipient_key,template,payload_json,state,next_attempt_at,retry_until_at,created_at,updated_at)
+          SELECT 'expired-'||a.id,i.id,a.id||':expired','customer:'||i.id,'customer-expired',json_object('approval',a.id),'pending',?,?,?,?
+          FROM approvals a JOIN inquiries i ON i.id=a.inquiry_id WHERE a.id=? AND i.business_state='expired-unpaid'
+           AND NOT EXISTS(SELECT 1 FROM calendar_allocations WHERE approval_id=a.id AND state='active')
+          ON CONFLICT(event_key,recipient_key) DO NOTHING`).bind(now,now+86400000,now,now,a.id)]);
        const released=await this.db.prepare("SELECT id FROM calendar_allocations WHERE approval_id=? AND state='active'").bind(a.id).first();
        await this.exception(a,token,released?'expiry-reconciliation-required':''); return {state:released?'unavailable':'expired'};
      }

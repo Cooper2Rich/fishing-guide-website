@@ -9,10 +9,16 @@ GOOGLE_AUTH_ENABLED=false
 GOOGLE_CLIENT_ID=
 GOOGLE_TYSON_SUBJECT=
 GOOGLE_COOPER_SUBJECT=
-# Future provider names; leave empty until their sandbox adapters are implemented.
+# Leave provider secrets empty until an authorized, controlled sandbox exercise.
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
 RESEND_API_KEY=
 RESEND_FROM=
+RESEND_SANDBOX_ENABLED=false
+RESEND_WEBHOOK_SECRET=
+TYSON_ALERT_EMAIL=
+# Only delivered/bounced/complained/suppressed @resend.dev are accepted in preview.
+RESEND_TEST_RECIPIENT=
+MAIL_ORIGIN=
 SQUARE_ACCESS_TOKEN=
 PRINTFUL_API_TOKEN=

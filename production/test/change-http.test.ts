@@ -31,7 +31,7 @@ test('native full-record form and both staff roles accept scoped requests; CSRF/
  assert.equal((await workspaceRoute(post(route,tyson.cookie,{...staffFields,csrf:tyson.csrf,kind:'guide-cancel',operation:crypto.randomUUID()}),env,f.deps))!.status,303);
  assert.equal((await workspaceRoute(post(route,cooper.cookie,{...staffFields,csrf:'bad'}),env,f.deps))!.status,403);
  assert.equal(f.db.prepare('SELECT count(*) n FROM change_requests').get()!.n,3);assert.equal(f.db.prepare('SELECT business_state FROM inquiries WHERE id=?').get(s.id)!.business_state,'confirmed');
- assert.equal(f.db.prepare('SELECT count(*) n FROM refunds').get()!.n,0);assert.equal(f.db.prepare('SELECT count(*) n FROM outbox').get()!.n,0);assert.ok(hidden(html).operation);
+ assert.equal(f.db.prepare('SELECT count(*) n FROM refunds').get()!.n,0);assert.equal(f.db.prepare("SELECT count(*) n FROM outbox WHERE template<>'customer-phone-confirmed'").get()!.n,0);assert.ok(hidden(html).operation);
 });
 
 test('customer and staff write plus recovery-read failures preserve escaped draft and exact operation retry',async t=>{

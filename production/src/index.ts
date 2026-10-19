@@ -18,10 +18,16 @@ import { Stripe, stripeConfig } from './stripe.ts';
 import { CheckoutLifecycle } from './checkout-lifecycle.ts';
 import { recoverDeposits } from './deposits.ts';
 import { recoverRefunds } from './change-money.ts';
+import { resendWebhookRoute } from './resend-webhook.ts';
+import { Resend, resendConfig } from './resend.ts';
+import { MailDelivery } from './mail-delivery.ts';
+import { scheduleReminder, releaseMailEnvelope } from './mail-schedule.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
   const path = new URL(request.url).pathname;
+  const resendWebhook = await resendWebhookRoute(request, env);
+  if (resendWebhook) return resendWebhook;
   const stripeWebhook = await stripeWebhookRoute(request, env);
   if (stripeWebhook) return stripeWebhook;
   // Legacy public links carry no record data and retain their safe destinations.
@@ -59,12 +65,17 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
 
 export default {
   async scheduled(_controller: ScheduledController, env: RuntimeEnv): Promise<void> {
-    const config=stripeConfig(env); if(!config || !env.DB) return;
-    const db=atomicDatabaseForD1(env.DB); const stripe=new Stripe(config);
+    if(!env.DB)return;
+    const db=atomicDatabaseForD1(env.DB);const config=stripeConfig(env);
+    if(config){const stripe=new Stripe(config);
     await recoverDeposits(db,Date.now());
     await recoverRefunds(db,new Stripe(stripeConfig(env)),Date.now());
     await new CheckoutLifecycle(db,stripe).recover();
     await new Approvals(db,stripe,env.CUSTOMER_ACCESS_SECRET??'').recover();
+    }
+    await scheduleReminder(db,Date.now());
+    await new MailDelivery(db,new Resend(resendConfig(env)),env.CUSTOMER_ACCESS_SECRET??'').run();
+    await releaseMailEnvelope(db);
   },
   async fetch(request: Request, env: RuntimeEnv): Promise<Response> {
     let response: Response;

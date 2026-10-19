@@ -790,3 +790,21 @@ Fixtures are isolated test dependencies, with no runtime provider bypass flag.
 They do not prove Stripe clock/latency or real day-two/day-three payments. US-015's
 actual sandbox proof remains incomplete until business-owned sandbox configuration
 and an explicitly authorized provider test run establish the required lifecycle.
+
+## Transactional email and reminders
+
+The durable sender, signed Resend status inbox and one-minute reminder queue are
+implemented with disabled defaults. Preview configuration can address only
+Resend's four provider-owned test inboxes. Logical staff alerts resolve only to
+the configured Tyson mailbox; customer notifications require a previously
+approved record. No request or phone draft sends customer email. The initial
+online approval reconstructs separate full-record and payment-only links from
+issuance references; no bearer URL is stored in the outbox or request journal.
+
+Run `node --test test/mail.test.ts test/mail-http.test.ts test/mail-d1.test.ts`
+from `production/` for offline behavior, HTTP authorization and actual isolated
+D1 coverage. `node test/mail-browser-fixture.ts` serves a disposable synthetic
+RSA/native-form fixture on port8788 with scripts blocked and providers disabled.
+The protected Service status page shows delivery progress, exceptions and an
+audited, version-fenced mail circuit review. See [MAIL-DELIVERY.md](MAIL-DELIVERY.md)
+for protocol sources, capacity accounting, retry limits and remaining launch gates.

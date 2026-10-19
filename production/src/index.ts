@@ -12,10 +12,13 @@ import type { Readiness } from './readiness.ts';
 import { currentPrices } from './prices.ts';
 import { atomicDatabaseForD1 } from './storage/repositories.ts';
 import type { PriceVersion } from './domain/quotes.ts';
+import { stripeWebhookRoute } from './stripe-webhook.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
   const path = new URL(request.url).pathname;
+  const stripeWebhook = await stripeWebhookRoute(request, env);
+  if (stripeWebhook) return stripeWebhook;
   // Legacy public links carry no record data and retain their safe destinations.
   const legacy = ['GET', 'HEAD'].includes(request.method) ? publicRedirect(path) : undefined;
   if (legacy) return new Response(null, { status: 308, headers: { Location: legacy } });

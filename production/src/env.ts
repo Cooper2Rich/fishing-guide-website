@@ -11,6 +11,10 @@ export interface RuntimeEnv {
   SQUARE_DASHBOARD_URL?: string;
   PRINTFUL_DASHBOARD_URL?: string;
   STRIPE_DASHBOARD_URL?: string;
+  STRIPE_SANDBOX_ENABLED?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_RETURN_ORIGIN?: string;
   DB?: D1Database;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }

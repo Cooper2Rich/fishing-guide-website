@@ -622,3 +622,88 @@ sign in using the existing offline RSA/nonce verifier, and use the real protecte
 record controls. `/__fixture/customer-expire-full` and
 `/__fixture/customer-expire-payment` advance only this disposable fixture's clock;
 they are never part of the Worker bundle or runtime configuration.
+
+## Stripe server boundary (US-013)
+
+`stripe.ts` provides fixed-host, server-only Checkout/session, expire, full-deposit
+refund and refund-query adapters. API and webhook endpoint version is pinned to
+`2026-09-30.endive`. Requests have a 10-second hard timeout, abort stalled body
+reads, reject redirects, cap response/event bodies at 64 KiB and redact provider
+errors. Checkout uses one inline 7500-cent USD item, static `card` methods
+(including Stripe-supported immediate card wallets), disabled recovery,
+adaptive pricing, tax and promotions, and no reusable Payment Link or future
+usage setup. Only opaque booking/approval/attempt/generation/environment metadata
+is sent. Both return URLs are the canonical application-owned private payment
+entry; returning from Stripe never confirms payment.
+
+Default configuration remains disabled, including preview. A later authorized
+sandbox setup must provide all of `STRIPE_SANDBOX_ENABLED=true`,
+`STRIPE_SECRET_KEY` (test key only), `STRIPE_WEBHOOK_SECRET` (the exact endpoint's
+signing secret), and `STRIPE_RETURN_ORIGIN` (an exact HTTPS origin) through
+private bindings/ignored `.dev.vars.preview`. Keep `APP_ENV=preview` and
+`PROVIDER_MODE=disabled`; the independent Stripe switch enables only this server
+boundary. Missing/mixed/live configuration cannot call Stripe. Live activation
+is unavailable. Never put real keys in fixtures, source, browser code or logs.
+No keys/accounts or provider calls are needed for the automated checks.
+
+Migration `0010_stripe_operations.sql` adds the immutable operation journal and
+normalized event facts. `StripeOperations` persists a resource/kind operation
+before dispatch. A unique target and CAS lease serialize callers; the original
+body/idempotency key survives lost responses and process crashes. Due retries
+use the existing finite backoff (1/5/15/60 minutes, then hourly). A previously
+unknown create can recover the same cached result even after its native expiry;
+it must then be retrieved/reconciled before any redirect or business action.
+At or beyond 24 hours, automatic dispatch stops with `reconcile-required` because
+Stripe can prune its idempotency cache. Never replace that key, alter parameters,
+release a provisional interval or issue another payable generation to conceal
+an unresolved operation. Reconcile the original provider identifiers and journal
+first. The bounded `due`/`exceptions` queries are future scheduler/status seams.
+
+Checkout provisioning reads an existing reserved attempt and original approval
+deadline. Preflight accepts 30 minutes through 24 hours and integral provider
+seconds without rounding the deadline up. Returned Stripe `created`/`expires_at`
+must actually satisfy the native minimum/maximum and exact persisted expiry,
+which cannot exceed the reviewed booking deadline. The exact 30-minute window
+can fail if provisioning latency/provider clock makes it unsafe; surface failure
+for review and preserve the chosen time. Do not silently impose a longer business
+minimum or extend the deadline. Real shortest-window/clock/latency feasibility
+and 72-hour attempt renewal remain the US-028 owner sandbox gate; fixtures are
+not provider proof.
+
+`POST /api/stripe/webhook` authenticates exact raw-body HMAC and delivery timestamp
+(five-minute tolerance) before JSON parsing/SQL. It rejects live events, foreign
+Connect account/context and mismatched API versions. The endpoint must be
+configured with the pinned version and a sandbox endpoint secret. Occurrence
+and receipt times are separate. It records each event ID/hash once in the same
+transaction as its normalized allowlisted fact; a repeated ID with changed
+bytes is rejected. Supported checkout/refund events must match the persisted
+booking/approval/generation/session/payment, USD and exact $75 before becoming
+`received` facts. Database triggers recheck identity during the write batch.
+Wrong/unknown facts become durable `failed` reconciliation exceptions; only
+opaque unresolved identifiers are retained, never their raw payload. In
+particular, an early event can arrive before a lost creation response has bound
+its session: recover the original operation/key, retrieve that session, then
+reconcile the event reference. Do not treat an unmatched fact as payment proof.
+
+This intake does not confirm reservations, release holds, mutate financial state,
+issue customer access or send mail. US-014/US-019 own those authorized atomic
+workflows and must consume only currently matched verified facts, preserving
+event/payment uniqueness and rechecking business/deadline state. Query a created
+session to obtain its current URL in memory; the journal never stores raw Stripe
+URLs, card/contact data or credentials. Refund operations require a succeeded
+Stripe $75 USD **deposit**, and one full-refund operation per original payment.
+Provider `pending` stays pending; refund policy/recent-auth checks belong to the
+authorizing refund workflow. The current private page retains its visible
+Call Tyson fallback; there is no public create/refund endpoint.
+
+Verification: from the repo root run
+`node --test production/test/stripe.test.ts production/test/stripe-d1.test.ts`,
+then `npm --prefix production run check`. D1 fixtures use isolated ephemeral
+databases and synthetic transports, exercising dispatch/event races, rollback,
+unknown/refund recovery and empty/repeat migration tracking. They make no real
+Stripe requests. Sources checked October 19, 2026:
+[versioning](https://docs.stripe.com/api/versioning),
+[Checkout create](https://docs.stripe.com/api/checkout/sessions/create),
+[idempotency](https://docs.stripe.com/api/idempotent_requests),
+[webhooks](https://docs.stripe.com/webhooks),
+[refund create](https://docs.stripe.com/api/refunds/create).

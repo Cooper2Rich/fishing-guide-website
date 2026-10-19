@@ -8,7 +8,8 @@ primitives. The public page map now preserves the demo’s visual baseline, real
 photographs and attribution, with server-rendered service information and native
 FAQ disclosures. Fishing/electronics intake now stores private requests, immutable
 estimates and Tyson-only alert intent atomically; approval and provider adapters
-are later work. A healthy response means the
+are later work. Administrator Google verification and secure sessions are implemented,
+with activation disabled until approved account setup. A healthy response means the
 preview process is running; it does not claim database or provider readiness.
 
 ## Local commands
@@ -305,8 +306,9 @@ preview config. Missing or unexpected values fail closed. Copy
 `.dev.vars.example` to ignored `.dev.vars` only when a later story needs local
 sandbox credentials; no copy or values are needed now. Its empty placeholders
 cover Google client/administrator subjects, Stripe secret/webhook key, Resend
-key/sender, Square token and Printful token. They are future names, are not
-consumed by this scaffold, and do not activate anything. Keep any real values
+key/sender, Square token and Printful token. Google names are consumed only behind
+the explicit authentication gate described below; other provider names remain future
+placeholders and do not activate anything. Keep any real values
 out of source control and public assets; future deployed credentials must use
 Worker secret bindings. Never reuse live customer data or live credentials in
 preview, or send real customer mail from preview.
@@ -339,3 +341,78 @@ The existing root `run.ps1` continues to run the local Java demo independently.
 Configuration references: [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/),
 [local binding modes](https://developers.cloudflare.com/workers/local-development/bindings-per-env/),
 [static asset binding](https://developers.cloudflare.com/workers/static-assets/binding/).
+
+## Administrator authentication boundary
+
+`/guide` and `/guide/login` return a safe unavailable page unless all of these
+server-owned prerequisites exist: `GOOGLE_AUTH_ENABLED=true`, the web OAuth
+`GOOGLE_CLIENT_ID`, distinct stable `GOOGLE_TYSON_SUBJECT` and
+`GOOGLE_COOPER_SUBJECT`, and two enabled, pre-provisioned `administrators` rows
+matching those exact subjects and roles. The activation binding defaults to
+`false` in every Wrangler environment. The live environment remains closed by
+the existing environment gate. Merely adding identities or a client ID cannot
+enable authentication. Health may say Google `configured` when activation and
+bindings are present; this is liveness/configuration shape, never proof of database
+provisioning, provider availability, account ownership, or launch readiness.
+
+P-029 still requires owner-verified actual Tyson/Cooper accounts, separate recovery,
+two-step/passkey setup, approved domain/origins and OAuth branding before activation.
+No identities have been invented or provisioned. The application cannot register,
+promote, or provision an administrator. Account/subject changes require reviewed
+business-controlled recovery. No email/domain allowlist, shared password or test
+identity is accepted by the Worker. The GIS popup flow uses a public client ID;
+it needs no OAuth client secret in the browser or an application shared password.
+Keep configured subjects in server bindings and actual credentials in secret bindings.
+
+`staff-auth.ts` exports `requireAdmin`, `requireTyson`, and `requireRecent` for
+every later private route and direct mutation. The guards validate current
+configuration and provisioned roles on every call. Unsafe methods require the
+submitted `csrf` value plus the matching HttpOnly cookie and durable hash, and
+same-origin evidence. Ordinary same-origin Origin is accepted; an opaque
+`Origin:null` is accepted only with browser-controlled `Sec-Fetch-Site:same-origin`
+and the bound CSRF secret. Missing, unrelated, or cross-site origin evidence fails.
+Each later endpoint must call its appropriate guard; hiding a UI control is insufficient.
+
+Staff bearer and CSRF values are 256-bit random, stored only as SHA-256 hashes in
+D1; cookies use `__Host-`, Secure, HttpOnly, SameSite=Strict and Path=/.
+Sessions expire at eight hours absolute or 30 minutes idle, with atomic activity
+checks; sensitive actions call `requireRecent` for the ten-minute verified sign-in
+limit. A new successful sign-in rotates this browser's old session. Logout revokes
+durably and records the actor even after Google activation/configuration is removed.
+If storage is unavailable, an origin/CSRF-verified logout clears this browser's
+cookies but explicitly reports that server revocation could not be confirmed.
+Sign-in/out audit contains actor, action, operation ID and time, never credentials.
+Recent sign-in is not evidence of per-session MFA; account two-step setup remains
+an independently verified launch requirement.
+
+Google credentials pass `jose@6.2.12` RS256 verification, fixed accepted issuers,
+exact audience/authorized-party checks, expiry/issue-time checks and a single-use
+ten-minute browser-bound nonce/CSRF challenge before an existing subject can select
+a role. Key fetches use only Google's hardwired HTTPS JWKS endpoint: three-second
+abort, 32 KiB/ten-key bounds, no redirects, one in-flight request, 30-second cooldown,
+and provider Cache-Control age conservatively capped at one hour. Unknown signing
+keys trigger a bounded refresh after cooldown; failures deny access. Tokens cannot
+select a key URL. There is no tokeninfo call, live token fixture, public runtime
+fault flag or client-supplied role.
+
+Only a successfully configured fixed `/guide/login` response allows the documented
+GIS script/style/frame/connect sources. It sends origin-compatible referrer policy
+(`strict-origin-when-cross-origin` on HTTPS, origin-only on HTTP loopback), with no
+private data or bearer token in its URL. Workspace, callback, logout, expired
+redirect and unavailable responses retain no-referrer/no-store. Google script
+loading and actual account sign-in remain owner-operated provider setup checks;
+offline browser fixtures prove application handling, not Google activation.
+
+Offline verification: `npm --prefix production run check` includes generated RSA
+tokens and controlled JWKS fetches, real SQLite and isolated D1 challenge/session
+transactions. For disposable browser QA only, run
+`node production/test/staff-browser-fixture.ts` and open
+`http://localhost:8788/guide/login`. This test-only server replaces the GIS button
+with signed synthetic credentials; the real server token verification, nonce,
+CSRF, role and persistence pipeline still runs with local public keys. It is never
+imported into the Worker and cannot select a production identity. Stop the fixture
+after QA. No test contacts Google, provisions accounts, or uses a provider credential.
+
+References reviewed 2026-10-19: [Google token verification](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token),
+[GIS setup, CSP and origin policy](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid),
+[jose JWT verification](https://github.com/panva/jose/blob/main/docs/jwt/verify/functions/jwtVerify.md).

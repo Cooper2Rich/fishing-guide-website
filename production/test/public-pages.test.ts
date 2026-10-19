@@ -36,7 +36,7 @@ test('every public local navigation destination resolves and HEAD stays bodyless
     // Static assets are checked byte-for-byte separately; the fake binding has none.
     if (path.startsWith('/assets/') || path === '/photo-sources.json') continue;
     const response = await worker.fetch(request(path, 'HEAD'), env);
-    assert.equal(response.status, 200, path);
+    assert.equal(response.status, path === '/guide' ? 503 : 200, path);
     assert.equal(await response.text(), '');
   }
 });

@@ -1,13 +1,16 @@
 import { previewConfig, PreviewUnavailableError } from './config.ts';
 import type { RuntimeEnv } from './env.ts';
 import { json, secureResponse } from './http.ts';
-import { guideUnavailable, publicRedirect, renderPublicPage } from './public-pages.ts';
+import { publicRedirect, renderPublicPage } from './public-pages.ts';
+import { staffRoute } from './staff-http.ts';
 import { bookingRoute, isBookingFormPath } from './booking-http.ts';
 import { recommendationRoute, isRecommendationFormPath } from './recommendation-http.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
   const path = new URL(request.url).pathname;
+  const staff = await staffRoute(request, env);
+  if (staff) return staff;
   const recommendation = await recommendationRoute(request, env);
   if (recommendation) return recommendation;
   const booking = await bookingRoute(request, env);
@@ -22,7 +25,7 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   if ((request.method === 'GET' || request.method === 'HEAD') && !path.startsWith('/api/')) {
     const redirect = publicRedirect(path);
     if (redirect) return new Response(null, { status: 308, headers: { Location: redirect } });
-    const page = path === '/guide' || path === '/guide/login' ? guideUnavailable() : renderPublicPage(path, env.APP_ENV === 'preview' && new URL(request.url).searchParams.get('demo') === '1');
+    const page = renderPublicPage(path, env.APP_ENV === 'preview' && new URL(request.url).searchParams.get('demo') === '1');
     if (page) return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     const asset = await env.ASSETS.fetch(request);
     if (asset.status !== 404) return asset;
@@ -41,7 +44,8 @@ export default {
         : json({ error: 'internal_error', message: 'Something went wrong. Please try again or call Tyson at (903) 286-3878.' }, 500);
       // Never log the request, exception, credentials or private URL contents.
     }
-    return secureResponse(response, request, { nativeForm: (isBookingFormPath(new URL(request.url).pathname) || isRecommendationFormPath(new URL(request.url).pathname))
+    return secureResponse(response, request, { googleSignIn: new URL(request.url).pathname === '/guide/login' && response.status === 200,
+      nativeForm: (isBookingFormPath(new URL(request.url).pathname) || isRecommendationFormPath(new URL(request.url).pathname))
       && response.headers.get('Content-Type')?.startsWith('text/html') === true });
   },
 };

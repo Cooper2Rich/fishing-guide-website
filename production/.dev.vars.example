@@ -2,10 +2,12 @@
 # intake:local generates a random key in ignored .dev.vars.preview for offline forms.
 # Never use this blank example as a key or commit a generated value.
 INTAKE_SECRET=
-# Future names only; leave empty until their sandbox adapters are implemented.
+# Remains disabled until owner-approved two-account setup. No shared password.
+GOOGLE_AUTH_ENABLED=false
 GOOGLE_CLIENT_ID=
-TYSON_GOOGLE_SUBJECT=
-COOPER_GOOGLE_SUBJECT=
+GOOGLE_TYSON_SUBJECT=
+GOOGLE_COOPER_SUBJECT=
+# Future provider names; leave empty until their sandbox adapters are implemented.
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
 RESEND_API_KEY=

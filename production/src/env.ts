@@ -3,6 +3,10 @@ export interface RuntimeEnv {
   APP_ENV?: string;
   PROVIDER_MODE?: string;
   INTAKE_SECRET?: string;
+  GOOGLE_AUTH_ENABLED?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_TYSON_SUBJECT?: string;
+  GOOGLE_COOPER_SUBJECT?: string;
   DB?: D1Database;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }

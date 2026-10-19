@@ -16,14 +16,15 @@ test('actual isolated D1 journal serializes provider dispatch/events and rolls b
   t.after(platform.dispose); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
   await db.prepare('CREATE TABLE fixture_migrations(name TEXT PRIMARY KEY)').run();
   const directory = new URL('../migrations/', import.meta.url); let applied = 0;
+  const migrationNames = readdirSync(directory).filter(name => name.endsWith('.sql')).sort();
   const migrate = async () => {
-    for (const name of readdirSync(directory).filter(name => name.endsWith('.sql')).sort()) {
+    for (const name of migrationNames) {
       if (await db.prepare('SELECT name FROM fixture_migrations WHERE name=?').bind(name).first()) continue;
       await db.batch([...splitSqlQuery(readFileSync(new URL(name, directory), 'utf8')).map(sql => db.prepare(sql)),
         db.prepare('INSERT INTO fixture_migrations(name) VALUES (?)').bind(name)]); applied++;
     }
   };
-  await migrate(); assert.equal(applied, 13); await migrate(); assert.equal(applied, 13);
+  await migrate(); assert.equal(applied, migrationNames.length); await migrate(); assert.equal(applied, migrationNames.length);
   await seedStripe(port);
   let requests = 0; const keys: string[] = []; let release: (() => void) | undefined;
   const responseGate = new Promise<void>(resolve => { release = resolve; });

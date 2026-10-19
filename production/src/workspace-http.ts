@@ -19,6 +19,7 @@ import { checkoutControls } from './checkout-admin.ts';
 import { paymentControls,unavailablePaymentDraft } from './payment-view.ts';
 import { phoneDraftRoute } from './phone-http.ts';
 import { balanceEdit,recordBalance } from './balance.ts';
+import { staffChangeRoute } from './change-http.ts';
 
 const areas: Record<string, string> = { '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
 export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}, approvalStripe?: Stripe): Promise<Response | null> {
@@ -30,6 +31,8 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if (request.method === 'POST') { try { fields = await boundedFields(request); } catch { throw new StaffAuthError(400); } }
     const actor = await requireAdmin(request, env, fields.csrf, deps); const { db } = await staffSetup(env, deps);
     const page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status);
+    const changeAction=/^\/guide\/requests\/([^/]+)\/changes(\/personal)?$/.exec(path);
+    if(changeAction){const id=decodeURIComponent(changeAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await staffChangeRoute(request,db,actor,id,fields,deps.now??Date.now(),page,Boolean(changeAction[2]));}
     if(path==='/guide/phone')return await phoneDraftRoute(request,db,actor,fields,deps.now??Date.now(),page);
     const phoneAction=/^\/guide\/requests\/([^/]+)\/phone-confirm$/.exec(path);
     if(phoneAction){const id=decodeURIComponent(phoneAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await approvalRoute(request,db,env,actor,id,fields,deps.now??Date.now(),page,approvalStripe,deps.now===undefined?Date.now:()=>deps.now!,true);}
@@ -122,7 +125,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     let accessControls: string;
     try { accessControls = await customerAccessControls(db, id, actor.csrf, env, deps.now ?? Date.now()); }
     catch { status = 503; accessControls = '<h2>Customer private links</h2><p>Private link eligibility could not be verified. Reload the record before managing access.</p>'; }
-    return page(row.reference, detailBody(row, quotes, linked.results, actor.csrf, fields, error) + await paymentControls(db,id,actor.csrf) + await approvalControls(db,id,actor.csrf,actor.role==='tyson') + accessControls + await checkoutControls(db,id,actor.csrf), status);
+    return page(row.reference, detailBody(row, quotes, linked.results, actor.csrf, fields, error) + `<p><a href="${recordPath(id)}/changes">Review change / cancellation requests</a></p>` + await paymentControls(db,id,actor.csrf) + await approvalControls(db,id,actor.csrf,actor.role==='tyson') + accessControls + await checkoutControls(db,id,actor.csrf), status);
   } catch (error) {
     const status = error instanceof StaffAuthError ? error.status : error instanceof RangeError ? 400 : 503;
     return new Response(`<h1>${status === 400 ? 'Invalid workspace filter or form' : 'Workspace access unavailable'}</h1><p>No record data is shown.</p><p><a href="/guide/login">Sign in again</a></p>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });

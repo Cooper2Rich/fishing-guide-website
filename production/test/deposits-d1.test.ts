@@ -17,11 +17,12 @@ async function isolated(t:TestContext) {
  t.after(p.dispose);const db=p.env.DB;const port=atomicDatabaseForD1(db);
  await db.prepare('CREATE TABLE fixture_migrations(name TEXT PRIMARY KEY)').run();let applied=0;
  const dir=new URL('../migrations/',import.meta.url);
- const migrate=async()=>{for(const name of readdirSync(dir).filter(n=>n.endsWith('.sql')).sort()) {
+ const migrationNames=readdirSync(dir).filter(n=>n.endsWith('.sql')).sort();
+ const migrate=async()=>{for(const name of migrationNames) {
   if(await db.prepare('SELECT name FROM fixture_migrations WHERE name=?').bind(name).first())continue;
   await db.batch([...splitSqlQuery(readFileSync(new URL(name,dir),'utf8')).map(sql=>db.prepare(sql)),db.prepare('INSERT INTO fixture_migrations VALUES(?)').bind(name)]);applied++;
  }};
- await migrate();assert.equal(applied,13);await migrate();assert.equal(applied,13);return {db,port};
+ await migrate();assert.equal(applied,migrationNames.length);await migrate();assert.equal(applied,migrationNames.length);return {db,port};
 }
 test('actual D1 atomic authenticated money/confirmation rollback; duplicate concurrent paid and expiry transactions never double reserve; offline competing sums cap frozen balance',async t=>{
  const {db,port}=await isolated(t);const s=await setupCheckout(port,{selection:{kind:'fishing',species:'bass',lake:'cedar-creek',duration:'half-day',partySize:2}});

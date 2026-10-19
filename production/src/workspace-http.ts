@@ -23,7 +23,8 @@ import { phoneDraftRoute } from './phone-http.ts';
 import { balanceEdit,recordBalance } from './balance.ts';
 import { staffChangeRoute } from './change-http.ts';
 import { changeMoneyRoute,changeMoneyControls } from './change-money-http.ts';
-import { mailStatus, resumeMail } from './mail-status.ts';
+import { serviceStatus, reviewCapacity } from './service-status.ts';
+import { resumeMail } from './mail-status.ts';
 import { deletionJob } from './record-privacy.ts';
 import { privacyRoute, privacyControls, exportForm } from './privacy-http.ts';
 
@@ -45,11 +46,11 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if(quarantined&&await deletionJob(db,decodeURIComponent(quarantined[1]!)))return page('Deletion pending',`<p>This record is quarantined for confirmed deletion.</p><p><a href="${recordPath(decodeURIComponent(quarantined[1]!))}/delete">Continue deletion</a></p>`,409);
     if(path==='/guide/status'){
       if(request.method==='POST'){
-        try{await resumeMail(db,actor,fields,deps.now??Date.now());return new Response(null,{status:303,headers:{Location:'/guide/status'}});}
-        catch{return page('Service status','<p role="alert">Mail circuit remains unchanged. Review fresh capacity and the provider before retrying.</p>'+await mailStatus(db,env,actor.csrf),409);}
+        try{if(fields.action==='resume-mail')await resumeMail(db,actor,fields,deps.now??Date.now());else await reviewCapacity(db,actor,fields,deps.now??Date.now());return new Response(null,{status:303,headers:{Location:'/guide/status'}});}
+        catch{return page('Service status','<p role="alert">Circuit review was not accepted. Reload fresh trusted usage and provider status before retrying.</p>'+await serviceStatus(db,env,actor.csrf,deps.now??Date.now()),409);}
       }
       if(!['GET','HEAD'].includes(request.method))return page('Service status','<p>Use the mail review form.</p>',405);
-      return page('Service status',await mailStatus(db,env,actor.csrf));
+      return page('Service status',await serviceStatus(db,env,actor.csrf,deps.now??Date.now()));
     }
     const moneyAction=/^\/guide\/requests\/([^/]+)\/changes\/resolve(?:\/(review|progress))?$/.exec(path);
     if(moneyAction)return await changeMoneyRoute(request,db,approvalStripe??new Stripe(stripeConfig(env)),actor,decodeURIComponent(moneyAction[1]!),fields,deps.now??Date.now(),moneyAction[2]??'',page);

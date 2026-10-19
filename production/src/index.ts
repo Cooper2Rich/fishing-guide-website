@@ -1,3 +1,4 @@
+import { scheduledBudget, ScheduledBudgetExhausted, scheduledPlan } from './scheduled-budget.ts';
 import { dailyBackup, recoveryPaused } from './backups.ts';
 import { previewConfig, PreviewUnavailableError } from './config.ts';
 import type { RuntimeEnv } from './env.ts';
@@ -86,18 +87,29 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
 export default {
   async scheduled(_controller: ScheduledController, env: RuntimeEnv): Promise<void> {
     if(!env.DB)return;
-    const db=atomicDatabaseForD1(env.DB);if(await recoveryPaused(db))return;
-    if(env.MEDIA)try{if(await dailyBackup(db,env.MEDIA,Date.now()))return;}catch{/* Keep failed recovery visible without logging private data. */}
-    const config=stripeConfig(env);
-    if(config){const stripe=new Stripe(config);
-    await recoverDeposits(db,Date.now());
-    await recoverRefunds(db,new Stripe(stripeConfig(env)),Date.now());
-    await new CheckoutLifecycle(db,stripe).recover();
-    await new Approvals(db,stripe,env.CUSTOMER_ACCESS_SECRET??'').recover();
+    const {db}=scheduledBudget(atomicDatabaseForD1(env.DB));
+    try {
+      // One indexed preflight selects the work before any provider call. No
+      // empty maintenance phases consume the selected phase's statement envelope.
+      const now=Date.now();
+      const phase=await scheduledPlan(db,now);
+      if(!phase)return;
+      if(phase.reminder){await scheduleReminder(db,now);await new MailDelivery(db,new Resend(resendConfig(env)),env.CUSTOMER_ACCESS_SECRET??'').run();return;}
+      if(phase.phase!==0 && phase.deposit){await recoverDeposits(db,now);return;}
+      const config=stripeConfig(env);const stripe=new Stripe(config);
+      switch(phase?.phase??0){
+        case 0: if(env.MEDIA)await dailyBackup(db,env.MEDIA,Date.now());break;
+        case 1: if(config)await recoverRefunds(db,stripe,Date.now());break;
+        case 2: if(config)await new CheckoutLifecycle(db,stripe).recover(1);break;
+        case 3: if(config)await new Approvals(db,stripe,env.CUSTOMER_ACCESS_SECRET??'').recover(Date.now(),1);break;
+        case 4: await scheduleReminder(db,Date.now());await releaseMailEnvelope(db);break;
+        case 5: await new MailDelivery(db,new Resend(resendConfig(env)),env.CUSTOMER_ACCESS_SECRET??'').run();await releaseMailEnvelope(db);break;
+      }
+    } catch(error) {
+      if(error instanceof ScheduledBudgetExhausted)return;
+      // Durable states retain failures and unknown outcomes. Never log private data.
+      return;
     }
-    await scheduleReminder(db,Date.now());
-    await new MailDelivery(db,new Resend(resendConfig(env)),env.CUSTOMER_ACCESS_SECRET??'').run();
-    await releaseMailEnvelope(db);
   },
   async fetch(request: Request, env: RuntimeEnv): Promise<Response> {
     let response: Response;

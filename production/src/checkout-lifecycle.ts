@@ -240,10 +240,10 @@ export class CheckoutLifecycle {
  }
  /** Indexed, fair one-minute reconciliation. Bounded work and elapsed-time guard
   * keep outages from creating unbounded provider fanout in a scheduled invocation. */
- async recover(): Promise<void> {
+ async recover(limit=3): Promise<void> {
    const start=this.clock();
    const rows=await this.db.prepare(`SELECT inquiry_id FROM checkout_lifecycles WHERE next_check_at<=?
-     ORDER BY next_check_at,approval_id LIMIT 3`).bind(start).all<{inquiry_id:string}>();
+     ORDER BY next_check_at,approval_id LIMIT ?`).bind(start,limit).all<{inquiry_id:string}>();
    for (const row of rows.results) { if (this.clock()-start>45_000) break; await this.run(row.inquiry_id); }
  }
 }

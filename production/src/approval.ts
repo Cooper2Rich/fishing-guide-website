@@ -101,8 +101,8 @@ export class Approvals {
  /** Bounded internal reconciliation also handles crashed/abandoned preparations.
   * Unknown results keep the allocation active even after the five minute lock.
   * Only verified terminal unpaid truth (or a never-dispatched operation) releases it. */
- async recover(now=this.clock()):Promise<ApprovalResult[]> {
-   const rows=(await this.db.prepare("SELECT * FROM approval_preparations WHERE state IN ('preparing','abandoning') AND lock_until_at<=? ORDER BY lock_until_at,id LIMIT 25").bind(now).all<Preparation>()).results;
+ async recover(now=this.clock(),limit=25):Promise<ApprovalResult[]> {
+   const rows=(await this.db.prepare("SELECT * FROM approval_preparations WHERE state IN ('preparing','abandoning') AND lock_until_at<=? ORDER BY lock_until_at,id LIMIT ?").bind(now,limit).all<Preparation>()).results;
    const results:ApprovalResult[]=[]; for(const row of rows) { try { results.push(await this.resume(row)); } catch { results.push('recovering'); } } return results;
  }
  async abandon(operation:string,actor:string,id:string):Promise<ApprovalResult> {

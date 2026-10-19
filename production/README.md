@@ -884,3 +884,41 @@ See [RECOVERY.md](RECOVERY.md) for bounded private R2 snapshots, conservative
 capacity reservations, isolated recovery, later deletion/payment replay and the
 owner-controlled off-provider exercise. Local proof does not activate providers
 or establish actual provider CPU/free-plan capacity.
+
+## Service status and circuit review (US-025)
+
+Both approved administrators can inspect `/guide/status` without JavaScript. It
+shows fresh/unknown/stale account measurements, configured warning/pause limits,
+reserved costs and backup headroom, bounded retained financial/outbox exceptions,
+last backup and all ten owner launch-gate categories. The protected account
+links lead to business dashboards; configuration never certifies owner approval.
+
+Pause a budget's affected **new work** from its native form. The reservation
+trigger repeats this circuit at authoritative atomic admission; unrelated budgets
+and existing financial recovery keep their own allowances. The circuit does not
+clear measurements, history, holds, original provider keys or reservations.
+Re-enable requires a current authenticated session, matching measurement and
+circuit versions, fresh trusted usage below the pause threshold and an atomic
+audit receipt. No UI accepts guessed usage or a zero reset. The existing trusted
+server-only `Capacity.measurementStatement` seam ingests provider/account usage;
+it retains reservations and rejects a changed version. Account provisioning and
+actual measurement ingestion remain owner setup gates. Expired reservations
+require individual reconciliation, never automatic release.
+
+Scheduled work uses one actual D1 preflight to choose a phase before heavy work.
+A due one-minute reminder takes priority; otherwise verified deposit facts own a
+populated tick except for a dedicated backup phase. Other phases rotate through
+backup/refund/checkout/preparation/maintenance/mail, one phase per invocation.
+Durable due queues retain postponed work and request handling still enforces the
+original deadline. Each query and every statement in a batch counts against a
+hard 50-statement scheduler ceiling; whole batches are refused before dispatch.
+Synthetic populated renewal measured 46 statements including preflight;
+final-window expiry/replacement measured 50; abandoned preparation rollback 41.
+The final-window path has no spare statement capacity. Larger histories, different
+provider outcomes or future SQL changes must be measured again. Existing unknown
+outcomes remain durable and cannot be converted into free capacity.
+
+These local results are not native Worker CPU measurements or a provider billing
+cap. All live capabilities remain disabled; actual account usage, free-plan CPU,
+provider and recovery proof remain US-028/029 gates. No automatic paid upgrade or
+out-of-band usage guarantee is implemented.

@@ -6,6 +6,8 @@ import { workspaceRoute } from './workspace-http.ts';
 import { staffRoute } from './staff-http.ts';
 import { bookingRoute, isBookingFormPath } from './booking-http.ts';
 import { recommendationRoute, isRecommendationFormPath } from './recommendation-http.ts';
+import { currentReadiness, CLOSED_READINESS } from './readiness.ts';
+import type { Readiness } from './readiness.ts';
 import { currentPrices } from './prices.ts';
 import { atomicDatabaseForD1 } from './storage/repositories.ts';
 import type { PriceVersion } from './domain/quotes.ts';
@@ -34,7 +36,9 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   if ((request.method === 'GET' || request.method === 'HEAD') && !path.startsWith('/api/')) {
     let prices: PriceVersion | null = null;
     try { if (env.DB && publicPricePaths.includes(path)) prices = await currentPrices(atomicDatabaseForD1(env.DB)); } catch { /* Static information and phone fallback remain readable. */ }
-    const page = renderPublicPage(path, env.APP_ENV === 'preview' && new URL(request.url).searchParams.get('demo') === '1', prices);
+    let readiness: Readiness = { id: CLOSED_READINESS, entries: [] };
+    try { if (env.DB && publicPricePaths.includes(path)) readiness = await currentReadiness(atomicDatabaseForD1(env.DB)); } catch { /* Seasonal fails closed. */ }
+    const page = renderPublicPage(path, env.APP_ENV === 'preview' && new URL(request.url).searchParams.get('demo') === '1', prices, readiness);
     if (page) return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     const asset = await env.ASSETS.fetch(request);
     if (asset.status !== 404) return asset;

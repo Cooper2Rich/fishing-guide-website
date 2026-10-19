@@ -54,7 +54,7 @@ test('seasonal content is call-only; exact rates and honest booking stages are s
   const seasonal = renderPublicPage('/about/seasonal-trips')!;
   const body = seasonal.match(/<main[\s\S]*?<\/main>/)?.[0] ?? '';
   assert.doesNotMatch(body, /href="\/book-a-trip\/(half-day|full-day)/);
-  assert.equal([...body.matchAll(/Call \(903\) 286-3878/g)].length, 2);
+  assert.equal([...body.matchAll(/Call Tyson/g)].length, 3);
   assert.match(body, /No full-day White Bass \/ Hybrids or seasonal trips on Purtis Creek/);
   for (const path of ['/book-a-trip', '/book-a-trip/half-day', '/book-a-trip/full-day']) {
     const html = renderPublicPage(path)!;

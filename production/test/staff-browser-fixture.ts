@@ -12,6 +12,7 @@ import { IDLE_AGE, requireRecent, requireTyson, StaffAuthError } from '../src/st
 import { staffEnv, staffFixture } from './staff-fixture.ts';
 import { renderPublicPage } from '../src/public-pages.ts';
 import { bookingRoute, isBookingFormPath } from '../src/booking-http.ts';
+import { currentReadiness } from '../src/readiness.ts';
 import { currentPrices } from '../src/prices.ts';
 import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
 
@@ -29,6 +30,7 @@ const server = createServer(async (incoming, outgoing) => {
     for await (const chunk of incoming) { size += chunk.length; if (size > 65536) throw new Error('Body bound.'); chunks.push(chunk); }
     const headers = new Headers();
     for (const [key, value] of Object.entries(incoming.headers)) if (typeof value === 'string') headers.set(key, value);
+    if (!url.pathname.startsWith('/guide')) headers.set('CF-Connecting-IP', '192.0.2.30');
     const request = new Request(url, { method: incoming.method ?? 'GET', headers, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
     let response: Response;
     if (url.pathname.startsWith('/__fixture/')) {
@@ -49,7 +51,7 @@ const server = createServer(async (incoming, outgoing) => {
         } catch (error) { response = new Response('Guard denied', { status: error instanceof StaffAuthError ? error.status : 503 }); }
       } else response = await workspaceRoute(request, env, deps) ?? await staffRoute(request, env, deps)
         ?? await bookingRoute(request, env, f.port, clock)
-        ?? new Response(renderPublicPage(url.pathname, false, await currentPrices(f.port)) ?? 'Fixture not found', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        ?? new Response(renderPublicPage(url.pathname, false, await currentPrices(f.port), await currentReadiness(f.port), clock) ?? 'Fixture not found', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       if (url.pathname === '/guide/login' && response.status === 200) {
         let body = await response.text();
         const nonce = /data-nonce="([a-f0-9]+)"/.exec(body)![1]!; const csrf = /data-csrf="([a-f0-9]+)"/.exec(body)![1]!;

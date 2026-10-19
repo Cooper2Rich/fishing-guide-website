@@ -507,3 +507,30 @@ replacement slots remain Tyson-only through their future complete workflows.
 All calendar routes use the existing administrator, Origin and session-bound CSRF
 guards; native forms need no JavaScript. Isolated D1 tests cover concurrent writes,
 adjacency, buffers, archive/manual protection, unknown expired outcomes and DST.
+
+### Seasonal readiness
+
+`/guide/services` provides three bounded service/lake configurations: crappie on
+Lake Athens and Cedar Creek (half/full day), and Cedar Creek White Bass / Hybrids
+(half day). Both approved administrators can view; only Tyson can save. Each open
+service requires inclusive actual dates and approach/equipment details. The empty
+migration pointer is closed. No real seasonal windows are seeded. Future windows
+allow requests for eligible future dates; expired, closed or unreadable readiness
+stays call-only. No hours are inferred.
+
+Migration `0008_service_readiness.sql` stores immutable versions and a current
+pointer. Tyson's actor, permission, from/to version and operation fingerprint are
+audited in the same CAS batch. Stale edits and storage failures preserve drafts.
+Public seasonal cards and native forms use the current policy and exact species
+rates. Customer estimate signatures bind seasonal version and selected date;
+changes require explicit review. Acceptance repeats current policy and guards the
+pointer in the same transaction as quota, inquiry, quote and outbox. Original
+seasonal details are retained and readable in protected request detail. Storage
+reservations include the actual serialized UTF-8 seasonal snapshot, JSON escapes
+and row overhead in addition to the base intake envelope.
+
+`currentServicePolicy` and `readinessContext` are the service eligibility seam for
+future approval work: pass current Chicago date and trip date, then guard the
+returned version in the eventual approval transaction. This story enables no
+approval or payment action. Synthetic dates/details exist only in offline tests
+and the disposable cryptographic browser fixture.

@@ -101,7 +101,7 @@ export function validateBooking(fields: Fields, context: ServiceContext & { toda
     equipment = gear === 'personal' ? 'personal' : 'provided';
     selection = Object.freeze({ kind: 'fishing', species, duration, lake, partySize: /^[1-4]$/.test(party) ? Number(party) : 0 }) as FishingSelection;
   }
-  Object.assign(errors, serviceErrors(selection, { date: preferredDate, seasonalWindows: context.seasonalWindows ?? [] }));
+  Object.assign(errors, serviceErrors(selection, { date: preferredDate, today: context.today, seasonalWindows: context.seasonalWindows ?? [] }));
   return result(inputs, errors, { contact: details, selection, preferredDate, equipment,
     equipmentNotes: equipment === 'personal' ? equipmentNotes : '', appointmentNotes });
 }

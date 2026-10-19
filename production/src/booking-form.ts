@@ -1,3 +1,4 @@
+import type { ServiceContext } from './domain/services.ts';
 import { layout } from './public-pages.ts';
 import type { FieldErrors, ServiceSelection } from './domain/services.ts';
 import type { QuoteBreakdown } from './domain/quotes.ts';
@@ -9,7 +10,7 @@ export function breakdownHtml(b: QuoteBreakdown): string {
   const selection = b.selection;
   const lakes: Record<string, string> = { 'lake-athens': 'Lake Athens', 'purtis-creek': 'Purtis Creek', 'cedar-creek': 'Cedar Creek', discussion: 'Discussion / no preference' };
   const service = selection.kind === 'electronics' ? 'Electronics set-up · Athens area'
-    : `Bass fishing · ${selection.duration === 'half-day' ? 'Half-day' : 'Full-day'} · ${lakes[selection.lake]} · ${selection.partySize} ${selection.partySize === 1 ? 'angler' : 'anglers'}`;
+    : `${selection.species === 'crappie' ? 'Crappie' : selection.species === 'white-bass-hybrids' ? 'White Bass / Hybrids' : 'Bass fishing'} · ${selection.duration === 'half-day' ? 'Half-day' : 'Full-day'} · ${lakes[selection.lake]} · ${selection.partySize} ${selection.partySize === 1 ? 'angler' : 'anglers'}`;
   return `<div class="quote-summary"><h2>Trip estimate</h2><p>${escapeHtml(service)}</p><dl><dt>Base service</dt><dd>${money(b.baseCents)}</dd><dt>Additional anglers (${b.additionalAnglers})</dt><dd>${money(b.surchargeCents)}</dd><dt>Estimated total · USD</dt><dd><strong>${money(b.totalCents)}</strong></dd><dt>Deposit after my approval</dt><dd>${money(b.depositCents)}</dd><dt>Remaining balance</dt><dd>${money(b.balanceCents)}</dd></dl><p>No payment is collected with this request.</p></div>`;
 }
 export function selectionFromInputs(inputs: Readonly<Record<string, string>>): ServiceSelection {
@@ -18,24 +19,33 @@ export function selectionFromInputs(inputs: Readonly<Record<string, string>>): S
 }
 
 export function bookingForm(path: string, inputs: Readonly<Record<string, string>>, errors: FieldErrors,
-  token: string, estimateToken: string, estimate?: QuoteBreakdown, notice = '', available = true): string {
+  token: string, estimateToken: string, estimate?: QuoteBreakdown, notice = '', available = true, context: ServiceContext = {}): string {
   const e = escapeHtml;
   const electronic = inputs.kind === 'electronics';
   const fieldError = (key: string) => errors[key] ? `<p class="field-error" id="${key}-error">${e(errors[key]!)}</p>` : '';
   const attrs = (key: string) => `id="${key}" name="${key}"${errors[key] ? ` aria-invalid="true" aria-describedby="${key}-error"` : ''}`;
   const input = (key: string, label: string, type: string, max: number, required = true) => `<div class="form-field"><label for="${key}">${label}${required ? ' (required)' : ''}</label><input ${attrs(key)} type="${type}" value="${e(inputs[key] ?? '')}" maxlength="${max}"${required ? ' required' : ''}>${fieldError(key)}</div>`;
   const area = (key: string, label: string) => `<div class="form-field"><label for="${key}">${label}</label><textarea ${attrs(key)} maxlength="2000" rows="3">${e(inputs[key] ?? '')}</textarea>${fieldError(key)}</div>`;
-  const select = (key: string, label: string, options: readonly (readonly [string, string])[]) => `<div class="form-field"><label for="${key}">${label}</label><select ${attrs(key)}>${options.map(([value, text]) => `<option value="${value}"${inputs[key] === value ? ' selected' : ''}${key === 'species' && value !== 'bass' ? ' disabled' : ''}>${text}</option>`).join('')}</select>${fieldError(key)}</div>`;
+  const seasonalAvailable = (species: string) => context.seasonalWindows?.some(window => window.species === species
+    && (inputs.lake === 'discussion' || !inputs.lake || window.lake === inputs.lake))
+    && !(species === 'white-bass-hybrids' && inputs.duration === 'full-day');
+  const disabledOption = (key: string, value: string) => key === 'species' && value !== 'bass' ? !seasonalAvailable(value)
+    : key === 'duration' ? value === 'full-day' && inputs.species === 'white-bass-hybrids'
+      : key === 'lake' && value !== 'discussion' && inputs.species !== 'bass'
+        && !context.seasonalWindows?.some(window => window.species === inputs.species && window.lake === value);
+  const select = (key: string, label: string, options: readonly (readonly [string, string])[]) => `<div class="form-field"><label for="${key}">${label}</label><select ${attrs(key)}>${options.map(([value, text]) => `<option value="${value}"${inputs[key] === value ? ' selected' : ''}${disabledOption(key, value) ? ' disabled' : ''}>${text}</option>`).join('')}</select>${fieldError(key)}</div>`;
   const hidden = (key: string, value: string) => `<input type="hidden" name="${key}" value="${e(value)}">`;
   const errorList = Object.entries(errors).length ? `<div class="form-notice" role="alert"><h2>Check your request</h2><ul>${Object.entries(errors).map(([key, value]) => `<li><a href="#${key}">${e(value)}</a></li>`).join('')}</ul></div>` : '';
-  const fishing = select('species', 'Experience', [['bass', 'Bass fishing'], ['crappie', 'Crappie · call-only; not configured'], ['white-bass-hybrids', 'White Bass / Hybrids · call-only; not configured']])
+  const fishing = select('species', 'Experience', [['bass', 'Bass fishing'], ['crappie', seasonalAvailable('crappie') ? 'Crappie · seasonal dates below' : 'Crappie · call-only'], ['white-bass-hybrids', seasonalAvailable('white-bass-hybrids') ? 'White Bass / Hybrids · seasonal dates below' : 'White Bass / Hybrids · call-only']])
     + select('duration', 'Trip package', [['half-day', 'Half-day'], ['full-day', 'Full-day']])
     + select('lake', 'Lake or discussion preference', [['discussion', 'Discussion / no preference'], ['lake-athens', 'Lake Athens'], ['purtis-creek', 'Purtis Creek'], ['cedar-creek', 'Cedar Creek']])
     + select('partySize', 'Anglers', [['1', '1 angler'], ['2', '2 anglers'], ['3', '3 anglers'], ['4', '4 anglers']])
-    + select('equipment', 'Gear arrangements', [['provided', 'Use provided rods, tackle and artificial lures'], ['personal', 'Request permission to bring personal equipment']])
+    + select('equipment', 'Gear arrangements', [['provided', inputs.species === 'bass' ? 'Use provided rods, tackle and artificial lures' : 'Use equipment in current seasonal arrangements'], ['personal', 'Request permission to bring personal equipment']])
     + `<p>For personal gear, describe what you want to bring below. I must approve it before it comes aboard.</p>`
     + area('equipmentNotes', 'Personal equipment details (used only for personal gear)');
-  const body = `<section class="page-heading container"><p class="eyebrow">YOUR NEXT GOOD DAY</p><h1>${electronic ? 'Electronics set-up.' : 'Request a fishing trip.'}</h1><p class="page-description">${electronic ? 'Your boat. Your electronics. A personal Athens-area appointment.' : 'Bass fishing on Lake Athens, Purtis Creek or Cedar Creek.'}</p></section>
+  const seasonal = inputs.species !== 'bass' && !electronic;
+  const details = seasonal ? (context.seasonalWindows ?? []).filter(w => w.species === inputs.species && (inputs.lake === 'discussion' || w.lake === inputs.lake)).map(w => `<div class="content-rule"><h2>Current seasonal arrangements</h2><p>${e(w.lake === 'lake-athens' ? 'Lake Athens' : 'Cedar Creek')}: ${e(w.startsOn)} through ${e(w.endsOn)} (inclusive).</p><p>Approach: ${e(w.approach)}</p><p>Equipment: ${e(w.equipment)}</p></div>`).join('') : '';
+  const body = `<section class="page-heading container"><p class="eyebrow">YOUR NEXT GOOD DAY</p><h1>${electronic ? 'Electronics set-up.' : 'Request a fishing trip.'}</h1><p class="page-description">${electronic ? 'Your boat. Your electronics. A personal Athens-area appointment.' : 'Choose an eligible experience, lake and date. Seasonal trips use the current dates and arrangements below.'}</p></section>
     ${notice || errorList ? `<section class="container">${notice ? `<div class="form-notice" role="status">${e(notice)}</div>` : ''}${errorList}</section>` : ''}
     <section class="container request-layout"><div>
     <form action="${e(path)}" method="post" novalidate>${hidden('intent', token)}${hidden('estimate', estimateToken)}${hidden('kind', inputs.kind ?? 'fishing')}
@@ -45,7 +55,7 @@ export function bookingForm(path: string, inputs: Readonly<Record<string, string
     ${electronic ? area('appointmentNotes', 'Boat, electronics makes/models and Athens-area meeting notes (optional)') : ''}${area('notes', 'Other notes (optional)')}
     <div class="button-row"><button class="button button-secondary" type="submit" name="action" value="estimate">Update estimate</button><button class="button button-primary" type="submit" name="action" value="submit"${!available || !estimate ? ' disabled' : ''}>Send request</button></div>
     <p>Changing the service or angler count requires reviewing an updated estimate before sending.</p></form></div>
-    <aside>${estimate ? breakdownHtml(estimate) : '<h2>Estimate unavailable</h2><p>Correct the service selection, or call me about seasonal trips.</p>'}<div class="content-rule"><h2>Before your trip</h2><p>${electronic ? 'Have your boat and electronics information ready. I’ll agree the meeting point, equipment and appointment length with you.' : 'Rods, tackle and artificial lures are provided for bass fishing. Bring water, your required fishing license, weather-appropriate clothing and sun protection. Optional snacks should fit inside a gallon-sized Ziploc bag. Purtis Creek state-park license exceptions depend on the final destination; confirm current rules with me.'}</p></div><div class="content-rule"><h2>A request is the beginning.</h2><p>Request received → Tyson approval → $75 deposit → confirmed reservation. I confirm the exact hours, destination, gear and meeting point. This request does not reserve a date. You’ll see a receipt here; no email is sent to you at this stage.</p><a href="tel:+19032863878">Call Tyson at (903) 286-3878</a></div></aside></section>`;
+    <aside>${details}${estimate ? breakdownHtml(estimate) : '<h2>Estimate unavailable</h2><p>Correct the service selection, or call me about seasonal trips.</p>'}<div class="content-rule"><h2>Before your trip</h2><p>${electronic ? 'Have your boat and electronics information ready. I’ll agree the meeting point, equipment and appointment length with you.' : `${seasonal ? inputs.species === 'crappie' ? 'Crappie uses live bait over brush piles; rods and live bait included, with limited instruction. Review the current equipment details above.' : 'Review the current seasonal approach and equipment details above.' : 'Rods, tackle and artificial lures are provided for bass fishing.'} Bring water, your required fishing license, weather-appropriate clothing and sun protection. Optional snacks should fit inside a gallon-sized Ziploc bag. Purtis Creek state-park license exceptions depend on the final destination; confirm current rules with me.`}</p></div><div class="content-rule"><h2>A request is the beginning.</h2><p>Request received → Tyson approval → $75 deposit → confirmed reservation. I confirm the exact hours, destination, gear and meeting point. This request does not reserve a date. You’ll see a receipt here; no email is sent to you at this stage.</p><a href="tel:+19032863878">Call Tyson at (903) 286-3878</a></div></aside></section>`;
   return layout(path, electronic ? 'Electronics request' : 'Fishing request', body);
 }
 

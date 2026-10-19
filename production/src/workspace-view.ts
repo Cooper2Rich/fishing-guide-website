@@ -9,7 +9,7 @@ import { formatUsd as money } from './domain/money.ts';
 export const escapeWorkspace = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const e = escapeWorkspace;
 export const recordPath = (id: string) => `/guide/requests/${encodeURIComponent(id)}`;
-const areaLinks = [['/guide/requests', 'Requests'], ['/guide/calendar', 'Calendar'], ['/guide/prices', 'Trip prices'], ['/guide/testimonials', 'Testimonials'], ['/guide/history', 'History/Exports'], ['/guide/status', 'Service status']] as const;
+const areaLinks = [['/guide/requests', 'Requests'], ['/guide/calendar', 'Calendar'], ['/guide/prices', 'Trip prices'], ['/guide/testimonials', 'Testimonials'], ['/guide/history', 'History/Exports'], ['/guide/services', 'Seasonal readiness'], ['/guide/status', 'Service status']] as const;
 const providers = [['SQUARE_DASHBOARD_URL', 'Square'], ['PRINTFUL_DASHBOARD_URL', 'Printful'], ['STRIPE_DASHBOARD_URL', 'Stripe']] as const;
 export function configuredDashboards(env: RuntimeEnv): string {
   return providers.map(([key, label]) => {
@@ -56,6 +56,12 @@ export function readableDetails(raw: string): string {
   const details = parsedObject(raw); if (!details) return '<p>Submitted details could not be displayed. The original record is retained; contact the customer to review arrangements.</p>';
   const selection = object(details.selection);
   const items: [string, unknown][] = [['Recommended lake', details.water], ['Lake / nearby town', details.otherWater], ['Experience', selection.species], ['Lake', selection.lake], ['Package', selection.duration], ['Anglers', selection.partySize], ['Meeting area', selection.location], ['Preferred date', details.preferredDate], ['Gear arrangement', details.equipment], ['Personal equipment details', details.equipmentNotes], ['Boat, electronics and appointment details', details.appointmentNotes]];
+  const seasonal = object(details.seasonalReadiness);
+  if (typeof seasonal.version === 'string') items.push(['Original seasonal version', seasonal.version]);
+  if (Array.isArray(seasonal.windows)) for (const [index, rawWindow] of seasonal.windows.slice(0, 3).entries()) {
+    const window = object(rawWindow); const prefix = `Original season ${index + 1}`;
+    items.push([`${prefix} lake`, window.lake], [`${prefix} first eligible date`, window.startsOn], [`${prefix} last eligible date`, window.endsOn], [`${prefix} approach`, window.approach], [`${prefix} equipment`, window.equipment]);
+  }
   const populated = items.filter(([, value]) => shown(value));
   return populated.length ? `<dl class="workspace-details">${populated.map(([label, value]) => `<dt>${label}</dt><dd class="workspace-copy">${e(shown(value))}</dd>`).join('')}</dl>` : '<p>No additional submitted arrangements are recorded.</p>';
 }

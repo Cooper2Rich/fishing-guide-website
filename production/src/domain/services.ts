@@ -12,7 +12,7 @@ export type SeasonalWindow = Readonly<{
   species: Exclude<Species, 'bass'>; lake: Lake;
   startsOn: string; endsOn: string; approach: string; equipment: string;
 }>;
-export type ServiceContext = Readonly<{ date?: string; seasonalWindows?: readonly SeasonalWindow[] }>;
+export type ServiceContext = Readonly<{ date?: string; today?: string; seasonalWindows?: readonly SeasonalWindow[] }>;
 
 export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -58,7 +58,7 @@ export function serviceErrors(selection: ServiceSelection, context: ServiceConte
         && compatible(window.species, window.lake)
         && (selection.lake === 'discussion' || selection.lake === window.lake)
         && isCalendarDate(window.startsOn) && isCalendarDate(window.endsOn)
-        && window.startsOn <= window.endsOn && window.startsOn <= date && date <= window.endsOn
+        && window.startsOn <= window.endsOn && (!context.today || window.endsOn >= context.today) && window.startsOn <= date && date <= window.endsOn
         && typeof window.approach === 'string' && window.approach.trim().length > 0 && window.approach.length <= 2000
         && typeof window.equipment === 'string' && window.equipment.trim().length > 0 && window.equipment.length <= 2000);
     if (!ready) errors.species = 'This seasonal service is call-only until Tyson configures dates, approach and equipment for this lake.';

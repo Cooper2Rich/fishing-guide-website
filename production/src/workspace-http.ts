@@ -1,6 +1,6 @@
 import type { RuntimeEnv } from './env.ts';
 import type { AuthDependencies } from './staff-auth.ts';
-import { requireAdmin, staffSetup, StaffAuthError } from './staff-auth.ts';
+import { requireAdmin, requireTyson, staffSetup, StaffAuthError } from './staff-auth.ts';
 import { boundedFields } from './intake-http.ts';
 import { Repositories } from './storage/repositories.ts';
 import type { InquiryRow } from './storage/records.ts';
@@ -8,6 +8,8 @@ import { detailBody, listBody, recordPath, workspacePage } from './workspace-vie
 import { saveWorkspaceEdit, workspaceEdit, workspaceFilter, workspaceList, workspaceRecord } from './workspace-store.ts';
 import { currentPrices, priceEdit, savePrices } from './prices.ts';
 import { priceBody } from './prices-view.ts';
+import { currentReadiness, readinessEdit, saveReadiness } from './readiness.ts';
+import { readinessBody } from './readiness-view.ts';
 import { calendarWorkspace } from './calendar-http.ts';
 
 const areas: Record<string, string> = { '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
@@ -21,6 +23,22 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     const actor = await requireAdmin(request, env, fields.csrf, deps); const { db } = await staffSetup(env, deps);
     const page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status);
     if (path === '/guide/calendar' || path.startsWith('/guide/calendar/')) return await calendarWorkspace(request, db, actor, deps.now ?? Date.now(), fields, page);
+    if (path === '/guide/services') {
+      if (!['GET', 'HEAD', 'POST'].includes(request.method)) return page('Method unavailable', '<p>Use the visible service form.</p>', 405);
+      if (request.method === 'POST') await requireTyson(request, env, fields.csrf, deps);
+      let readiness;
+      try { readiness = await currentReadiness(db); } catch { return page('Seasonal readiness', readinessBody(null, actor.csrf, actor.role === 'tyson', deps.now ?? Date.now(), fields, 'Current readiness is unavailable. Your draft is preserved; reload and review before saving.'), 503); }
+      let error = ''; let status = 200;
+      if (request.method === 'POST') {
+        try {
+          const result = await saveReadiness(db, actor.id, readinessEdit(fields), deps.now ?? Date.now());
+          if (result === 'saved') return new Response(null, { status: 303, headers: { Location: '/guide/services' } });
+          status = 409; error = result === 'stale' ? 'Tyson changed the service configuration in another session. Review current settings before saving again.' : 'This operation key was used for a different edit. Reload and review.';
+        } catch (failure) { status = failure instanceof RangeError ? 400 : 503; error = failure instanceof RangeError ? failure.message : 'The save could not be verified. Your draft is preserved; reload and review before retrying.'; }
+        try { readiness = await currentReadiness(db); } catch { status = 503; error += ' Current settings could not be refreshed; the last successful read is shown.'; }
+      }
+      return page('Seasonal readiness', readinessBody(readiness, actor.csrf, actor.role === 'tyson', deps.now ?? Date.now(), fields, error), status);
+    }
     if (path === '/guide' && ['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 303, headers: { Location: '/guide/requests' } });
     const detail = /^\/guide\/requests\/([^/]+)$/.exec(path);
     if (!['GET', 'HEAD'].includes(request.method) && !((detail || path === '/guide/prices') && request.method === 'POST')) return page('Method unavailable', '<p>Use the visible workspace forms.</p>', 405);
@@ -38,7 +56,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
       }
       return page('Trip prices', priceBody(prices, actor.csrf, fields, error), status);
     }
-    if (areas[path]) return page(areas[path]!, '<p>This workspace area is not available yet. No changes can be made here.</p><p><a href="/guide/requests">Return to Requests</a></p>');
+    if (areas[path]) return page(areas[path]!, '<p><a href="/guide/services">Seasonal readiness</a></p><p>This workspace area is not available yet. No changes can be made here.</p><p><a href="/guide/requests">Return to Requests</a></p>');
     if (path === '/guide/requests' || path === '/guide/history') {
       const filter = workspaceFilter(url.searchParams, path === '/guide/history');
       return page(path === '/guide/history' ? 'History/Exports' : 'Requests', listBody(await workspaceList(db, filter), filter, path));

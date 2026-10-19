@@ -60,7 +60,7 @@ test('current pointer ignores timestamp order and orphan versions; public rates 
   assert.equal((await currentPrices(f.port)).id, edit.prices.id);
   const html = renderPublicPage('/faq', false, await currentPrices(f.port))!;
   for (const amount of ['$321.45', '$401.57', '$531.79', '$678.90', '$345.67', '$789.01', '$456.78', '$234.56']) assert.ok(html.includes(amount), amount);
-  const seasonal = renderPublicPage('/about/seasonal-trips', false, edit.prices)!; assert.match(seasonal, /<strong>\$345.67<\/strong>/); assert.match(seasonal, /<strong>\$789.01<\/strong>/);
+  const seasonal = renderPublicPage('/about/seasonal-trips', false, edit.prices)!; assert.match(seasonal, /<td>\$345.67<\/td>/); assert.match(seasonal, /<td>\$789.01<\/td>/);
   for (const path of publicPaths) {
     const unavailable = renderPublicPage(path, false, null)!;
     assert.doesNotMatch(unavailable, /\$(?:200|300|375|500|650|725|850)(?!\d)/, path);
@@ -84,5 +84,5 @@ test('Worker never reads D1 for assets, unknown paths or unaffected static pages
   for (const path of ['/assets/public.css', '/assets/lake-athens.jpg', '/unknown-path', '/about', '/merch', '/lakes']) await worker.fetch(new Request(`https://preview.invalid${path}`), env);
   assert.equal(reads, 0);
   const response = await worker.fetch(new Request('https://preview.invalid/book-a-trip'), env); assert.equal(response.status, 200);
-  const html = await response.text(); assert.equal(reads, 1); assert.match(html, /Current trip rates are unavailable/); assert.match(html, /Choose your trip/); assert.doesNotMatch(html, /\$300/);
+  const html = await response.text(); assert.equal(reads, 2); assert.match(html, /Current trip rates are unavailable/); assert.match(html, /Choose your trip/); assert.doesNotMatch(html, /\$300/);
 });

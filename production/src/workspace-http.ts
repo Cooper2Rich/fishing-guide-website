@@ -20,6 +20,7 @@ import { paymentControls,unavailablePaymentDraft } from './payment-view.ts';
 import { phoneDraftRoute } from './phone-http.ts';
 import { balanceEdit,recordBalance } from './balance.ts';
 import { staffChangeRoute } from './change-http.ts';
+import { changeMoneyRoute,changeMoneyControls } from './change-money-http.ts';
 
 const areas: Record<string, string> = { '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
 export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}, approvalStripe?: Stripe): Promise<Response | null> {
@@ -31,8 +32,10 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if (request.method === 'POST') { try { fields = await boundedFields(request); } catch { throw new StaffAuthError(400); } }
     const actor = await requireAdmin(request, env, fields.csrf, deps); const { db } = await staffSetup(env, deps);
     const page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status);
+    const moneyAction=/^\/guide\/requests\/([^/]+)\/changes\/resolve(?:\/(review|progress))?$/.exec(path);
+    if(moneyAction)return await changeMoneyRoute(request,db,approvalStripe??new Stripe(stripeConfig(env)),actor,decodeURIComponent(moneyAction[1]!),fields,deps.now??Date.now(),moneyAction[2]??'',page);
     const changeAction=/^\/guide\/requests\/([^/]+)\/changes(\/personal)?$/.exec(path);
-    if(changeAction){const id=decodeURIComponent(changeAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await staffChangeRoute(request,db,actor,id,fields,deps.now??Date.now(),page,Boolean(changeAction[2]));}
+    if(changeAction){const id=decodeURIComponent(changeAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await staffChangeRoute(request,db,actor,id,fields,deps.now??Date.now(),page,Boolean(changeAction[2]),await changeMoneyControls(db,id,actor));}
     if(path==='/guide/phone')return await phoneDraftRoute(request,db,actor,fields,deps.now??Date.now(),page);
     const phoneAction=/^\/guide\/requests\/([^/]+)\/phone-confirm$/.exec(path);
     if(phoneAction){const id=decodeURIComponent(phoneAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await approvalRoute(request,db,env,actor,id,fields,deps.now??Date.now(),page,approvalStripe,deps.now===undefined?Date.now:()=>deps.now!,true);}

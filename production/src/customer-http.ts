@@ -10,7 +10,7 @@ import { CheckoutLifecycle } from './checkout-lifecycle.ts';
 import { Stripe, stripeConfig } from './stripe.ts';
 import { balanceSummary } from './balance.ts';
 import { changeHistory,submitChange } from './changes.ts';
-import { changeForm,changeHistoryBody,preservedChangeDraft } from './change-view.ts';
+import { changeForm,changeHistoryBody,preservedChangeDraft,changeFinancialProgress } from './change-view.ts';
 
 export const customerCookieName = (scope: CustomerScope) => scope === 'full-record' ? '__Secure-trip-full' : '__Secure-trip-payment';
 export const customerCookie = (scope: CustomerScope, token: string, seconds: number) => `${customerCookieName(scope)}=${token}; Path=/private/${scope === 'full-record' ? 'full' : 'payment'}/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`;
@@ -62,7 +62,7 @@ export async function customerRoute(request: Request, env: RuntimeEnv, dbPort?: 
     const access = await customerSession(db, token, id, scope, now);
     if(!access)return customerEntry(scope,id,Boolean(token));
     const csrf=await customerCsrf(secret,token);
-    const changes=scope==='full-record'?changeHistoryBody(await changeHistory(db,id))+changeForm(access,csrf,customerPath(scope,id)+'/changes'):'';
+    const changes=scope==='full-record'?await changeFinancialProgress(db,id)+changeHistoryBody(await changeHistory(db,id))+changeForm(access,csrf,customerPath(scope,id)+'/changes'):'';
     return customerRecord(scope,id,access,csrf,Boolean(checkoutStripe?.config??stripeConfig(env)),await balanceSummary(db,id),changes);
   } catch { return denied(); }
 }

@@ -29,8 +29,8 @@ export async function recordBalance(db:AtomicDatabase,id:string,actor:string,edi
    WHERE i.id=? AND a.id=? AND a.revision=(SELECT MAX(revision) FROM approvals WHERE inquiry_id=i.id)
    AND i.business_state IN ('confirmed','completed','no-show') AND ?>=a.created_at
    AND (a.mode='phone' OR r.approval_id IS NOT NULL)
-   AND q.balance_cents=q.total_cents-7500 AND ?<=(CASE WHEN a.mode='phone' THEN q.total_cents ELSE q.balance_cents END)-COALESCE((SELECT SUM(p.amount_cents)
-    FROM payments p JOIN offline_collections o ON o.payment_id=p.id WHERE o.approval_id=a.id AND p.kind='balance' AND p.state='succeeded'),0)
+   AND q.balance_cents=q.total_cents-7500 AND ?<=(q.total_cents-CASE WHEN EXISTS(SELECT 1 FROM credits c WHERE c.current_approval_id=a.id AND c.state='available' AND c.forfeited_at IS NULL) OR r.approval_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credits c WHERE c.original_payment_id=r.payment_id) THEN 7500 ELSE 0 END)-COALESCE((SELECT SUM(p.amount_cents)
+    FROM payments p JOIN offline_collections o ON o.payment_id=p.id WHERE p.inquiry_id=i.id AND p.kind='balance' AND p.state='succeeded'),0)
    AND EXISTS(SELECT 1 FROM administrators WHERE id=? AND enabled=1 AND role IN ('tyson','cooper'))
    AND NOT EXISTS(SELECT 1 FROM payments WHERE operation_key=?)`)
    .bind(key,key,edit.amount,edit.collected,now,id,edit.approval,edit.collected,edit.amount,actor,key),
@@ -46,11 +46,13 @@ export async function recordBalance(db:AtomicDatabase,id:string,actor:string,edi
  const receipt=await db.prepare('SELECT fingerprint FROM offline_collections WHERE payment_id=?').bind(key).first<{fingerprint:string}>();
  return receipt?receipt.fingerprint===fingerprint?'saved':'conflict':'stale';
 }
-export type BalanceSummary={approval_id:string;mode:'online'|'phone';business_state:string;total_cents:number;balance_cents:number;deposit_paid:number;collected:number};
+export type BalanceSummary={approval_id:string;mode:'online'|'phone';business_state:string;total_cents:number;balance_cents:number;deposit_paid:number;collected:number;transferred?:number;original_deadline?:number|null};
 export async function balanceSummary(db:AtomicDatabase,id:string):Promise<BalanceSummary|null> {
- return db.prepare(`SELECT a.id approval_id,a.mode,i.business_state,q.total_cents,CASE WHEN a.mode='phone' THEN q.total_cents ELSE q.balance_cents END balance_cents,
-   EXISTS(SELECT 1 FROM deposit_confirmations WHERE approval_id=a.id) deposit_paid,
+ return db.prepare(`SELECT a.id approval_id,a.mode,i.business_state,q.total_cents,q.total_cents-CASE WHEN EXISTS(SELECT 1 FROM credits c WHERE c.current_approval_id=a.id AND c.state='available' AND c.forfeited_at IS NULL) OR EXISTS(SELECT 1 FROM deposit_confirmations d WHERE d.approval_id=a.id AND NOT EXISTS(SELECT 1 FROM credits c WHERE c.original_payment_id=d.payment_id)) THEN 7500 ELSE 0 END balance_cents,
+   (EXISTS(SELECT 1 FROM credits c WHERE c.current_approval_id=a.id AND c.state='available' AND c.forfeited_at IS NULL) OR EXISTS(SELECT 1 FROM deposit_confirmations d WHERE d.approval_id=a.id AND NOT EXISTS(SELECT 1 FROM credits c WHERE c.original_payment_id=d.payment_id))) deposit_paid,
+   EXISTS(SELECT 1 FROM credits c JOIN deposit_confirmations d ON d.payment_id=c.original_payment_id WHERE c.current_approval_id=a.id AND d.approval_id<>a.id) transferred,
+   (SELECT original.booking_deadline_at FROM credits c JOIN deposit_confirmations d ON d.payment_id=c.original_payment_id JOIN approvals original ON original.id=d.approval_id WHERE c.current_approval_id=a.id) original_deadline,
    COALESCE((SELECT SUM(p.amount_cents) FROM payments p JOIN offline_collections o ON o.payment_id=p.id
-     WHERE o.approval_id=a.id AND p.state='succeeded'),0) collected
+     WHERE p.inquiry_id=i.id AND p.state='succeeded'),0) collected
    FROM approvals a JOIN inquiries i ON i.id=a.inquiry_id JOIN quotes q ON q.id=a.quote_id WHERE a.inquiry_id=? ORDER BY a.revision DESC LIMIT 1`).bind(id).first<BalanceSummary>();
 }

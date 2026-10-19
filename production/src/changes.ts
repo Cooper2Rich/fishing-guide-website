@@ -65,7 +65,7 @@ export async function submitChange(db:AtomicDatabase,id:string,actor:ChangeActor
  const fingerprint=await hashToken(JSON.stringify({id,actor:binding,scope:actor.kind,approval:fields.approval,version:fields.version,kind,reason,proposed,choice,received:actor.kind==='staff'?fields.received:null}));
  const old=await oldReceipt(db,key,fingerprint);if(old)return old;
  const access=await approvedAccess(db,id);const guide=access?await currentGuideCancellation(db,id,access.approval.id):null;
- if(!access || access.approval.id!==fields.approval || String(access.inquiry.version)!==fields.version || access.inquiry.business_state==='expired-unpaid' || access.inquiry.business_state==='cancelled'&&(!guide||kind==='guide-cancel'))throw new RangeError('The approval or trip state changed. Review the current trip before submitting.');
+ if(!access || access.approval.id!==fields.approval || String(access.inquiry.version)!==fields.version || access.inquiry.business_state==='expired-unpaid' || access.inquiry.business_state==='cancelled'&&!guide&&kind!=='guide-cancel')throw new RangeError('The approval or trip state changed. Review the current trip before submitting.');
  const received=actor.kind==='customer'?now:phoneReceipt(fields.received??'',now);
  const policy=changePolicy(kind,access.approval.start_at,received,Boolean(guide));
  if(policy!=='guide-choice' && choice!=='undecided')throw new RangeError('Refund/transfer choice is available for a recorded Tyson cancellation.');
@@ -79,7 +79,7 @@ export async function submitChange(db:AtomicDatabase,id:string,actor:ChangeActor
   db.prepare(`INSERT INTO change_requests(id,inquiry_id,original_approval_id,kind,reason,proposed_details_json,state,eligibility_decision,operation_key,received_at,
    receipt_source,recorded_at,recorded_by,actor_binding,request_fingerprint,mutation_nonce,scheduled_start_at,guide_request_id,customer_choice)
    VALUES(CASE WHEN EXISTS(SELECT 1 FROM inquiries i JOIN approvals a ON a.inquiry_id=i.id WHERE i.id=? AND i.version=? AND a.id=? AND a.revision=(SELECT MAX(revision) FROM approvals WHERE inquiry_id=i.id)
-    AND i.business_state NOT IN ('requested','preparing-approval','expired-unpaid') AND (i.business_state<>'cancelled' OR (?<>'' AND ?<>'guide-cancel')) AND ${authorization}
+    AND i.business_state NOT IN ('requested','preparing-approval','expired-unpaid') AND (i.business_state<>'cancelled' OR ?<>'' OR ?='guide-cancel') AND ${authorization}
     AND COALESCE((SELECT id FROM change_requests WHERE inquiry_id=i.id AND original_approval_id=a.id AND kind='guide-cancel' AND eligibility_decision='guide-choice' AND received_at<a.start_at AND state NOT IN ('declined','withdrawn') ORDER BY received_at,id LIMIT 1),'')=?) THEN ? ELSE NULL END,?,?,?,?,?,'requested',?,?,?,?,?,?,?,?,?,?,?,?)
    ON CONFLICT(operation_key) DO UPDATE SET id=CASE WHEN request_fingerprint=excluded.request_fingerprint THEN id ELSE NULL END`)
    .bind(id,access.inquiry.version,access.approval.id,guide?.id??'',kind,...actorValues,guide?.id??'',key,id,access.approval.id,kind,reason,JSON.stringify({preferences:proposed}),policy,key,received,

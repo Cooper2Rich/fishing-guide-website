@@ -17,6 +17,7 @@ import { Approvals } from './approval.ts';
 import { Stripe, stripeConfig } from './stripe.ts';
 import { CheckoutLifecycle } from './checkout-lifecycle.ts';
 import { recoverDeposits } from './deposits.ts';
+import { recoverRefunds } from './change-money.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
@@ -61,6 +62,7 @@ export default {
     const config=stripeConfig(env); if(!config || !env.DB) return;
     const db=atomicDatabaseForD1(env.DB); const stripe=new Stripe(config);
     await recoverDeposits(db,Date.now());
+    await recoverRefunds(db,new Stripe(stripeConfig(env)),Date.now());
     await new CheckoutLifecycle(db,stripe).recover();
     await new Approvals(db,stripe,env.CUSTOMER_ACCESS_SECRET??'').recover();
   },

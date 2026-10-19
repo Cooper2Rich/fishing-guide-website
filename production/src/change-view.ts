@@ -2,6 +2,14 @@ import type { ApprovedAccess } from './customer-access.ts';
 import type { ChangeReceipt } from './changes.ts';
 import { escapeWorkspace as e, recordPath } from './workspace-view.ts';
 import { calendarDisplay } from './calendar-time.ts';
+import type { AtomicDatabase } from './storage/repositories.ts';
+
+export async function changeFinancialProgress(db:AtomicDatabase,id:string):Promise<string> {
+ const rows=(await db.prepare(`SELECT c.state,c.forfeited_at,r.state refund_state,original.start_at original_start,a.start_at current_start
+ FROM credits c JOIN approvals a ON a.id=c.current_approval_id JOIN deposit_confirmations d ON d.payment_id=c.original_payment_id JOIN approvals original ON original.id=d.approval_id
+ LEFT JOIN refunds r ON r.payment_id=c.original_payment_id WHERE c.source_inquiry_id=? ORDER BY c.updated_at DESC LIMIT 10`).bind(id).all<{state:string;forfeited_at:number|null;refund_state:string|null;original_start:number;current_start:number}>()).results;
+ return rows.length?`<h2>Deposit resolution progress</h2>${rows.map(r=>`<p>${r.forfeited_at?'Original $75 deposit forfeited under the recorded cancellation cutoff.':r.state==='refunded'?'Full $75 refund verified succeeded.':r.state==='refund-pending'?r.refund_state==='failed'?'Refund failed; the original deposit remains reserved for administrator reconciliation. Contact Tyson. No second refund or transfer has been issued.':'Full $75 refund pending verification. Submission is not a completed refund. The same deposit cannot also fund another reservation.':r.original_start!==r.current_start?'The original verified $75 deposit was transferred to this agreed schedule. Original payment and approval receipts remain stored.':'Outstanding verified $75 deposit credit retained. If this trip is cancelled without an agreed date, the credit remains refundable until your choice is resolved.'}</p>`).join('')}`:'';
+}
 
 export const POLICY_TEXT:Record<string,string>={
  'refund-eligible':'More than 48 hours: eligible for a full refund of the applicable $75 deposit, subject to review of actual payment records.',
@@ -29,7 +37,7 @@ export function changeForm(access:ApprovedAccess,csrf:string,action:string,staff
  const value=(k:string,fallback='')=>e(fields[k]??fallback);
  const option=(v:string,label:string)=>`<option value="${v}"${fields.kind===v?' selected':''}>${label}</option>`;
  return `${error?`<p role="alert" class="workspace-error">${e(error)}</p>`:''}<h2>${staff?'Record customer phone request':'Request a date change or cancellation'}</h2>
- <p>${staff?'Record the actual time the customer called, separately from this later entry. Only Tyson may record his own cancellation.':'Your receipt time is the server time when this request is saved. You cannot backdate a request. To record an earlier phone call, contact Tyson.'} No refund has been issued. New dates always need Tyson’s approval.</p>
+ <p>${staff?'Record the actual time the customer called, separately from this later entry. Only Tyson may record his own cancellation.':'Your receipt time is the server time when this request is saved. You cannot backdate a request. To record an earlier phone call, contact Tyson.'} This intake form does not issue a refund. New dates always need Tyson’s approval.</p>
  <form method="post" action="${e(action)}">${hidden('csrf',csrf)}${hidden('operation',fields.operation??crypto.randomUUID())}${hidden('approval',fields.approval??access.approval.id)}${hidden('version',fields.version??String(access.inquiry.version))}
  <div class="field"><label for="change-kind">Request</label><select name="kind" id="change-kind">${option('cancel','Customer cancellation')}${option('reschedule','Customer date change')}${staff&&tyson?option('guide-cancel','Tyson cancels — weather, safety or other reason'):''}</select></div>
  ${staff?`<div class="field"><label for="change-received">Actual phone / Tyson cancellation receipt (Chicago time, seconds and offset)</label><input id="change-received" name="received" type="text" value="${value('received')}" placeholder="2026-10-19T08:30:00-05:00" maxlength="25" required><p>Use -05:00 for CDT or -06:00 for CST. Ambiguous daylight-saving times require the actual offset. Future receipt times are rejected.</p></div>`:''}

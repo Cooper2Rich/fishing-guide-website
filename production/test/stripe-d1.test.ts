@@ -95,8 +95,9 @@ test('actual isolated D1 full refund operations recover one key and reject a sec
   await seedStripe(port);
   await db.prepare(`INSERT INTO payments(id,inquiry_id,checkout_id,provider,environment,provider_payment_id,operation_key,kind,amount_cents,currency,state,occurred_at,received_at)
     VALUES ('payment-synthetic','PAY-SAMPLE','pay-checkout','stripe','preview','pi_synthetic','payment-key','deposit',7500,'USD','succeeded',?,?)`).bind(now,now).run();
-  for (const id of ['refund-synthetic','refund-other']) await db.prepare(`INSERT INTO refunds(id,payment_id,operation_key,amount_cents,currency,state,requested_by,received_at)
+  for (const id of ['refund-synthetic']) await db.prepare(`INSERT INTO refunds(id,payment_id,operation_key,amount_cents,currency,state,requested_by,received_at)
     VALUES (?,'payment-synthetic',?,7500,'USD','pending','owner-fixture',?)`).bind(id,`key-${id}`,now).run();
+  await assert.rejects(()=>db.prepare("INSERT INTO refunds(id,payment_id,operation_key,amount_cents,currency,state,requested_by,received_at) VALUES('refund-other','payment-synthetic','key-refund-other',7500,'USD','pending','owner-fixture',?)" ).bind(now).run());
   let requests = 0; const bodies: string[] = [];
   const operations = new StripeOperations(port, new Stripe(STRIPE_CONFIG, async (_, init) => {
     requests++; bodies.push(String(init?.body));
@@ -111,7 +112,7 @@ test('actual isolated D1 full refund operations recover one key and reject a sec
   assert.equal((await db.prepare("SELECT state FROM refunds WHERE id='refund-synthetic'").first<{ state: string }>())!.state, 'pending');
   await db.prepare("UPDATE refunds SET provider_refund_id='re_synthetic' WHERE id='refund-synthetic'").run();
   const raw = JSON.stringify(stripeEvent('evt_refund', refundValue(), { type: 'refund.updated' }));
-  assert.equal(await receiveStripeEvent(port, raw, now), 'received');
+  assert.equal(await receiveStripeEvent(port, raw, now), 'processed');
   const invalid = JSON.stringify(stripeEvent('evt_wrong_refund', refundValue({ amount: 7499 }), { type: 'refund.updated' }));
   assert.equal(await receiveStripeEvent(port, invalid, now), 'failed');
   assert.equal((await db.prepare("SELECT state FROM refunds WHERE id='refund-synthetic'").first<{ state: string }>())!.state, 'pending');

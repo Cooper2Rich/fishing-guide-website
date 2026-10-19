@@ -3,6 +3,7 @@ import type { AtomicDatabase } from './storage/repositories.ts';
 import { atomicDatabaseForD1 } from './storage/repositories.ts';
 import { json } from './http.ts';
 import { depositStatements } from './deposits.ts';
+import { refundEventStatements } from './change-money.ts';
 import { boundedText, digest, object, opaque, refundResult, sessionResult, stripeConfig, StripeError, STRIPE_VERSION } from './stripe.ts';
 
 /** Authenticate exact raw UTF-8 bytes BEFORE JSON parsing or database access.
@@ -61,7 +62,7 @@ export async function receiveStripeEvent(db: AtomicDatabase, raw: string, now: n
           .bind(metadata.refund).first<{ id: string; provider_refund_id: string | null; amount_cents: number; currency: string;
             inquiry_id: string; provider_payment_id: string; environment: string; provider: string }>();
         if (!row || row.environment !== 'preview' || row.provider !== 'stripe' || row.amount_cents !== 7500 || row.currency !== 'USD'
-          || row.provider_refund_id !== value.id) throw new StripeError('mismatch');
+          || row.provider_refund_id !== null && row.provider_refund_id !== value.id) throw new StripeError('mismatch');
         const result = refundResult(value, row.provider_payment_id, row.inquiry_id, row.id);
         if (event.type === 'refund.failed' && result.status !== 'failed') throw new StripeError('mismatch');
         refund = row.id; verified = { kind: 'refund', booking: row.inquiry_id, refund: row.id, amount: 7500, currency: 'USD', ...result };
@@ -91,6 +92,7 @@ export async function receiveStripeEvent(db: AtomicDatabase, raw: string, now: n
       SELECT id,?,?,? FROM provider_events WHERE id=? AND payload_hash=? ON CONFLICT(event_id) DO NOTHING`)
       .bind(checkout, refund, JSON.stringify(verified), id, hash),
     ...depositStatements(db,id,now),
+    ...refundEventStatements(db,id,now),
   ]);
   const stored = await db.prepare('SELECT payload_hash,state FROM provider_events WHERE id=?').bind(id)
     .first<{ payload_hash: string; state: 'received' | 'processed' | 'failed' | 'ignored' }>();

@@ -1,6 +1,8 @@
 # Tyson Rich Outdoors demo
 
-For planning the live website, edit the new [Website Design PRD](docs/WEBSITE-DESIGN-PRD.md). It captures the current branding, first-person voice, pages, rates, customer journeys, guide workspace, and open launch decisions in product/design language. The earlier technical [PRD](docs/PRD.md) remains available as implementation history.
+The approved [Production Website PRD](docs/PRODUCTION-WEBSITE-PRD.md) and [production decision log](docs/PRODUCTION-DECISIONS.md) define the live website: TypeScript/Cloudflare, Google administrator access, Tyson-only slot approval, Stripe deposits, Resend email, Square/Printful merchandise and durable records. Tyson can choose each deposit deadline from **30 minutes to 3 days**. The client approved the PRD on October 18, 2026, completing the interview after 19 questions. It is ready for implementation with the documented setup/validation gates; production implementation has not started.
+
+The [Website Design PRD](docs/WEBSITE-DESIGN-PRD.md) preserves the demo's visual/content baseline. The earlier technical [PRD](docs/PRD.md) remains implementation history. The run instructions and behavior below describe the existing local Java demo.
 
 A locally runnable implementation of [the PRD](docs/PRD.md), built with HTML, local CSS, Java 21, and plain JavaScript. The modern responsive design uses the supplied logo, “Cast. Hook. Remember.” brand message, local Geist typography, real lake photography, and a guided inquiry flow. No JavaScript framework, database, or application dependencies are required. The name, logo, phone, Texas destinations, and prices were supplied by the client; Tyson’s personal story is pending.
 

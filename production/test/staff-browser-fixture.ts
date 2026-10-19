@@ -5,7 +5,9 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import { workspaceRoute } from '../src/workspace-http.ts';
-import { seedWorkspace } from './workspace-fixture.ts';
+import { seedCustomerAccess, CUSTOMER_SECRET } from './customer-fixture.ts';
+import { customerRoute } from '../src/customer-http.ts';
+import { FULL_AGE } from '../src/customer-access.ts';
 import { staffRoute } from '../src/staff-http.ts';
 import { secureResponse } from '../src/http.ts';
 import { IDLE_AGE, requireRecent, requireTyson, StaffAuthError } from '../src/staff-auth.ts';
@@ -16,8 +18,8 @@ import { currentReadiness } from '../src/readiness.ts';
 import { currentPrices } from '../src/prices.ts';
 import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
 
-const f = await staffFixture(Date.now()); let clock = Date.now(); let missing = false;
-await seedWorkspace(f.port, clock);
+const f = await staffFixture(Date.now()); let clock = Date.now(); let missing = false; let noScript = false;
+await seedCustomerAccess(f.port, clock);
 f.db.exec(localBudgetSql(clock, 0));
 let proof: unknown = null;
 const controls = () => `<h1>Offline authentication fixture</h1><p>Synthetic accounts and local public keys only. No provider calls.</p>
@@ -36,20 +38,23 @@ const server = createServer(async (incoming, outgoing) => {
     if (url.pathname.startsWith('/__fixture/')) {
       if (url.pathname === '/__fixture/expire') clock += IDLE_AGE;
       if (url.pathname === '/__fixture/missing') missing = true;
-      if (url.pathname === '/__fixture/ready') { missing = false; clock = Date.now(); }
+      if (url.pathname === '/__fixture/ready') { missing = false; noScript = false; clock = Date.now(); }
+      if (url.pathname === '/__fixture/no-script') noScript = true;
+      if (url.pathname === '/__fixture/customer-expire-full') clock += FULL_AGE;
+      if (url.pathname === '/__fixture/customer-expire-payment') clock += 3 * FULL_AGE;
       response = new Response(controls(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     } else if (url.pathname.startsWith('/assets/') && /^\/assets\/[a-zA-Z0-9_.-]+$/.test(url.pathname)) {
       const type = url.pathname.endsWith('.css') ? 'text/css' : url.pathname.endsWith('.woff2') ? 'font/woff2' : url.pathname.endsWith('.js') ? 'text/javascript' : 'image/jpeg';
       response = new Response(readFileSync(new NodeURL('../public' + url.pathname, import.meta.url)), { headers: { 'Content-Type': type } });
     } else {
-      const env = { ...(missing ? { ...staffEnv, GOOGLE_CLIENT_ID: '' } : staffEnv), INTAKE_SECRET: 'c'.repeat(64) }; const deps = { ...f.deps, now: clock };
+      const env = { ...(missing ? { ...staffEnv, GOOGLE_CLIENT_ID: '' } : staffEnv), INTAKE_SECRET: 'c'.repeat(64), CUSTOMER_ACCESS_SECRET: CUSTOMER_SECRET }; const deps = { ...f.deps, now: clock };
       if (incoming.method === 'POST') proof = { origin: headers.get('Origin'), site: headers.get('Sec-Fetch-Site'), referrer: headers.get('Referer'), path: url.pathname };
       if (url.pathname === '/fixture-tyson' || url.pathname === '/fixture-recent') {
         try {
           const actor = url.pathname === '/fixture-tyson' ? await requireTyson(request, env, '', deps) : await requireRecent(request, env, '', deps);
           response = new Response(`Guard accepted ${actor.role}`, { headers: { 'Content-Type': 'text/plain' } });
         } catch (error) { response = new Response('Guard denied', { status: error instanceof StaffAuthError ? error.status : 503 }); }
-      } else response = await workspaceRoute(request, env, deps) ?? await staffRoute(request, env, deps)
+      } else response = await customerRoute(request, env, f.port, clock) ?? await workspaceRoute(request, env, deps) ?? await staffRoute(request, env, deps)
         ?? await bookingRoute(request, env, f.port, clock)
         ?? new Response(renderPublicPage(url.pathname, false, await currentPrices(f.port), await currentReadiness(f.port), clock) ?? 'Fixture not found', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       if (url.pathname === '/guide/login' && response.status === 200) {
@@ -64,6 +69,9 @@ const server = createServer(async (incoming, outgoing) => {
         response = new Response(body, { status: response.status, headers: response.headers });
       }
       response = secureResponse(response, request, { nativeForm: isBookingFormPath(url.pathname) });
+      // Test-only browser verification: CSP actually blocks every script while
+      // preserving native forms and server-rendered substantive content.
+      if (noScript) response.headers.set('Content-Security-Policy', response.headers.get('Content-Security-Policy')!.replace("script-src 'self'", "script-src 'none'"));
     }
     const outputHeaders = Object.fromEntries(response.headers);
     outgoing.writeHead(response.status, { ...outputHeaders, 'set-cookie': response.headers.getSetCookie() });

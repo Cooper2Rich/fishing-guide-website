@@ -100,5 +100,6 @@ test('failed atomic save and subsequent storage reread preserve the entered draf
   }, batch: () => { failed = true; return Promise.reject(new Error('synthetic write outage')); } };
   const response = (await workspaceRoute(post(s.cookie, { csrf: s.csrf, action: 'follow-up', value: '<p>keep this failed draft</p>', version: '1', operation: crypto.randomUUID() }), staffEnv, { ...f.deps, db }))!;
   assert.equal(response.status, 503); const html = await response.text(); assert.match(html, /save could not be verified/); assert.match(html, /displayed values are from the last successful read/); assert.match(html, /&lt;p&gt;keep this failed draft&lt;\/p&gt;/);
+  assert.match(html, /Private link eligibility could not be verified/); assert.ok(!html.includes('Reissue full-record link'));
   assert.equal((await f.repositories.records('inquiries').get({ id: 'TRIP-SAMPLE' }))!.follow_up, '');
 });

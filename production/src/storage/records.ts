@@ -126,6 +126,8 @@ export interface Tables {
   administrators: AdministratorRow; sessions: SessionRow; inquiries: InquiryRow; price_versions: PriceVersionRow;
   quotes: QuoteRow; approvals: ApprovalRow; calendar_allocations: AllocationRow; checkout_attempts: CheckoutRow;
   private_access: AccessRow; provider_events: ProviderEventRow; payments: PaymentRow; refunds: RefundRow;
+  customer_link_issuances: { id: string; nonce: string; token_hash: string; approval_id: string; created_by: string | null; operation_key: string; key_version: 1 };
+  customer_sessions: { token_hash: string; access_hash: string; created_at: number; expires_at: number; revoked_at: number | null };
   credits: CreditRow; change_requests: ChangeRow; assets: AssetRow; content: ContentRow; square_cache: SquareCacheRow;
   outbox: OutboxRow; audit_entries: AuditRow; deletion_markers: DeletionRow; usage_budgets: BudgetRow;
   budget_reservations: ReservationRow; submission_counters: CounterRow; backup_manifests: BackupRow;

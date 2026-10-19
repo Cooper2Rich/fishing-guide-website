@@ -2,6 +2,8 @@
 # intake:local generates a random key in ignored .dev.vars.preview for offline forms.
 # Never use this blank example as a key or commit a generated value.
 INTAKE_SECRET=
+# Independent 32-byte random HMAC key; never store in D1/outbox/backups.
+CUSTOMER_ACCESS_SECRET=
 # Remains disabled until owner-approved two-account setup. No shared password.
 GOOGLE_AUTH_ENABLED=false
 GOOGLE_CLIENT_ID=

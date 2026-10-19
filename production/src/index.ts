@@ -3,6 +3,7 @@ import type { RuntimeEnv } from './env.ts';
 import { json, secureResponse } from './http.ts';
 import { publicRedirect, renderPublicPage, publicPricePaths } from './public-pages.ts';
 import { workspaceRoute } from './workspace-http.ts';
+import { customerRoute } from './customer-http.ts';
 import { staffRoute } from './staff-http.ts';
 import { bookingRoute, isBookingFormPath } from './booking-http.ts';
 import { recommendationRoute, isRecommendationFormPath } from './recommendation-http.ts';
@@ -18,6 +19,8 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   // Legacy public links carry no record data and retain their safe destinations.
   const legacy = ['GET', 'HEAD'].includes(request.method) ? publicRedirect(path) : undefined;
   if (legacy) return new Response(null, { status: 308, headers: { Location: legacy } });
+  const customer = await customerRoute(request, env);
+  if (customer) return customer;
   const workspace = await workspaceRoute(request, env);
   if (workspace) return workspace;
   const staff = await staffRoute(request, env);

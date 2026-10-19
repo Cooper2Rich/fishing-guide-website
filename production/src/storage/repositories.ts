@@ -36,6 +36,7 @@ export function atomicDatabaseForD1(db: D1Database): AtomicDatabase {
 const KEYS = {
   administrators: ['id'], sessions: ['token_hash'], inquiries: ['id'], price_versions: ['id'], quotes: ['id'],
   approvals: ['id'], calendar_allocations: ['id'], checkout_attempts: ['id'], private_access: ['token_hash'],
+  customer_link_issuances: ['id'], customer_sessions: ['token_hash'],
   provider_events: ['id'], payments: ['id'], refunds: ['id'], credits: ['id'], change_requests: ['id'],
   assets: ['id'], content: ['id'], square_cache: ['id'], outbox: ['id'], audit_entries: ['id'],
   deletion_markers: ['id'], usage_budgets: ['id'], budget_reservations: ['id'], submission_counters: ['id'],

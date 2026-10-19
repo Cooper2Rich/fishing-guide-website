@@ -534,3 +534,91 @@ future approval work: pass current Chicago date and trip date, then guard the
 returned version in the eventual approval transaction. This story enables no
 approval or payment action. Synthetic dates/details exist only in offline tests
 and the disposable cryptographic browser fixture.
+
+## Scoped customer access (US-012)
+
+Migration `0009_customer_access.sql` adds issuance metadata and customer sessions.
+Both administrators have reissue/revoke controls on previously approved trip
+records. Requested/preparing-approval records, including drafts with an approval
+row, cannot issue customer access. Full-record links expire 24 elapsed hours
+after issuance; cancelled/expired previously approved records remain eligible for
+full-record reissue. Payment links require the latest online approval, an unpaid
+awaiting-deposit record and its original unelapsed deadline (at most 72 hours).
+Successful deposit, cancellation, expiry, explicit revocation, a new approval or
+same-scope reissue invalidates payment access on every request. Reissue changes
+only access/audit records; it never changes approvals, quotes, calendar, checkout
+attempts or business state. No customer email, provider checkout or approval is
+implemented here. Expired provider attempts remain expired.
+
+Set `CUSTOMER_ACCESS_SECRET` to an independent cryptographically generated
+32-byte hex secret in an ignored local `.dev.vars.preview` or a Worker secret
+binding. Never use the example's empty value, reuse the intake secret, pass a key
+through a browser, or print a key. Missing configuration fails closed. The
+offline browser fixture supplies its own synthetic key only in process memory;
+it neither provisions real identities nor alters the main local database.
+
+Capabilities are 256-bit HMAC-SHA-256 PRF outputs over an independent random
+256-bit nonce plus immutable issuance ID, record, scope, approval and lifetimes.
+Only SHA-256 bearer digests enter `private_access`. `customer_link_issuances`
+stores the random **non-bearer** nonce and binding metadata; nonce disclosure
+alone cannot recover a bearer without the separate 256-bit server secret.
+Neither plaintext nor encrypted bearers/URLs are persisted. Keep that secret in
+separate access-controlled secret storage, outside D1/R2/database backups and
+exports. Treat issuance metadata as private; it must not enter public exports.
+Before rotating/recovering a key, revoke existing customer capabilities/sessions
+explicitly; do not assume changing the key alone revokes a previously issued
+bearer. Losing the key prevents reconstruction; use explicit revocation/reissue.
+
+`customerIssueStatements` is the internal future approval transaction seam:
+append its guarded statements after the approval/quote/business writes and before
+the initial outbox intent, in one atomic batch after successful initial provider
+provisioning. It has no public issuance endpoint. Store only opaque issuance IDs
+in `Outbox.enqueueStatement` payloads. Future mail rendering uses
+`reconstructCustomerLink` in process memory, with the original outbox/provider
+idempotency key; unchanged issuance metadata reconstructs an identical link and
+email body after a lost send response. Revalidate **both** full/payment issuance
+IDs before each initial-mail retry and suppress the entire obsolete initial
+email if either is expired/revoked or the booking is no longer awaiting deposit.
+Never replace an issuance during a send retry. Reissue operations bind the exact
+actor/record/scope/action; replay cannot revoke a later issuance. The write batch
+rechecks administrator enablement and current approved eligibility.
+
+Email links use `/private/full/<id>#<capability>` and a separate
+`/private/payment/<id>#<capability>`. Fragments never reach HTTP servers, access
+logs or Referer. The same-origin script scrubs browser history before posting
+the capability in a bounded form body, then redirects to the clean path. Without
+JavaScript the substantive entry page provides an explicit private-link paste
+form. Tokens in query strings are never accepted or reflected. All private HTML,
+errors and redirects receive no-store, noindex and no-referrer headers. Application
+errors do not log requests/exceptions. Before launch, disable edge/proxy/WAF/APM
+request/response body capture and cookie logging on `/private/*` and the protected
+admin link-result routes; never add analytics, session replay, URL/body tracing
+or mail-body logging to these routes. Token scrubbing is not permission to record
+POST bodies. Scrub query strings on these paths in any future observability
+pipeline, including invalid client-supplied query tokens.
+
+Secure HttpOnly SameSite=Lax cookies have separate full/payment names and narrow
+scope paths; Lax supports normal top-level navigation from an email client.
+Cookies contain only random 256-bit session material, never record/contact data.
+Sessions store hashes, bind a capability and expire no later than it, with an
+additional 24-hour session ceiling. Every read checks the capability's current
+revocation and business eligibility. At most five session rows are retained per
+capability; exchanges rotate older rows and clean at most 100 expired/revoked rows.
+Unsafe exchange/close/admin actions require verified same-origin evidence;
+session close and administrator actions additionally require bound CSRF tokens.
+GET/HEAD never issue/revoke capability/session access or change booking state.
+Payment HTML uses a strict approved-selection/money/time allowlist; full HTML
+adds only the customer's own contact/original submission. Staff follow-up,
+internal approval arrangements, audits, identities and provider details are never
+serialized to guest pages. Invalid, mismatched, revoked and expired access share
+the same safe next-step response without disclosing record existence.
+
+Verification: `node --test test/customer-access.test.ts test/customer-d1.test.ts`
+from `production/`; then `npm --prefix production run check` from the repo root.
+The D1 test uses `persist:false`, `remoteBindings:false`, `envFiles:[]`, all
+migrations, synthetic records and no provider calls. For browser verification,
+run `node production/test/staff-browser-fixture.ts` on disposable port 8788,
+sign in using the existing offline RSA/nonce verifier, and use the real protected
+record controls. `/__fixture/customer-expire-full` and
+`/__fixture/customer-expire-payment` advance only this disposable fixture's clock;
+they are never part of the Worker bundle or runtime configuration.

@@ -55,8 +55,10 @@ function allocation(overrides: Partial<AllocationRow> = {}): AllocationRow {
 test('versioned schema has all core records and valid foreign keys from empty SQLite', t => {
   const f = fixture(); t.after(f.close);
   const tables = f.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name);
-  assert.equal(tables.length, 28);
+  assert.equal(tables.length, 29);
   assert.ok(tables.includes('staff_login_challenges'));
+  assert.ok(tables.includes('current_prices'));
+  assert.deepEqual({ ...f.db.prepare('SELECT * FROM current_prices').get() }, { singleton: 1, price_version_id: null });
   assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(), []);
   assert.equal(f.db.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
 });

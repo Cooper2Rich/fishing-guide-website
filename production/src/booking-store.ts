@@ -1,10 +1,10 @@
-import { createPriceVersion, INITIAL_PRICES } from './domain/quotes.ts';
-import type { PriceVersion, RequestQuote } from './domain/quotes.ts';
+import { INITIAL_PRICES } from './domain/quotes.ts';
+import type { RequestQuote } from './domain/quotes.ts';
 import type { BookingInput } from './domain/validation.ts';
 import { Capacity, DAY, SubmissionQuota } from './storage/capacity.ts';
 import { Outbox } from './storage/outbox.ts';
 import type { AtomicDatabase, PreparedDatabase, SqlValue } from './storage/repositories.ts';
-import type { PriceVersionRow } from './storage/records.ts';
+export { currentPrices } from './prices.ts';
 
 /** Worst-case local intake costs, including bounded SQL overhead and mail retries.
  * Mail stays reserved for the later sender; intake costs are conservatively settled.
@@ -15,11 +15,6 @@ export const INTAKE_COSTS = [
   { budgetId: 'intake-cpu', units: 100 },
   { budgetId: 'intake-mail-day', units: 30 }, { budgetId: 'intake-mail-month', units: 30 },
 ] as const;
-
-export async function currentPrices(db: PreparedDatabase): Promise<PriceVersion> {
-  const row = await db.prepare('SELECT * FROM price_versions ORDER BY created_at DESC, id DESC LIMIT 1').first<PriceVersionRow>();
-  return row ? createPriceVersion(row.id, JSON.parse(row.rates_json) as PriceVersion['rates']) : INITIAL_PRICES;
-}
 
 export type SafeReceipt = { reference: string; quote: RequestQuote; receivedAt: number };
 export async function acceptedReceipt(db: PreparedDatabase, intentHash: string): Promise<SafeReceipt | null> {
@@ -51,11 +46,13 @@ export async function saveBooking(db: AtomicDatabase, input: BookingInput, quote
   const capacity = new Capacity(db);
   const queries = [new SubmissionQuota(db).acceptStatement(intentHash, id, ipHash, now),
     ...capacity.reserveStatements(id, 'new-work', INTAKE_COSTS, now, now + DAY),
-    db.prepare('INSERT INTO price_versions (id, currency, rates_json, created_by, created_at) VALUES (?, ?, ?, NULL, ?) ON CONFLICT(id) DO NOTHING')
-      .bind(prices.id, 'USD', JSON.stringify(prices.rates), Date.UTC(2026, 9, 18)),
+    db.prepare(`INSERT INTO price_versions (id,currency,rates_json,created_by,created_at)
+      SELECT ?,'USD',?,NULL,? WHERE ? = ? AND EXISTS (SELECT 1 FROM current_prices WHERE singleton = 1 AND price_version_id IS NULL)
+      ON CONFLICT(id) DO NOTHING`)
+      .bind(INITIAL_PRICES.id, JSON.stringify(INITIAL_PRICES.rates), Date.UTC(2026, 9, 18), prices.id, INITIAL_PRICES.id),
     db.prepare(`INSERT INTO inquiries (id,reference,intent_key,kind,name,email,phone,notes,details_json,created_at,received_at,updated_at)
-      VALUES (CASE WHEN (SELECT id FROM price_versions ORDER BY created_at DESC,id DESC LIMIT 1) = ? THEN ? ELSE NULL END,?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(prices.id, id, id, intentHash, input.selection.kind, input.contact.name, input.contact.email, input.contact.phone, input.contact.notes,
+      VALUES (CASE WHEN (SELECT COALESCE(price_version_id,?) FROM current_prices WHERE singleton = 1) = ? THEN ? ELSE NULL END,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(INITIAL_PRICES.id, prices.id, id, id, intentHash, input.selection.kind, input.contact.name, input.contact.email, input.contact.phone, input.contact.notes,
         JSON.stringify({ selection: input.selection, preferredDate: input.preferredDate, equipment: input.equipment, equipmentNotes: input.equipmentNotes, appointmentNotes: input.appointmentNotes }), now, now, now),
     insert('quotes', 'id,inquiry_id,stage,revision,price_version_id,original_quote_id,snapshot_json,currency,base_cents,surcharge_cents,total_cents,deposit_cents,balance_cents,created_at',
       [`${id}-quote`, id, 'request', 1, prices.id, null, JSON.stringify(quote), 'USD', b.baseCents, b.surchargeCents, b.totalCents, b.depositCents, b.balanceCents, now]),

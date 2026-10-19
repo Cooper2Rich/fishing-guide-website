@@ -44,6 +44,7 @@ test('actual isolated D1 intake commits one concurrent winner and rolls back lat
   await db.prepare('DROP TRIGGER fixture_fail').run();
   await db.prepare("INSERT INTO price_versions(id,currency,rates_json,created_by,created_at) VALUES ('revised','USD',?,NULL,?)")
     .bind(JSON.stringify(INITIAL_PRICES.rates), NOW + 1).run();
+  await db.prepare("UPDATE current_prices SET price_version_id = 'revised' WHERE singleton = 1").run();
   await assert.rejects(() => saveBooking(port, validated.value, make('D1-stale'), 'e'.repeat(64), 'b'.repeat(64), 'f'.repeat(64), NOW + 2));
   assert.deepEqual(await counts(), before);
   assert.equal((await db.prepare('SELECT count(*) n FROM calendar_allocations').first<{ n: number }>())?.n, 0);

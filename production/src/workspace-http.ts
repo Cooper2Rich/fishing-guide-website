@@ -6,8 +6,10 @@ import { Repositories } from './storage/repositories.ts';
 import type { InquiryRow } from './storage/records.ts';
 import { detailBody, listBody, recordPath, workspacePage } from './workspace-view.ts';
 import { saveWorkspaceEdit, workspaceEdit, workspaceFilter, workspaceList, workspaceRecord } from './workspace-store.ts';
+import { currentPrices, priceEdit, savePrices } from './prices.ts';
+import { priceBody } from './prices-view.ts';
 
-const areas: Record<string, string> = { '/guide/calendar': 'Calendar', '/guide/prices': 'Trip prices', '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
+const areas: Record<string, string> = { '/guide/calendar': 'Calendar', '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
 export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}): Promise<Response | null> {
   const url = new URL(request.url); const path = url.pathname;
   if (path !== '/guide' && !path.startsWith('/guide/')) return null;
@@ -19,7 +21,21 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     const page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status);
     if (path === '/guide' && ['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 303, headers: { Location: '/guide/requests' } });
     const detail = /^\/guide\/requests\/([^/]+)$/.exec(path);
-    if (!['GET', 'HEAD'].includes(request.method) && !(detail && request.method === 'POST')) return page('Method unavailable', '<p>Use the visible workspace forms.</p>', 405);
+    if (!['GET', 'HEAD'].includes(request.method) && !((detail || path === '/guide/prices') && request.method === 'POST')) return page('Method unavailable', '<p>Use the visible workspace forms.</p>', 405);
+    if (path === '/guide/prices') {
+      let prices;
+      try { prices = await currentPrices(db); } catch { return page('Trip prices', priceBody(null, actor.csrf, fields, 'Current rates are unavailable. Your entered draft is preserved; reload and review before saving.'), 503); }
+      let error = ''; let status = 200;
+      if (request.method === 'POST') {
+        try {
+          const result = await savePrices(db, actor.id, priceEdit(fields), deps.now ?? Date.now());
+          if (result === 'saved') return new Response(null, { status: 303, headers: { Location: '/guide/prices' } });
+          status = 409; error = result === 'stale' ? 'Another administrator changed the rates. Review current rates before saving again.' : 'This operation key was used for a different edit. Reload and review.';
+        } catch (failure) { status = failure instanceof RangeError ? 400 : 503; error = failure instanceof RangeError ? failure.message : 'The save could not be verified. Your draft is preserved; reload and review before retrying.'; }
+        try { prices = await currentPrices(db); } catch { status = 503; error += ' Current rates could not be refreshed; the last successful read is shown.'; }
+      }
+      return page('Trip prices', priceBody(prices, actor.csrf, fields, error), status);
+    }
     if (areas[path]) return page(areas[path]!, '<p>This workspace area is not available yet. No changes can be made here.</p><p><a href="/guide/requests">Return to Requests</a></p>');
     if (path === '/guide/requests' || path === '/guide/history') {
       const filter = workspaceFilter(url.searchParams, path === '/guide/history');

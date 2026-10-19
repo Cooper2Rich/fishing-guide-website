@@ -2,9 +2,9 @@ import { layout } from './public-pages.ts';
 import type { FieldErrors, ServiceSelection } from './domain/services.ts';
 import type { QuoteBreakdown } from './domain/quotes.ts';
 import type { SafeReceipt } from './booking-store.ts';
+import { formatUsd as money } from './domain/money.ts';
 
 export const escapeHtml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
-const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 export function breakdownHtml(b: QuoteBreakdown): string {
   const selection = b.selection;
   const lakes: Record<string, string> = { 'lake-athens': 'Lake Athens', 'purtis-creek': 'Purtis Creek', 'cedar-creek': 'Cedar Creek', discussion: 'Discussion / no preference' };
@@ -39,7 +39,7 @@ export function bookingForm(path: string, inputs: Readonly<Record<string, string
     ${notice || errorList ? `<section class="container">${notice ? `<div class="form-notice" role="status">${e(notice)}</div>` : ''}${errorList}</section>` : ''}
     <section class="container request-layout"><div>
     <form action="${e(path)}" method="post" novalidate>${hidden('intent', token)}${hidden('estimate', estimateToken)}${hidden('kind', inputs.kind ?? 'fishing')}
-    <h2>Your request</h2>${electronic ? '<p>Electronics set-up is $200 with no fishing-party surcharge. I confirm appointment length and Athens-area meeting arrangements.</p>' : fishing}
+    <h2>Your request</h2>${electronic ? '<p>Electronics set-up has no fishing-party surcharge. Review the current estimate below. I confirm appointment length and Athens-area meeting arrangements.</p>' : fishing}
     ${input('date', 'Preferred date', 'date', 10)}<p>A preferred date does not reserve a calendar slot.</p>
     <h2>How I can reach you</h2>${input('name', 'Name', 'text', 100)}${input('email', 'Email', 'email', 254)}${input('phone', 'Callback phone', 'tel', 40)}
     ${electronic ? area('appointmentNotes', 'Boat, electronics makes/models and Athens-area meeting notes (optional)') : ''}${area('notes', 'Other notes (optional)')}

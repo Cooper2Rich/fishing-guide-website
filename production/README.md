@@ -444,7 +444,7 @@ a reload/review instruction. Archive/unarchive update only `archived` and
 allocations, quotes, notes, source linkage or messages. There is no approval,
 confirmation, export or deletion action in this story.
 
-Calendar, Trip prices, Testimonials and Service status are protected navigation
+Calendar, Testimonials and Service status are protected navigation
 pages that clearly show their tools are forthcoming. History/Exports currently
 provides retained history; selected exports arrive in US-023. Optional owner-set
 `SQUARE_DASHBOARD_URL`, `PRINTFUL_DASHBOARD_URL` and `STRIPE_DASHBOARD_URL` show
@@ -456,3 +456,27 @@ recommendation, immutable quotes, a calendar reservation, payment and outbox row
 It runs entirely on port 8788 in memory; it never enables staff access in the
 Worker. Tests cover exact SQL/index plans, all route guards, escaped corrections,
 D1 CAS races, late audit-failure rollback and unchanged related records.
+
+### Current trip prices
+
+Both administrators can edit all six base service rates and the two fishing
+party additions at `/guide/prices`. Native forms accept USD with at most two
+decimal places, convert digits to integer cents without rounding, and validate
+every service total against the fixed $75 deposit. Stale or failed saves preserve
+the draft and require reload/review; they never report an unverified success.
+
+Migration `0006_current_prices.sql` backfills one current pointer from existing
+versions. An empty migrated database uses the approved starting schedule. Price
+edits atomically append an immutable version, compare and replace that pointer,
+and audit the actor and payload-bound operation key. An identical retry does not
+create a second version or audit. Timestamps never select the current schedule
+after migration. Request acceptance checks the same pointer inside its atomic
+batch, so a concurrent rate change requires explicit customer estimate review.
+Historical request/approval quotes, paid reservations and references are retained.
+
+Public rate cards, per-service party totals and new request estimates read the
+current schedule. A price-storage outage hides unverified rates and keeps static
+information and the phone fallback readable; affected form drafts are retained.
+Assets and public pages without prices do not query D1 for rates. The disposable
+RSA browser fixture exercises these paths with synthetic identities and records;
+it does not grant access to the Worker or activate any provider.

@@ -4,6 +4,7 @@ import type { InquiryRow, QuoteRow } from './storage/records.ts';
 import type { Page } from './storage/repositories.ts';
 import type { WorkspaceFilter } from './workspace-store.ts';
 import { layout } from './public-pages.ts';
+import { formatUsd as money } from './domain/money.ts';
 
 export const escapeWorkspace = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const e = escapeWorkspace;
@@ -26,7 +27,6 @@ export function workspacePage(title: string, body: string, actor: StaffActor, en
 }
 const option = (value: string, label: string, current: string) => `<option value="${value}"${current === value ? ' selected' : ''}>${label}</option>`;
 const date = (time: number) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', dateStyle: 'medium', timeStyle: 'short' }).format(time) + ' Central';
-const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 export function listBody(page: Page<InquiryRow>, filter: WorkspaceFilter, path: string): string {
   const params = new URLSearchParams({ archive: filter.archive, kind: filter.kind, q: filter.search });
   if (page.next) { params.set('before', String(page.next.createdAt)); params.set('id', page.next.id); }

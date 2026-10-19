@@ -10,9 +10,14 @@ import { staffRoute } from '../src/staff-http.ts';
 import { secureResponse } from '../src/http.ts';
 import { IDLE_AGE, requireRecent, requireTyson, StaffAuthError } from '../src/staff-auth.ts';
 import { staffEnv, staffFixture } from './staff-fixture.ts';
+import { renderPublicPage } from '../src/public-pages.ts';
+import { bookingRoute, isBookingFormPath } from '../src/booking-http.ts';
+import { currentPrices } from '../src/prices.ts';
+import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
 
 const f = await staffFixture(Date.now()); let clock = Date.now(); let missing = false;
 await seedWorkspace(f.port, clock);
+f.db.exec(localBudgetSql(clock, 0));
 let proof: unknown = null;
 const controls = () => `<h1>Offline authentication fixture</h1><p>Synthetic accounts and local public keys only. No provider calls.</p>
   <p><a href="/guide/login">Sign-in page</a> · <a href="/guide">Workspace</a> · <a href="/__fixture/expire">Expire idle session</a> · <a href="/__fixture/missing">Missing configuration</a> · <a href="/__fixture/ready">Restore configuration</a></p>
@@ -35,14 +40,16 @@ const server = createServer(async (incoming, outgoing) => {
       const type = url.pathname.endsWith('.css') ? 'text/css' : url.pathname.endsWith('.woff2') ? 'font/woff2' : url.pathname.endsWith('.js') ? 'text/javascript' : 'image/jpeg';
       response = new Response(readFileSync(new NodeURL('../public' + url.pathname, import.meta.url)), { headers: { 'Content-Type': type } });
     } else {
-      const env = missing ? { ...staffEnv, GOOGLE_CLIENT_ID: '' } : staffEnv; const deps = { ...f.deps, now: clock };
+      const env = { ...(missing ? { ...staffEnv, GOOGLE_CLIENT_ID: '' } : staffEnv), INTAKE_SECRET: 'c'.repeat(64) }; const deps = { ...f.deps, now: clock };
       if (incoming.method === 'POST') proof = { origin: headers.get('Origin'), site: headers.get('Sec-Fetch-Site'), referrer: headers.get('Referer'), path: url.pathname };
       if (url.pathname === '/fixture-tyson' || url.pathname === '/fixture-recent') {
         try {
           const actor = url.pathname === '/fixture-tyson' ? await requireTyson(request, env, '', deps) : await requireRecent(request, env, '', deps);
           response = new Response(`Guard accepted ${actor.role}`, { headers: { 'Content-Type': 'text/plain' } });
         } catch (error) { response = new Response('Guard denied', { status: error instanceof StaffAuthError ? error.status : 503 }); }
-      } else response = await workspaceRoute(request, env, deps) ?? await staffRoute(request, env, deps) ?? new Response('Fixture not found', { status: 404 });
+      } else response = await workspaceRoute(request, env, deps) ?? await staffRoute(request, env, deps)
+        ?? await bookingRoute(request, env, f.port, clock)
+        ?? new Response(renderPublicPage(url.pathname, false, await currentPrices(f.port)) ?? 'Fixture not found', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       if (url.pathname === '/guide/login' && response.status === 200) {
         let body = await response.text();
         const nonce = /data-nonce="([a-f0-9]+)"/.exec(body)![1]!; const csrf = /data-csrf="([a-f0-9]+)"/.exec(body)![1]!;
@@ -54,7 +61,7 @@ const server = createServer(async (incoming, outgoing) => {
           .replace('</section>', `${form('Sign in as Tyson (offline RSA)', credential)}${form('Sign in as Cooper (offline RSA)', cooper)}<p><a href="/__fixture/status">Fixture controls</a></p></section>`);
         response = new Response(body, { status: response.status, headers: response.headers });
       }
-      response = secureResponse(response, request);
+      response = secureResponse(response, request, { nativeForm: isBookingFormPath(url.pathname) });
     }
     const outputHeaders = Object.fromEntries(response.headers);
     outgoing.writeHead(response.status, { ...outputHeaders, 'set-cookie': response.headers.getSetCookie() });

@@ -28,7 +28,11 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
   if (!PATHS.includes(path) && path !== '/request-received') return null;
   if (!['GET', 'HEAD', 'POST'].includes(request.method) || path === '/request-received' && request.method === 'POST') return html('Method unavailable.', 405, { Allow: 'GET, HEAD' });
   const secret = env.INTAKE_SECRET;
-  if (!secret || !/^[a-f0-9]{64,128}$/.test(secret) || !dbPort && !env.DB) return path === '/request-received' ? unavailable(404) : html(renderPublicPage(path)!);
+  if (!secret || !/^[a-f0-9]{64,128}$/.test(secret) || !dbPort && !env.DB) {
+    let prices: PriceVersion | null = null;
+    try { if (dbPort || env.DB) prices = await currentPrices(dbPort ?? atomicDatabaseForD1(env.DB!)); } catch { /* Keep static information readable without unverified rates. */ }
+    return path === '/request-received' ? unavailable(404) : html(renderPublicPage(path, false, prices)!);
+  }
   const db = dbPort ?? atomicDatabaseForD1(env.DB!);
   const browser = intakeBrowser(request, secret); const { validCookie, cookieHeader, access } = browser;
   if (path === '/request-received') {
@@ -54,7 +58,8 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
     const validated = validateBooking(fields, { today: today(now) });
     inputs = { ...validated.inputs }; errors = { ...validated.errors };
     if (inputs.kind !== initial.kind) errors.kind = 'Choose the matching service form.';
-    const prices = await currentPrices(db);
+    let prices: PriceVersion;
+    try { prices = await currentPrices(db); } catch { return html(bookingForm(path, inputs, errors, token, '', undefined, 'Current rates are unavailable. Your corrections are preserved. No request has been accepted. Call Tyson at (903) 286-3878.', false), 503); }
     let estimate: QuoteBreakdown | undefined;
     if (!Object.keys(serviceErrors(selectionFromInputs(inputs))).length) estimate = calculateQuote(selectionFromInputs(inputs), prices);
     const stamp = async (p: PriceVersion) => `${p.id}~${await browser.stamp(`estimate:${token}:${p.id}:${JSON.stringify(selectionFromInputs(inputs))}`)}`;
@@ -98,7 +103,8 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
     errors = { ...serviceErrors(selectionFromInputs(inputs)) };
     if (species && !['bass', 'crappie', 'white-bass-hybrids'].includes(species) || lake && !['lake-athens', 'purtis-creek', 'cedar-creek', 'discussion'].includes(lake)) notice = 'That link did not contain an offered service selection. Choose a listed option below; other waters require a feasibility discussion.';
   }
-  const prices = await currentPrices(db);
+  let prices: PriceVersion;
+  try { prices = await currentPrices(db); } catch { return html(bookingForm(path, inputs, errors, token, '', undefined, 'Current rates are unavailable. Call Tyson at (903) 286-3878 for current rates and arrangements.', false), 503, cookieHeader); }
   const estimate = Object.keys(errors).length ? undefined : calculateQuote(selectionFromInputs(inputs), prices);
   const estimateToken = estimate ? `${prices.id}~${await browser.stamp(`estimate:${token}:${prices.id}:${JSON.stringify(selectionFromInputs(inputs))}`)}` : '';
   return html(bookingForm(path, inputs, errors, token, estimateToken, estimate, notice), 200, cookieHeader);

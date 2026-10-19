@@ -1,11 +1,14 @@
 import { previewConfig, PreviewUnavailableError } from './config.ts';
 import type { RuntimeEnv } from './env.ts';
 import { json, secureResponse } from './http.ts';
-import { publicRedirect, renderPublicPage } from './public-pages.ts';
+import { publicRedirect, renderPublicPage, publicPricePaths } from './public-pages.ts';
 import { workspaceRoute } from './workspace-http.ts';
 import { staffRoute } from './staff-http.ts';
 import { bookingRoute, isBookingFormPath } from './booking-http.ts';
 import { recommendationRoute, isRecommendationFormPath } from './recommendation-http.ts';
+import { currentPrices } from './prices.ts';
+import { atomicDatabaseForD1 } from './storage/repositories.ts';
+import type { PriceVersion } from './domain/quotes.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
@@ -29,7 +32,9 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
     return json({ status: 'ok', ...config });
   }
   if ((request.method === 'GET' || request.method === 'HEAD') && !path.startsWith('/api/')) {
-    const page = renderPublicPage(path, env.APP_ENV === 'preview' && new URL(request.url).searchParams.get('demo') === '1');
+    let prices: PriceVersion | null = null;
+    try { if (env.DB && publicPricePaths.includes(path)) prices = await currentPrices(atomicDatabaseForD1(env.DB)); } catch { /* Static information and phone fallback remain readable. */ }
+    const page = renderPublicPage(path, env.APP_ENV === 'preview' && new URL(request.url).searchParams.get('demo') === '1', prices);
     if (page) return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     const asset = await env.ASSETS.fetch(request);
     if (asset.status !== 404) return asset;

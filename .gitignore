@@ -15,3 +15,9 @@ production/dist/
 production/.dev.vars
 production/.dev.vars.*
 !production/.dev.vars.example
+
+# Version Ralph orchestration state; keep runtime evidence and private fixtures local.
+!/.codex/ralph/
+/.codex/ralph/*
+!/.codex/ralph/prd.json
+!/.codex/ralph/progress.txt

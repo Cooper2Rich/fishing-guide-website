@@ -1,0 +1,594 @@
+{
+  "project": "Tyson Rich Outdoors production website",
+  "branchName": "main",
+  "description": "Implement approved docs/PRODUCTION-WEBSITE-PRD.md (October18 2026), preserving Java demo and all P-001–P-030 / DF-01–DF-08 scope. Scope completed only after external setup and launch gates; no live activation authorized.",
+  "source": "docs/PRODUCTION-WEBSITE-PRD.md",
+  "sharedChecks": "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026.",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Workers preview foundation",
+      "description": "Create production/ as a separate TypeScript Cloudflare Workers app with local D1/R2 binding configuration, static asset support, explicit preview/live separation and safe disabled provider defaults.",
+      "requirements": "P-001, P-025, P-028, P-029",
+      "acceptanceCriteria": [
+        "Node/npm scripts provide local-only dev, typecheck, lint, meaningful tests, offline build and check; lockfile is committed; setup works without cloud credentials.",
+        "Wrangler configuration uses local D1/R2 in development; no deploy occurs, no real credentials are committed, live providers/sender remain unavailable until configured.",
+        "Worker exposes a minimal JSON health route (no UI required), useful not-found response and non-leaking errors with appropriate private/security headers; test health, unknown routes and disabled integration behavior.",
+        "Document exact local commands, environment placeholders and production boundary in production/README.md and update root README to report implementation underway; preserve Java demo and source PRDs.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 1,
+      "dependsOn": [],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-002",
+      "title": "Service validation and immutable money calculations",
+      "description": "Implement pure, typed service/eligibility/validation and quote rules, using approved content as authority.",
+      "requirements": "P-007, P-009, P-010, DF-06, DF-08",
+      "acceptanceCriteria": [
+        "Rates are integer USD cents; fishing half-day totals 30000/37500/50000 and full-day 65000/72500/85000 for 1–2/3/4; electronics 20000 without surcharge; reject totals below 7500.",
+        "Server contract rejects invalid lake/species/duration/party combinations; no full-day hybrids or seasonal Purtis; other waters requires recommendation/review; unconfigured seasonal services are call-only.",
+        "Validate required phone, name<=100, email<=254, phone<=40, notes<=2000 and calendar dates; preserve field errors/normalized inputs. Recommendations allow optional phone.",
+        "Price versions and immutable request/approval quote types preserve exact original rate breakdowns; table-driven tests cover every valid service/lake matrix and representative invalid/limit cases.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 2,
+      "dependsOn": [
+        "US-001"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-003",
+      "title": "Persistent D1 records and integrity",
+      "description": "Add versioned D1 migrations and typed prepared-query repositories for core production records and operation integrity.",
+      "requirements": "P-027, P-009, P-013, P-023",
+      "acceptanceCriteria": [
+        "Schema models admins/sessions, requests/recommendations, immutable quote versions, approvals, calendar allocations, payment/refund/credit, checkout generations, hashed scoped access, change requests, content/assets, Square cache, outbox/provider events, audit/deletion, budgets and backup manifests; archive is separate from business/payment/email state.",
+        "Use foreign keys, uniqueness/idempotency and bounded indexed query paths; cents and UTC times have constraints; no plaintext tokens/card data; checkout expiry separate from fixed booking deadline.",
+        "Local migrations apply successfully from empty state and repeat safely; database tests prove constraints, immutable quote handling, stale edit compare-and-swap and bounded pagination.",
+        "Document migration/check commands and record ownership; no existing .data import or cloud resource mutation.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 3,
+      "dependsOn": [
+        "US-002"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "Durable outbox and conservative capacity primitives",
+      "description": "Provide transactional outbox, operation keys and capacity reservation primitives for later request/provider workflows.",
+      "requirements": "P-018, P-024, P-025, P-027, DF-08",
+      "acceptanceCriteria": [
+        "Outbox stores deduplicated recipient/event intent, delivery state, retry attempts and next due time; retries at 1/5/15/60 minutes then hourly up to24h; permanent or unresolved financial errors remain visible.",
+        "Usage/reservation policies implement DF-08 request/D1/R2/Resend thresholds, including backup/headroom reservations; stale/unknown usage refuses affected new work with callable fallback, while prioritizing existing operations.",
+        "Privacy-preserving short-lived submission counters enforce 10 distinct IP intents/hour and50 site/day; accepted retries do not consume a second quota or outbox item.",
+        "Tests prove deduplication, reserve/settle/release races, threshold boundaries and unavailable-provider behavior without sending email or invoking live APIs.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 4,
+      "dependsOn": [
+        "US-003"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-005",
+      "title": "Public pages and visual continuity",
+      "description": "Render the production public page map using approved real assets and the demo visual/content baseline.",
+      "requirements": "P-004, P-005, P-006, P-007, P-008, P-020, P-025, DF-06",
+      "acceptanceCriteria": [
+        "Preserve ordered direct tabs, active state, sticky black header/footer, intact logo, Geist/local typography, lime actions, hero/lake/rate/seasonal/story/booking sections and phone; serve all documented public and lake/electronics paths with deliberate crappie/legacy commerce redirects.",
+        "Approved real lake/family assets retain provenance, license/crop credits in footer; do not invent client testimony, biography/product photos; production hides demo stories, preview labels them.",
+        "Public service/FAQ/seasonal preparation explains request→Tyson approval→$75 deposit→confirmed reservation, correct rates/restrictions and call-only seasonal configuration; substantive pages remain readable without JavaScript.",
+        "Verify UI navigation, keyboard/focus, mobile tabs, 320/768/1440 widths,200% zoom, reduced motion and empty shop/testimonials via browser; save screenshots. Legal/access copy stays review-gated and source-based.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 5,
+      "dependsOn": [
+        "US-002"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "Durable fishing and electronics requests",
+      "description": "Implement anonymous booking forms, intent idempotency, durable quote receipts and Tyson-only staff alert intent.",
+      "requirements": "P-009, P-010, P-018, P-025, DF-08",
+      "acceptanceCriteria": [
+        "Fishing/electronics forms show selected valid service, gear arrangements, preparation and server-priced estimate; required callback and conditional inputs validate with corrections preserved, including without JS.",
+        "Persist request, immutable quote and Tyson-only alert outbox atomically before success; database failure shows no success; replay same intent returns same reference without overwriting quote or duplicate email/quota.",
+        "Stale displayed rate triggers explicit revised breakdown review before acceptance; seasonal disabled and invalid combinations fail server-side; first submission creates no capacity hold or customer email.",
+        "On-screen receipt uses Request received and safe browser-scoped access, no public discoverable contact data; browser tests exercise valid,invalid,duplicate,stale rate and failed-write paths.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 6,
+      "dependsOn": [
+        "US-004",
+        "US-005"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-007",
+      "title": "Other-water recommendations",
+      "description": "Implement a short durable other-water recommendation form and safe recommendation intake.",
+      "requirements": "P-011, P-018, P-025",
+      "acceptanceCriteria": [
+        "Preserve all41 named choices plus Other East Texas lake/town; require name/email only, optional phone/notes, no package/price/date/deposit fields.",
+        "Persist recommendation and Tyson-only alert with idempotent retries and no customer email/hold; malformed/unbounded fields and database errors fail safely with corrections.",
+        "Model linked conversion requiring complete booking details/callback/quote and future Tyson approval; recommendation cannot directly invoke checkout.",
+        "Browser verify short form, Other lake field, corrections,success,duplicate and no-payment behavior; retain original recommendation meaning.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 7,
+      "dependsOn": [
+        "US-006"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-008",
+      "title": "Google administrator identity and session boundary",
+      "description": "Implement verified Google sign-in, exact subject allowlist, role enforcement and secure expiring staff sessions.",
+      "requirements": "P-002, P-003, P-025, DF-02",
+      "acceptanceCriteria": [
+        "Verify Google ID token signature/issuer/audience/expiry/nonce with bounded provider requests and trusted key rotation; authorize only configured stable Tyson/Cooper subjects; no email-domain grant or client supplied role.",
+        "Durable hashed sessions use Secure HttpOnly SameSite cookies, max8h lifetime/30min idle, CSRF/origin validation and10min recent sign-in gate for sensitive actions; logout revokes session.",
+        "Missing identities/credentials means workspace unavailable; no prototype shared password, mock identity bypass or live identity provisioning; show safe sign-in/expired states and record actor audit.",
+        "Automated cryptographic fixtures prove forged/wrong issuer,audience,nonce,expired,unrelated identities rejected and Tyson-only guard enforced for direct requests; browser verify missing-config/login/logout states; actual two-account setup remains P-029 gate.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 8,
+      "dependsOn": [
+        "US-003",
+        "US-005"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-009",
+      "title": "Requests workspace and archive history",
+      "description": "Provide protected requests/recommendations detail, contact/quotes, follow-up, archive/search and history navigation.",
+      "requirements": "P-022, P-023, P-025",
+      "acceptanceCriteria": [
+        "Both admins see bounded paginated Requests/History with contacts, kinds,quote snapshots,notes,follow-up and archive filters; anonymous/direct endpoint access rejected.",
+        "Archive/unarchive only changes visibility/version and audit; never deletes or changes calendar/payment/business state; original request/recommendation linkage retained.",
+        "Edits detect stale version and preserve entered values with review error; actor and operation key recorded; no action implies slot confirmation.",
+        "Workspace areas link Calendar,Trip prices,Testimonials,History/Exports,Service status and configured provider dashboards; browser verify list/detail/search/archive/stale/unauthorized navigation.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 9,
+      "dependsOn": [
+        "US-007",
+        "US-008"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-010",
+      "title": "Live prices workspace with versioned quotes",
+      "description": "Allow administrators to edit server-authoritative cents rates without changing historical quotes.",
+      "requirements": "P-009, P-022, P-025",
+      "acceptanceCriteria": [
+        "Visible protected price form edits approved bass/crappie half/full,hybrids half,electronics,extra-one and extra-two rates with server validation.",
+        "Atomic optimistic edit updates current price version and audit; rejects malformed,negative/under-deposit totals and stale edits preserving inputs.",
+        "Public displays/new request estimates use current persisted rates; previously submitted/approved/paid quotes and references remain immutable; stale customer estimates require review.",
+        "Browser verify permitted edits,stale errors and public totals; DB tests demonstrate before/after quote history and no unauthorized direct update.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 10,
+      "dependsOn": [
+        "US-009"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-011",
+      "title": "Calendar blocks and conflict-safe scheduling",
+      "description": "Add calendar UI and atomic interval allocation for manual blocks, previews and approvals.",
+      "requirements": "P-012, P-013, P-022, P-027",
+      "acceptanceCriteria": [
+        "Use UTC storage/America Chicago display without inventing duration; half-open intervals support adjacent bookings; travel/prep/timeoff are explicit blocks.",
+        "Durable atomic conflict checks cover active provisional locks<=5min,unpaid holds,confirmed/manual reservations and archived reservations; initial requests hold none.",
+        "Expired unresolved provider outcomes block unsafe reuse pending reconciliation; Cooper may maintain permitted blocks/drafts but never confirm new/replacement booking.",
+        "Tests exercise concurrent overlap/adjacency/buffer/manual/archive/DST cases; browser verifies calendar range/detail,block forms and actor restrictions.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 11,
+      "dependsOn": [
+        "US-009"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-012",
+      "title": "Scoped customer access links",
+      "description": "Implement separate full-record and payment-only capability links and secure clean-URL session exchange.",
+      "requirements": "P-019, P-025, DF-02, DF-03",
+      "acceptanceCriteria": [
+        "Tokens have >=256 random bits, hashes only at rest,scoped binding/revocation; exchange clean URL and narrowly scoped secure cookies with no state-changing GET.",
+        "Full-record access only previously approved trips and expires24h; payment entry expires original booking deadline<=72h with only approved payment summary; ID tampering gives no existence leak.",
+        "All private responses no-store/noindex/no-referrer and token-scrubbed; reissue never resets deadline,quote or booking state and never revives expired checkout.",
+        "Test mismatch,expiry,revoke,reissue,limited-field scope and safe invalid states; browser verify clean exchange and expiration.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 12,
+      "dependsOn": [
+        "US-008",
+        "US-009"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-013",
+      "title": "Stripe sandbox adapter and event verification",
+      "description": "Implement server-only bounded Stripe Checkout/refund/query adapters, idempotent operations and signed webhook intake.",
+      "requirements": "P-014, P-015, P-025, P-027",
+      "acceptanceCriteria": [
+        "Sandbox/live separation, finite timeouts, exact7500 USD,card/immediate wallets only,recovery disabled and non-reusable booking attempt metadata.",
+        "Verify webhook raw-body signature/environment; deduplicate durable events,store occurrence/receipt separately and match booking/session/currency/amount before domain mutation.",
+        "Creation validates Stripe30min–24h native expiry<=original deadline; unknown/lost responses recover with original idempotency key rather than duplicate operation.",
+        "Fixture tests cover forged,replayed,wrong amount/environment,unknown outcome and provider failure; missing sandbox keys disable provider operations with visible fallback.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 13,
+      "dependsOn": [
+        "US-004",
+        "US-012"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-014",
+      "title": "Tyson approval with provisional provisioning",
+      "description": "Implement approval review and atomic/provisional workflow through initial checkout provisioning.",
+      "requirements": "P-002, P-012, P-013, P-014, P-015, P-018, DF-03",
+      "acceptanceCriteria": [
+        "Tyson reviews final service/quote>=7500,start/end,meeting/gear and exact deadline window30min–72h inclusive strictly before start; Cooper direct approval denied.",
+        "Acquire conflict-free provisional lock<=5min,persist operation before Stripe call; commit quote/hold/deadline and customer email only after provision success.",
+        "Failure/abandonment expires any created session and rolls back Requested without customer email; unknown provider outcome remains recoverable and protects against double-booking.",
+        "Test boundary/concurrent/lost response/rollback and duplicate approval; browser verify final deadline review and Approved — deposit due label.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 14,
+      "dependsOn": [
+        "US-010",
+        "US-011",
+        "US-013",
+        "US-030"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-015",
+      "title": "Checkout renewal and fixed deadline reconciliation",
+      "description": "Safely replace shorter provider attempts behind stable payment link and proactively prepare final attempt.",
+      "requirements": "P-014, P-015, P-019, P-027, DF-03",
+      "acceptanceCriteria": [
+        "Serialized attempt generations/idempotency reconcile current session; only verified terminal unpaid attempt replaced; completed/processing/unknown blocks.",
+        "72h hold and stable link survive early session expiry and reach valid day2/day3 attempt without resetting quote/deadline or emailing new approval.",
+        "Minute job prepares final attempt once<=23h45 remain,expiring old open attempt before replacement with native expiry=deadline; last30min uses existing final attempt.",
+        "At original deadline revoke payment/reconcile/expire attempts; delayed/late/duplicate/conflict payments become exceptions without resurrection or double booking; comprehensive deterministic race tests. Per owner instruction October19 2026, actual Stripe sandbox proof is deferred to US-028 and is not a local implementation acceptance gate.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 15,
+      "dependsOn": [
+        "US-014"
+      ],
+      "passes": true,
+      "notes": "Accepted local implementation at f1e32f0e2ce2246a7c876b2751c96284174ec683 after explicit owner instruction to skip Stripe proof and continue. Existing exact19file manifest/ledger and144tests/typecheck/lint/build, actualD1 migrations/races and browser evidence reviewed; hashes unchanged. Actual provider proof remains unperformed and mandatory in US028 before launch; this flag records local implementation acceptance only."
+    },
+    {
+      "id": "US-016",
+      "title": "Verified deposits and balance collection",
+      "description": "Apply verified deposit events and audited direct balance records.",
+      "requirements": "P-013, P-014, P-015, P-016",
+      "acceptanceCriteria": [
+        "One correct paid deposit confirms original valid approval once; success redirect,pending,forged,wrong amount or late conflicting event cannot confirm.",
+        "Persist payment,event,allocation/state and confirmation outbox atomically; exceptions visible; payment state independent from email/archive.",
+        "Balance=approved total-7500 (30000=>22500); record offline amount/method/time/actor without provider charge or pretending Stripe verification.",
+        "Tests cover concurrent paid/expiry,duplicate attempts/events,fees and immutable totals; browser shows confirmed vs pending/balance state.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 16,
+      "dependsOn": [
+        "US-015"
+      ],
+      "passes": true,
+      "notes": "Accepted c71aa90a0fc8e009b752a10a076f92ead04d7bd0; criterion ledger US016-ledger.md, current158tests/typecheck/lint/build and actualD1 atomic financial/race/offlinecap/migrations13 pass; responsive/keyboard/no-script browser plus actualWrangler smoke verified. Root normalized only extra test EOF; rootmanifest6ca5563fc01a67a074d85177f8b5e68b0cf497426963232d9cb49c28ddc0c78a. Financialrecovery14queries max/pass, cleanup<=3attempts/10providerrequests; combinedcron budget mandatoryUS025, actualStripeproof deferredUS028."
+    },
+    {
+      "id": "US-017",
+      "title": "Manual phone bookings",
+      "description": "Support manual booking drafts and Tyson-confirmed conflict-free phone/in-person schedules.",
+      "requirements": "P-012, P-016, DF-04",
+      "acceptanceCriteria": [
+        "Both admins may draft complete contact/service/quote records; only Tyson confirms actual interval via same atomic conflict checks.",
+        "Online deposit not mandatory for manual arrangements; offline collection audited and never represented as verified Stripe payment.",
+        "Manual reservations consume capacity including archived entries; use same quote versions and displayed Chicago times.",
+        "Browser/tests verify Tyson/Cooper/direct permissions,overlap and offline payment provenance.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 17,
+      "dependsOn": [
+        "US-011",
+        "US-016"
+      ],
+      "passes": true,
+      "notes": "Accepted 741dfa1a82e492cccca6c7e973e67a5cc19cbf59;14file exactmanifest7eead86445ddac26070c7b27b6a868701f4e38924a8ceab39ba78d041b5f4db6 reviewed. Final167tests/type/lint/build exit0; actualD1 overlap/rollback/collectionrace; fresh/repeat13migrations; actualWorker smoke and responsive/keyboard/no-script browser proof. Bothrolesdraft, Tysononlyconfirms, truephone0deposit/fulltotal/manualcollections, currentcapacity/financialguards and safe receipt replay. Evidence US017-ledger.md. Stripeproof remains deferredUS028."
+    },
+    {
+      "id": "US-018",
+      "title": "Customer change/cancellation intake and policy",
+      "description": "Accept private change/cancellation requests and compute strict receipt-time eligibility.",
+      "requirements": "P-017, P-019, DF-04",
+      "acceptanceCriteria": [
+        "Record idempotent customer or staff-phone receipt time; protect existing reservation until resolved; display pending review.",
+        "Use current scheduled start and elapsed hours; >48h customer cancel refund/change transfer,<=48h forfeits/new deposit; guide before-start cancellation overrides with refund/transfer choice.",
+        "Post-start disputes require personal audited adjustment; repeated transfers use current start with no invented cap.",
+        "Tests at48h plus/at/minus1sec,DST,delayed staff and guide override; browser verify customer/admin intake and clear outcomes.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 18,
+      "dependsOn": [
+        "US-016"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-019",
+      "title": "Refund and deposit transfer operations",
+      "description": "Implement admin-reviewed refund and Tyson-approved replacement schedule with unique deposit credit accounting.",
+      "requirements": "P-017, P-013, DF-04",
+      "acceptanceCriteria": [
+        "Recent-auth admin refund uses Stripe idempotency and shows pending until verified full7500 result; no fee deduction/double refund.",
+        "Only Tyson approves replacement conflict-free slot; atomically move single deposit credit and preserve original receipts so one payment cannot fund two live trips.",
+        "No agreed guide-cancellation date retains refundable outstanding credit; active refunds/transfers block destructive deletion.",
+        "Test concurrent refund/transfer,late events,repeated cancellation/reschedule,failed provider recovery and role enforcement; browser verify separate review and progress.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 19,
+      "dependsOn": [
+        "US-018"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-020",
+      "title": "Resend delivery and scheduled notifications",
+      "description": "Process durable outbox with Resend verification/status, capacity-aware retries and obsolete-message suppression.",
+      "requirements": "P-018, P-024, DF-08",
+      "acceptanceCriteria": [
+        "Staff booking/recommendation alerts only Tyson; no customer preapproval email/Cooper cc; initial approval email includes separate full/payment links.",
+        "Customer payment/change/cancel/refund/expiry notifications track pending/sent/delivered/bounced/failed; state-revalidate before send and suppress obsolete deposit email.",
+        "Confirmed trip reminder once24h before only if confirmation preceded that time; retries respect quotas,reservations and finite backoff.",
+        "Preview never sends to real customer; fixtures prove recipient rules,dedupe,status/obsolete/reminder/rate-limit/failure without undoing payment; sandbox delivery gate explicit.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 20,
+      "dependsOn": [
+        "US-019"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-021",
+      "title": "Protected photo assets and testimonial editing",
+      "description": "Implement R2-backed one-photo testimonial editor and public accessible gallery.",
+      "requirements": "P-008, P-022, P-025, DF-06, DF-08",
+      "acceptanceCriteria": [
+        "Bound title80/transcript500,exactly1JPEG/PNG<=8MB/20MP with actual signature/dimension checks and generated keys; require permission-to-publish.",
+        "Retain current photo unless replacement selected; durable optimistic content edits audited; drafts private and unpublish revokes serving.",
+        "Gallery pairs photo/text,5sec previous/next/count/pause,hover/focus pause,reduced motion,keyboard/touch/noJS/zero/one cases; production hides demo placeholders.",
+        "Capacity reservation limits uploads/storage/operations; browser and authorization/file fixtures verify preview/editor/visibility and failures.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 21,
+      "dependsOn": [
+        "US-009",
+        "US-004"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-022",
+      "title": "Square merchandise showcase",
+      "description": "Render approved photo-led Square references and bounded refresh cache with sole provider commerce ownership.",
+      "requirements": "P-003, P-020, P-021, DF-01, DF-07",
+      "acceptanceCriteria": [
+        "Only explicitly featured published items with approved actual images/verified provider URLs; cache15min,failed stale expiry30min; no guessed URLs/private catalog/stock promise.",
+        "Admins can refresh/remove featured references; Square/Printful own product/order editing; legacy local cart/edit routes redirect usefully.",
+        "Empty/config-pending item/showcase intentional call/shop state; accurate variant price/handoff,branding/return link and US50/DC fulfillment readiness gates.",
+        "Browser verify responsive cards,links,empty/stale states; fixtures validate cache/security; real stocked/supplier/mixed cart proof remains provider setup gate.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 22,
+      "dependsOn": [
+        "US-005",
+        "US-008",
+        "US-004"
+      ],
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-023",
+      "title": "Authenticated exports and reviewed deletion",
+      "description": "Implement bounded selected-scope exports and separate recently authenticated deletion review.",
+      "requirements": "P-023, P-025, DF-05",
+      "acceptanceCriteria": [
+        "Export selected records,quotes,status,references,audit timestamps; no credentials/tokens/card data; CSV formula-safe,private authenticated downloads and scope/count checks.",
+        "Separate confirmation screen plus recent sign-in; forbid deletion of active trip/hold/refund/credit transfer; archive separate.",
+        "Delete eligible live personal records with non-sensitive audit/deletion marker; provider data unaffected; retained snapshot deletion replay supported.",
+        "Browser/tests verify scope,auth,formula cells,stale edit,blocked and confirmed delete without private fixture data in Git.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 23,
+      "dependsOn": [
+        "US-019",
+        "US-021"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-024",
+      "title": "Private backups and isolated recovery",
+      "description": "Implement7daily bounded private snapshots/manifests,stale status and safe isolated restore.",
+      "requirements": "P-026, P-023, P-024, DF-05",
+      "acceptanceCriteria": [
+        "Snapshot D1/content/audit/operations and photo refs with version/time/size/checksum/status;7daily retention,last>26h alert,weekly owner encrypted export instructions.",
+        "Reserve R2 backup capacity/operation budgets and retain referenced photos; never delete live history to meet caps.",
+        "Restore isolated while new booking/payment paused; replay later deletion markers and reconcile authoritative later provider events/payments without duplicate effects.",
+        "Automated representative restore and measured size/operation/CPU report; browser shows last success/failure; off-provider owner recovery preserves Tyson-only authority.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 24,
+      "dependsOn": [
+        "US-023"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-025",
+      "title": "Service status and operational circuit controls",
+      "description": "Integrate budgets,circuit switches,recovery exceptions and launch-gate visibility into workspace.",
+      "requirements": "P-024, P-022, P-029, DF-08",
+      "acceptanceCriteria": [
+        "Display fresh/stale usage,thresholds,reservations,paused capabilities,outbox/financial exceptions,last backup and exact operator recovery actions.",
+        "Simulated thresholds pause only affected requests/uploads/approvals/checkouts,keep static phone fallback/shop reachable,preserve history and prioritize critical events.",
+        "Safe reset/explicit reenable after quotas recover audited; no automatic upgrades/out-of-band usage promise.",
+        "Browser/tests exercise lower preview budgets,unknown usage,provider outage,recovery and all remaining owner gates; report measured free-plan fit.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 25,
+      "dependsOn": [
+        "US-020",
+        "US-022",
+        "US-024"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-026",
+      "title": "Private migration inventory and rollback tools",
+      "description": "Provide read-only demo inventory and explicitly approved import tools while preserving legacy records.",
+      "requirements": "P-028, P-029",
+      "acceptanceCriteria": [
+        "Inventory/back up existing .data privately and capture needed volatile demo inquiries before any stop; no automatic running-demo shutdown/import.",
+        "Dry-run maps approved prices/stories/photos and legacy unpaid orders as historical only; preserve source refs,reconcile counts,exclude demo/unapproved content.",
+        "Any actual import requires selected owner approval; no auto charges/messages/Printful orders; Java remains runnable.",
+        "Document deploy rollback preserving new production data,account register/recovery ownership and migration exclusion report.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 26,
+      "dependsOn": [
+        "US-024"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-027",
+      "title": "Complete preview UI and regression verification",
+      "description": "Run integrated local preview acceptance across all implemented workflows and fix observed failures.",
+      "requirements": "P-004–P-030",
+      "acceptanceCriteria": [
+        "Run production check and browser lifecycle across service/form/permission/calendar/payment-fixture/quote/archive/export/photo/merch states.",
+        "Review320/768/1440,200%zoom,keyboard/touch/reduced-motion/noJS and real image attribution; retain evidence tied to revision.",
+        "Verify Java demo build/regression per documented commands with baseline failures disclosed; data preserved.",
+        "Publish criterion mapping and precise external sandbox/content/owner gates; do not claim local mocks establish provider feasibility.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 27,
+      "dependsOn": [
+        "US-025",
+        "US-026"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-028",
+      "title": "Provider sandbox and free-plan launch validation",
+      "description": "After owner provides accounts and scoped sandbox configuration, prove provider behavior and free-plan fit.",
+      "requirements": "P-001, P-014–P-021, P-024, P-026, P-029, P-030",
+      "acceptanceCriteria": [
+        "Stripe sandbox proves30min/72h,renewal day2/day3,final30min,concurrent/lost response/expiry/payment races,refund and reconciliation.",
+        "Controlled Resend verified-domain/recipients and approved Google identities role matrix; no real customer mail; business two-step/recovery attested.",
+        "Provider-approved Square/Printful stocked/supplier/mixed fulfillment,variants,US50/DC,totals,branding/return links validated before sales.",
+        "Measured backup/restore,counters,CPU/free budgets and all P-029 owner inputs recorded; unresolved credentials/content are explicit blockers, no paid upgrade.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 28,
+      "dependsOn": [
+        "US-027"
+      ],
+      "passes": false,
+      "notes": "Owner October19 2026 authorized deferring US015 real Stripe proof so local implementation can continue. This story retains required actual Stripe proof (30min/72h/day2/day3/final30min/renewal/payment/expiry/races/refunds/reconciliation); no provider success is claimed. Stripe private configuration was absent at deferral. Hold here if required accounts/configuration remain unavailable."
+    },
+    {
+      "id": "US-029",
+      "title": "Launch readiness and authorized cutover",
+      "description": "Prepare reviewable launch checklist and run-level evidence; public activation requires explicit owner sign-off.",
+      "requirements": "P-028, P-029, P-030",
+      "acceptanceCriteria": [
+        "Inventory matches approved TypeScript/Cloudflare/Stripe/Square/Printful/Resend services; business-owned account register,separate admin,recovery and annual-domain ownership complete.",
+        "Owner-approved content,terms,current TPWD guidance,photos,seasonal config and migration counts verified; unavailable services remain safely gated.",
+        "Required regression/sandbox/recovery evidence bound to final revision,all previous stories accepted; rollback plan retains durable records.",
+        "Public launch/deploy/push only after explicit authorization; record exact approval and final capability states; otherwise remain blocked awaiting sign-off.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 29,
+      "dependsOn": [
+        "US-028"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-030",
+      "title": "Seasonal availability and service readiness",
+      "description": "Let Tyson configure actual seasonal date windows and required approach/equipment readiness without inventing service hours.",
+      "requirements": "P-007, P-010, P-012, P-022, P-029, DF-06",
+      "acceptanceCriteria": [
+        "Seasonal request options remain disabled/call-only until Tyson supplies valid eligible dates and required equipment/approach details; expired/unconfigured windows cannot accept requests or approvals.",
+        "Protected versioned editor persists service/lake readiness, season windows and permission/actor audit; Cooper cannot impersonate Tyson configuration approval.",
+        "Public cards/forms and server validation agree on configured dates, eligible lake/species/duration and current readiness; no full-day hybrids or seasonal Purtis.",
+        "Browser and automated checks cover closed/unconfigured/open/expired seasons, stale edits, direct unauthorized configuration and date-boundary submissions.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 11,
+      "dependsOn": [
+        "US-009",
+        "US-010"
+      ],
+      "passes": true,
+      "notes": "Added during initial scope reconciliation before this story launches; preserves DF-06 rather than leaving seasonal services permanently disabled."
+    }
+  ]
+}

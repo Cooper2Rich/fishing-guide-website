@@ -1,0 +1,67 @@
+/** Approved P-007 matrix. Durations are package labels, never inferred hours. */
+export type Species = 'bass' | 'crappie' | 'white-bass-hybrids';
+export type Lake = 'lake-athens' | 'purtis-creek' | 'cedar-creek';
+export type FishingSelection = Readonly<{
+  kind: 'fishing'; species: Species; lake: Lake | 'discussion';
+  duration: 'half-day' | 'full-day'; partySize: 1 | 2 | 3 | 4;
+}>;
+export type ElectronicsSelection = Readonly<{ kind: 'electronics'; location: 'athens-area' }>;
+export type ServiceSelection = FishingSelection | ElectronicsSelection;
+export type FieldErrors = Readonly<Record<string, string>>;
+export type SeasonalWindow = Readonly<{
+  species: Exclude<Species, 'bass'>; lake: Lake;
+  startsOn: string; endsOn: string; approach: string; equipment: string;
+}>;
+export type ServiceContext = Readonly<{ date?: string; seasonalWindows?: readonly SeasonalWindow[] }>;
+
+export function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= (days[month - 1] ?? 0);
+}
+
+function compatible(species: Species, lake: Lake): boolean {
+  return species === 'bass' || (species === 'crappie' && lake !== 'purtis-creek')
+    || (species === 'white-bass-hybrids' && lake === 'cedar-creek');
+}
+
+/** Also validates runtime values: TypeScript types are not a server trust boundary. */
+export function serviceErrors(selection: ServiceSelection, context: ServiceContext = {}): FieldErrors {
+  const errors: Record<string, string> = {};
+  if (selection.kind === 'electronics') {
+    if (selection.location !== 'athens-area') errors.location = 'Electronics appointments require an Athens-area meeting arrangement.';
+    // Reject injected fishing fields rather than silently pricing them as an appointment.
+    for (const key of ['species', 'lake', 'duration', 'partySize']) {
+      if (key in selection) errors[key] = 'This fishing field does not apply to electronics.';
+    }
+    return errors;
+  }
+  if (selection.kind !== 'fishing') return { kind: 'Choose fishing or electronics.' };
+  if (!['bass', 'crappie', 'white-bass-hybrids'].includes(selection.species)) errors.species = 'Choose an offered experience.';
+  if (!['half-day', 'full-day'].includes(selection.duration)) errors.duration = 'Choose half day or full day.';
+  if (![1, 2, 3, 4].includes(selection.partySize)) errors.partySize = 'Choose 1 to 4 anglers.';
+  if (!['lake-athens', 'purtis-creek', 'cedar-creek', 'discussion'].includes(selection.lake)) {
+    errors.lake = 'Choose an offered lake or discussion/no preference. Other waters require a recommendation and feasibility review first.';
+  }
+  if (Object.keys(errors).length) return errors;
+  if (selection.species === 'white-bass-hybrids' && selection.duration !== 'half-day') errors.duration = 'White Bass / Hybrids is half day only.';
+  if (selection.lake !== 'discussion' && !compatible(selection.species, selection.lake)) errors.lake = 'This experience is not offered on this lake.';
+  if (selection.species !== 'bass' && !errors.lake && !errors.duration) {
+    const date = context.date;
+    const ready = date !== undefined && isCalendarDate(date)
+      && context.seasonalWindows?.some(window => window.species === selection.species
+        && ['lake-athens', 'purtis-creek', 'cedar-creek'].includes(window.lake)
+        && compatible(window.species, window.lake)
+        && (selection.lake === 'discussion' || selection.lake === window.lake)
+        && isCalendarDate(window.startsOn) && isCalendarDate(window.endsOn)
+        && window.startsOn <= window.endsOn && window.startsOn <= date && date <= window.endsOn
+        && typeof window.approach === 'string' && window.approach.trim().length > 0 && window.approach.length <= 2000
+        && typeof window.equipment === 'string' && window.equipment.trim().length > 0 && window.equipment.length <= 2000);
+    if (!ready) errors.species = 'This seasonal service is call-only until Tyson configures dates, approach and equipment for this lake.';
+  }
+  return errors;
+}

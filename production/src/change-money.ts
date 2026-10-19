@@ -14,11 +14,7 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 /** Reused by reviewed deletion: unresolved money or a retained refundable
  * position must survive archival/deletion requests. No provider scan is needed. */
 export async function blocksFinancialDeletion(db:AtomicDatabase,id:string):Promise<boolean> {
- return Boolean(await db.prepare(`SELECT 1 FROM credits WHERE (source_inquiry_id=? OR target_inquiry_id=?) AND forfeited_at IS NULL AND state<>'refunded'
- UNION ALL SELECT 1 FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.inquiry_id=? AND r.state<>'succeeded'
- UNION ALL SELECT 1 FROM change_requests WHERE inquiry_id=? AND state IN ('requested','reviewing')
- UNION ALL SELECT 1 FROM payments p WHERE p.inquiry_id=? AND p.kind='deposit' AND p.state IN ('pending','unknown','succeeded') AND NOT EXISTS(SELECT 1 FROM credits c WHERE c.original_payment_id=p.id AND (c.state='refunded' OR c.forfeited_at IS NOT NULL))
- UNION ALL SELECT 1 FROM checkout_attempts WHERE inquiry_id=? AND state NOT IN ('expired','paid') LIMIT 1`).bind(id,id,id,id,id,id).first());
+ return Boolean(await db.prepare('SELECT id FROM financial_deletion_blocks WHERE id=?').bind(id).first());
 }
 async function authorized(db:AtomicDatabase,actor:StaffActor,now:number,action:string) {
  const row=await db.prepare(`SELECT a.role,s.authenticated_at FROM administrators a JOIN sessions s ON s.administrator_id=a.id WHERE a.id=? AND a.enabled=1

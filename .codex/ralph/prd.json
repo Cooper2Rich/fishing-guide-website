@@ -528,8 +528,8 @@
       "dependsOn": [
         "US-025"
       ],
-      "passes": false,
-      "notes": "Owner October19 2026 explicitly authorized proceeding to the next implementation while deferring US026. Preview/regression verification may proceed against existing synthetic fixtures; it does not accept original-data migration or remove US026/launch prerequisites. All other criteria retained."
+      "passes": true,
+      "notes": "Owner October19 2026 explicitly authorized proceeding to the next implementation while deferring US026. Preview/regression verification may proceed against existing synthetic fixtures; it does not accept original-data migration or remove US026/launch prerequisites. All other criteria retained. Accepted local preview verification at a1eeb324966bbc017cbae0939b448a7d8e93b99f; 250 production tests/check passed, integrated125 browser receipts incl native200; baseline Java21 regression10pass10fail1error explicitly disclosed, package/startup passed. See production/VERIFICATION.md; original migration/provider/owner launch gates remain unmet."
     },
     {
       "id": "US-028",

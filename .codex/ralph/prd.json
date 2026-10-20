@@ -633,6 +633,27 @@
       ],
       "passes": true,
       "notes": "Added during initial scope reconciliation before this story launches; preserves DF-06 rather than leaving seasonal services permanently disabled."
+    },
+    {
+      "id": "US-029B",
+      "title": "Publish provider-disabled public website for owner review",
+      "description": "Owner explicitly requests publishing the public running website immediately to inspect it while full account/provider setup remains unfinished. This is a public read-only informational/review release, not live booking or payment activation.",
+      "requirements": "Direct owner publish request October20,2026; preserve original US028/029 full transactional launch gates.",
+      "acceptanceCriteria": [
+        "Serve the existing complete public website and approved static assets at an actual public HTTPS URL; show honest public preview wording and phone contact while rates or services remain unavailable.",
+        "Public review entry permits GET/HEAD public pages/assets only; no staff/private/customer routes, demo publication, intake writes, auth, payment, provider secrets, D1/R2, scheduler or live provider activation. Existing private preview/original records/business services preserved.",
+        "Prepare reviewed Cloudflare Worker deployment with assets from accepted production sources, no paid upgrade, scoped to approved business account. Parent handles account authentication/deployment; capture rollback/pre-existing service/domain state before mutations. Prefer new separate service and verify public URL before changing existing domain.",
+        "Run npm --prefix production run check exit0 for final candidate plus focused read-only-route/security tests and browser evidence for changed public wording/navigation. Keep Java/.data and unrelated source unchanged.",
+        "Parent verifies public HTTPS pages/assets, private/mutation paths refused, unavailable functions visibly gated, then records deployed revision, URL, capability states and remaining original28/29 gates."
+      ],
+      "priority": 27,
+      "dependsOn": [
+        "US-027",
+        "US-029A"
+      ],
+      "passes": true,
+      "authorizationStatus": "explicit_public_review_publication_authorized",
+      "notes": "Direct owner October20 instruction: Publish the website now so I can look through the live running public page. This authorizes public informational/review publication and overrides earlier private-only review restriction for this limited release. Does not attest unresolved business facts or activate live money/email/merch/admin/data migration. Original US028 and US029 remain false. Accepted October20 2026: parent reviewed source f2210de3fd18ed4354ca1d6ed05a5172bb5c0770; exact check exit0 typecheck/lint274tests/build; all234 frozen inputs unchanged;10focused tests and84localHTTP/package checks. Separate Cloudflare Pages public read-only project deployed via signed-in owner Direct Upload; deployment adfde814-e3de-4be4-86f3-f6625275d51c, public URL https://tyson-public-review.pages.dev/. Anonymous remote verification17pages200/12exactassets/9private-mutation controls passed; actualbrowser homepage images and Book a Trip navigation verified, public badge/no forms/scripts. Parent keyboard/320/768/1440 browser review passed; defaultprivate17renderers byteidentical. ZIP SHA256 69a692e6f519362ba03d20ba9614fe255846f3bd2c4d5f91938bd9043e0f143a. No provider/data/auth/payment bindings, paidupgrade, newcredentialgrant or existingapex/service mutation. Rollback=remove dedicated public Pages deployment/project; originalservice/domain/records untouched. Screenshot and private receipts under logs/us029b. OriginalUS028/029 remain false; public viewing complete, transactional launch incomplete."
     }
   ],
   "executionConstraints": "Owner instruction October19 2026: no implementation, builds, tests, dependency/tool downloads, installs, clone, fetch or pull on the laptop. Continue only in an actual remote execution environment. Existing files must be preserved. Safe source and Ralph state checkpoint commits/pushes to the existing remote main are authorized. A Git push does not change execution location. Do not create a new chat or resume laptop workers.",

@@ -7,7 +7,8 @@ export type StripeConfig = Readonly<{ key: string; webhookSecret: string; origin
 /** Live activation is intentionally unavailable. This switch is independent of other providers. */
 export function stripeConfig(env: RuntimeEnv): StripeConfig | null {
   if (env.APP_ENV !== 'preview' || env.PROVIDER_MODE !== 'disabled' || env.STRIPE_SANDBOX_ENABLED !== 'true'
-    || !/^sk_test_[A-Za-z0-9]{16,200}$/.test(env.STRIPE_SECRET_KEY ?? '')
+    // Absolute end rejects trailing line terminators as well as other malformed keys.
+    || !/^(?:sk|rk)_test_[A-Za-z0-9]{16,200}(?![\s\S])/.test(env.STRIPE_SECRET_KEY ?? '')
     || !/^whsec_[A-Za-z0-9]{16,200}$/.test(env.STRIPE_WEBHOOK_SECRET ?? '')) return null;
   try {
     const origin = new URL(env.STRIPE_RETURN_ORIGIN ?? '');

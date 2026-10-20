@@ -643,13 +643,22 @@ entry; returning from Stripe never confirms payment.
 
 Default configuration remains disabled, including preview. A later authorized
 sandbox setup must provide all of `STRIPE_SANDBOX_ENABLED=true`,
-`STRIPE_SECRET_KEY` (test key only), `STRIPE_WEBHOOK_SECRET` (the exact endpoint's
-signing secret), and `STRIPE_RETURN_ORIGIN` (an exact HTTPS origin) through
-private bindings/ignored `.dev.vars.preview`. Keep `APP_ENV=preview` and
+`STRIPE_SECRET_KEY` (an `sk_test_` secret key or `rk_test_` restricted key, with a
+16–200 character alphanumeric suffix), `STRIPE_WEBHOOK_SECRET` (the exact
+endpoint's signing secret), and `STRIPE_RETURN_ORIGIN` (an exact HTTPS origin).
+Keep private configuration in the actual remote execution environment using
+private bindings or its ignored `production/.dev.vars.preview`; do not copy
+credentials into the laptop checkout. Keep `APP_ENV=preview` and
 `PROVIDER_MODE=disabled`; the independent Stripe switch enables only this server
-boundary. Missing/mixed/live configuration cannot call Stripe. Live activation
+boundary. Missing/mixed/malformed configuration, `sk_live_`/`rk_live_` keys,
+OAuth tokens and unrelated key prefixes cannot call Stripe. Live activation
 is unavailable. Never put real keys in fixtures, source, browser code or logs.
 No keys/accounts or provider calls are needed for the automated checks.
+
+Restricted-key syntax support (US-028A) does not verify the key's actual sandbox
+permissions, native webhook delivery or end-to-end payment behavior. Those
+controlled provider checks, shortest-window feasibility and the other original
+US-028 readiness gates remain required before final launch review.
 
 Migration `0010_stripe_operations.sql` adds the immutable operation journal and
 normalized event facts. `StripeOperations` persists a resource/kind operation

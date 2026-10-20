@@ -922,3 +922,7 @@ These local results are not native Worker CPU measurements or a provider billing
 cap. All live capabilities remain disabled; actual account usage, free-plan CPU,
 provider and recovery proof remain US-028/029 gates. No automatic paid upgrade or
 out-of-band usage guarantee is implemented.
+
+## Integrated preview verification
+
+See [VERIFICATION.md](VERIFICATION.md) for the P-004–P-030 acceptance map, repeatable offline browser lifecycle command, Java baseline regression disclosure, evidence format and precise owner/provider/migration launch gates. US-026 remains owner-deferred and unmet; successful preview checks do not approve migration or public launch.

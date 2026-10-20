@@ -568,8 +568,8 @@
       "dependsOn": [
         "US-027"
       ],
-      "passes": false,
-      "notes": "Authorized independent preparation split from original US029 by owner instruction to finish remaining implementation while saving26/28 for further authorization. Full original US029 acceptance criteria unchanged; actual launch stays pending. No UI change planned, so reuse valid US027 browser/Java evidence only if unchanged input hashes support it."
+      "passes": true,
+      "notes": "Authorized independent preparation split from original US029 by owner instruction to finish remaining implementation while saving26/28 for further authorization. Full original US029 acceptance criteria unchanged; actual launch stays pending. No UI change planned, so reuse valid US027 browser/Java evidence only if unchanged input hashes support it. Accepted preparation at 923f0ec333547d78b0925998cc56440de1cbde0c with full256testcheck, honest blocked readiness report, non-secret launch/account register and data-preserving rollback runbook. Actual26/28 and final029 acceptance unchanged/pending."
     },
     {
       "id": "US-029",
@@ -590,7 +590,7 @@
         "US-029A"
       ],
       "passes": false,
-      "notes": "Owner October19 2026 authorized completing independent remaining implementation while deferring US026/028. Preparation is split into US029A; this original story retains every full launch criterion, required actual owner/provider/migration evidence and explicit cutover approval. passes remains false until all gates are met; preparation is not authorization to activate."
+      "notes": "Owner October19 2026 authorized completing independent remaining implementation while deferring US026/028. Preparation is split into US029A; this original story retains every full launch criterion, required actual owner/provider/migration evidence and explicit cutover approval. passes remains false until all gates are met; preparation is not authorization to activate. Independent implementation/preparation US029A accepted at 923f0ec333547d78b0925998cc56440de1cbde0c. Remaining original029 work is authorization/external launch gates: actual26/28 evidence, owner account/content/legal/access/seasonal/recovery attestations and explicit cutover sign-off. No independent implementation story remains available until those inputs/authorizations."
     },
     {
       "id": "US-030",

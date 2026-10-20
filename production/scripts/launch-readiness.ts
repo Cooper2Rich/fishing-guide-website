@@ -76,7 +76,7 @@ export function readinessReport(snapshot: Snapshot, evidence: Evidence) {
       scope: 'Typecheck, lint, automated tests and offline Worker build only. Local receipts are integrity bindings, not independent attestations.',
     },
     authorization: [
-      { story: 'US-026', status: 'requires-further-authorization', state: 'owner-deferred; original private inventory/inquiry custody and selected import remain unmet' },
+      { story: 'US-026', status: 'authorized-for-private-staging', state: 'owner authorized item26 private preservation and selected isolated staging import; historical volatile inquiry custody remains unknown; production promotion and cutover require separate future review and approval' },
       { story: 'US-028', status: 'requires-further-authorization', state: 'owner-deferred; actual controlled provider, identity, fulfillment, native CPU/budget and recovery proof remain unmet' },
       { story: 'US-029', status: 'blocked', state: 'explicit owner sign-off and all prior launch gates required; preparation/configuration/check success conveys no approval' },
     ],
@@ -87,7 +87,7 @@ export function readinessReport(snapshot: Snapshot, evidence: Evidence) {
       'Required launch state: providers, live deposits, customer mail and supplier orders disabled.',
       'Unconfigured seasonal services are call-only; unapproved stories/photos stay hidden and merchandise unpurchasable.',
       'Unknown/stale/capped account capacity refuses affected new work; existing operations retain reconciliation obligations.',
-      'Original demo/private records remain untouched; absence here is not evidence of zero records or custody.',
+      'Original demo/private records remain untouched; private preservation and isolated staging do not establish historical volatile inquiry custody.',
     ],
     remainingGates: [
       'Business-owned service register, domain/registrar initial and renewal costs, DNS and sender verification.',
@@ -98,7 +98,7 @@ export function readinessReport(snapshot: Snapshot, evidence: Evidence) {
       'Square published photos/listings/variants/stock, US50/DC shipping/tax/returns; Printful mapping/funding and stocked/supplier/mixed proof.',
       'US-028 actual Stripe 30-minute/72-hour, day2/day3, final-window, renewal/races/refunds/reconciliation; Google/Resend controlled proof.',
       'US-028 account-wide budgets/native CPU/backup/isolated restore, weekly encrypted off-provider copy and later deletion/payment authority.',
-      'US-026 private source backup/volatile inquiry custody; selected import/exclusions/historical unpaid references and reconciled counts.',
+      'US-026 review of private source backup/volatile inquiry custody limitation, selected isolated import/exclusions/historical unpaid references and reconciled counts; no production promotion.',
       'Reviewed compatible rollback target preserving new D1/R2 data; final revision evidence and explicit US-029 launch approval.',
     ],
     register: 'production/LAUNCH.md',

@@ -77,7 +77,7 @@ accessibility certification or testing on a physical touch device.
 | P-025 | Actual keyboard/native forms, no JavaScript, touch tap, reduced-motion timer pause, measured responsive layouts and native 200% zoom. `worker.test.ts`, `staff-auth.test.ts`. | Actual Google two-step/recovery setup; public privacy/terms review; physical-device testing as desired. |
 | P-026 | Actual local D1/R2 snapshot/photo/retention/isolated restore/later deletion/payment replay tests. `backups*.test.ts`; [recovery instructions](RECOVERY.md). | Provider CPU/account fit, owner weekly encrypted off-provider copy and recovery drill/custody. |
 | P-027 | Actual schema/FK/immutable snapshot/CAS/idempotency integration tests; distinct archive/financial/calendar/outbox states. `storage.test.ts` plus workflow D1 tests. | Native provider outcome authority remains external. |
-| P-028 | Production remains separate; Java/assets/source preservation manifests and remote Java regression/build receipts. | **US-026 is owner-deferred and unmet.** Original `.data` and volatile inquiries absent here are not zero records; original inventory/private backup/capture and selected import approval are still required before cutover. No import accepted. |
+| P-028 | Production remains separate; Java/assets/source preservation manifests and remote Java regression/build receipts. | **US-026 private preservation and isolated staging are owner-authorized.** Available original `.data` privately preserved, selected default rates copied into isolated staging with exclusions/counts; [migration evidence boundary](MIGRATION.md). No live inbox available; historical volatile inquiry count/custody unknown. No production promotion or cutover accepted. |
 | P-029 | Operator status and this gate register name required owner inputs and conservative fallback. `service-status.test.ts`, `readiness.test.ts`. | Every gate below and explicit owner launch sign-off. |
 | P-030 | Full production check plus reproducible integrated browser and Java result ledger tied to exact source hashes. | Native sandbox verification and migration/owner launch review remain US-026/028/029. |
 
@@ -94,7 +94,7 @@ accessibility certification or testing on a physical touch device.
 | Tyson/business | Square published links/photos/stock/variants, Free shipping profiles/tax/returns/contact, pickup instructions if enabled; Printful mapping/funding. | Unsellable items/coming-soon; synthetic layout photo is not product proof. |
 | Implementer, reviewed by owner | US-028 native sandbox: Google role/session, Stripe 30-minute/72-hour renewal/final-window/races/refunds, Resend controlled delivery, Square/Printful fulfillment and account-wide CPU/budget/backup proof. | Offline evidence only; live workflows unavailable. |
 | Tyson/business with implementer | Current TPWD/lake access wording and photo provenance reviewed at launch. | Existing official links; no new legal/access promise inferred from tests. |
-| Implementer and Tyson/business | US-026 original inventory/private backup/volatile inquiry custody/selected import counts; account/export/recovery register; rollback preserving new data; US-029 explicit launch sign-off. | US-026 deferred/unmet; no import, public cutover or deployment. |
+| Implementer and Tyson/business | US-026 original inventory/private backup/volatile inquiry custody/selected import counts; account/export/recovery register; rollback preserving new data; US-029 explicit launch sign-off. | US-026 private isolated migration authorized; historical inquiry limitation remains for future promotion review. No production promotion, public cutover or deployment. |
 
 ## Java preservation and baseline regression
 
@@ -125,5 +125,5 @@ They describe this checkout, not evidence from an unavailable earlier cloud host
 and `npm --prefix production run readiness` / `readiness:check` evidence commands.
 [Operational rollback](ROLLBACK.md) preserves current D1/R2 and new production
 records; isolated disaster recovery remains separate in [RECOVERY.md](RECOVERY.md).
-Passing offline checks cannot approve launch. US-026 and US-028 remain deferred
+Passing offline checks cannot approve launch. US-026 private isolated migration is authorized; production promotion needs separate review; US-028 remains deferred
 for further authorization; final activation remains original US-029.

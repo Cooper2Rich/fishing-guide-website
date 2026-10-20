@@ -121,4 +121,4 @@ authority requires provider-dashboard reconciliation, never an assumption of no
 later activity. See also [reviewed deletion/export](README.md#selected-exports-and-reviewed-deletion-us-023)
 and [Stripe original-operation reconciliation](README.md#stripe-server-boundary-us-013).
 An isolated restore is neither an in-place rollback nor permission to attach old
-state to live traffic. US-026 original-data migration remains separately deferred.
+state to live traffic. US-026 private source preservation and selected isolated staging are authorized; see [migration boundaries](MIGRATION.md). Acceptance review remains separate from production promotion and launch.

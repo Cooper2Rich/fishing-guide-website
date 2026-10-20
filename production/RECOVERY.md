@@ -123,3 +123,12 @@ measured report distinguishes host-process CPU/emulator latency from billed Work
 CPU. The small local fixture and D1 statement envelope demonstrate implementation
 behavior, not an account capacity guarantee. Actual provider/free Worker CPU,
 account-wide usage and sandbox lifecycle proof remain launch-gated under US-028.
+
+## Legacy source custody
+
+[Legacy migration](MIGRATION.md) preserves original files and exact selected isolated
+staging separately from production recovery. Historical volatile inquiries unavailable
+at preservation remain unknown; a disk backup cannot recreate their custody. Tyson/business
+owns original/export retention and independent recovery; Cooper records technical evidence
+through a separate invitation. Neither a staging receipt nor an original backup replaces
+current production data or later authoritative payment/deletion journals.

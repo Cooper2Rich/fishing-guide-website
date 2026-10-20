@@ -1,8 +1,9 @@
 # Launch preparation and non-secret account register
 
 Status on October 19, 2026: **isolated preview; final cutover blocked**.
-US-029A supplies preparation only. US-026 (original data/migration) and US-028
-(actual provider validation) are owner-deferred and require further authorization.
+US-029A supplies preparation only. US-026 private preservation and selected isolated
+staging are owner-authorized. Production promotion requires separate review. US-028 actual provider
+validation remains owner-deferred and requires further authorization.
 Original US-029 retains all final acceptance criteria and explicit owner launch
 sign-off. Installing tools, supplying configuration, passing tests, completing this
 register or preparing rollback does not grant that authorization.
@@ -58,7 +59,7 @@ cannot enable a service. Final capability decisions remain original US-029.
 | Stripe native behavior — implementer with owner sandbox authorization | Offline renewal/payment/refund/race tests | US-028 actual 30-minute/72-hour, day-two/day-three payment, proactive final-window renewal, concurrent/lost-response/expiry/payment races, signed-event matching, refunds and reconciliation | No live charges/refunds; offline events are not provider proof |
 | Google/Resend native proof — implementer with owner authorization | Offline auth and outbox/delivery/retry tests | US-028 actual approved role matrix and controlled verified-domain/test-recipient delivery; no real customers | No production login attestation or real customer mail |
 | Capacity and recovery — implementer; owner reviews limits/custody | Actual local D1/R2/cap tests, bounded snapshots, isolated later deletion/payment replay | US-028 native Worker CPU, account-wide outside use/budgets/overage settings, measured backup/restore and 72-hour/final-window cost fit; owner weekly encrypted off-provider copy and recovery drill/custody | Unknown/stale/capped measurements refuse affected new work; no paid upgrade or zero resets |
-| Original migration — implementer + Tyson/business | Separate production tree; Java and source PRD preserved | **US-026 further authorization**: private inventory and source backup, volatile inquiries captured before any stop, selected import approval, excluded/demo vs approved content and reconciled source/import counts; unpaid orders historical only | No original data access/import; missing local data is not proof of empty originals |
+| Original migration — implementer + Tyson/business | Separate production tree; Java and source PRD preserved | **US-026 authorized for private staging**: review the [private migration result](MIGRATION.md), exact inventory/backup/selected isolated import/exclusions/counts, historical unpaid semantics and unknown historical volatile inquiry custody; no production promotion | Available originals privately preserved; selected isolated staging only; no live inbox available, historical inquiry custody unknown |
 | Rollback and final evidence — implementer + owner | [Code/assets rollback](ROLLBACK.md), [isolated recovery](RECOVERY.md), [verification map](VERIFICATION.md) | Actual compatible prior deployment/schema/asset references, current D1/R2 preservation and later event/deletion reconciliation; final revision evidence; US-026/028 accepted and explicit US-029 sign-off | Final cutover blocked; no deployment references invented |
 
 ## Repeatable offline evidence report
@@ -102,7 +103,7 @@ integrity association, not an independently trusted attestation or authenticity.
 
 Exit 0 means only current passing offline check evidence. Exit 1 means evidence is
 missing/invalid/stale/mismatched/failed or reporting failed. **Both outcomes keep
-`finalCutover: blocked`**, with US-026/028 requiring further authorization. CI must
+`finalCutover: blocked`**, with US-026 authorized for private isolated migration review and US-028 requiring further authorization. CI must
 never treat exit 0 as a launch signal. The tool has no activation evaluator and
 cannot change story state. Future external evidence and owner decisions require
 human review under US-028/029, not additional configuration flags here.

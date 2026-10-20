@@ -925,7 +925,7 @@ out-of-band usage guarantee is implemented.
 
 ## Integrated preview verification
 
-See [VERIFICATION.md](VERIFICATION.md) for the P-004–P-030 acceptance map, repeatable offline browser lifecycle command, Java baseline regression disclosure, evidence format and precise owner/provider/migration launch gates. US-026 remains owner-deferred and unmet; successful preview checks do not approve migration or public launch.
+See [VERIFICATION.md](VERIFICATION.md) for the P-004–P-030 acceptance map, repeatable offline browser lifecycle command, Java baseline regression disclosure, evidence format and precise owner/provider/migration launch gates. US-026 private preservation/isolated staging are authorized; production promotion needs separate review; successful preview checks do not approve production promotion or public launch.
 
 ## Offline launch preparation
 
@@ -933,5 +933,15 @@ See [VERIFICATION.md](VERIFICATION.md) for the P-004–P-030 acceptance map, rep
 and `npm --prefix production run readiness` / `readiness:check` evidence commands.
 [Operational rollback](ROLLBACK.md) preserves current D1/R2 and new production
 records; isolated disaster recovery remains separate in [RECOVERY.md](RECOVERY.md).
-Passing offline checks cannot approve launch. US-026 and US-028 remain deferred
+Passing offline checks cannot approve launch. US-026 private preservation/isolated staging are authorized; production promotion needs separate review; US-028 remains deferred
 for further authorization; final activation remains original US-029.
+
+## Private legacy inventory and migration
+
+Item26 now has owner authorization for private preservation, routine selection and
+isolated staging. See [migration commands, selection, exclusions and evidence limits](MIGRATION.md).
+The offline tool preserves all source bytes and only imports the exact approved
+plan into a new private staging SQLite file; it has no provider or activation path.
+Historical volatile inquiry custody remains unknown because the source demo was
+already stopped. Acceptance review, US-028 authorization/proof and final US-029
+launch approval remain separate.

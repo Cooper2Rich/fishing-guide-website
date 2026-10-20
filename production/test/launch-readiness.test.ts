@@ -13,18 +13,19 @@ const logSha = sha256('synthetic offline check output');
 const now = Date.parse('2026-10-19T12:00:00.000Z');
 const check = { version: 1, command: 'npm --prefix production run check', revision, inputSha256: snapshot.inputSha256, startedAt: '2026-10-19T11:00:00.000Z', finishedAt: '2026-10-19T11:10:00.000Z', exitCode: 0, logSha256: logSha };
 
-test('passing implementation evidence keeps deferred authorization, exact safe states and final cutover closed', () => {
+test('passing implementation evidence reports item26 authorized scope without asserting acceptance and keeps remaining authorization, exact safe states and final cutover closed', () => {
   const evidence = assessEvidence(snapshot, check, logSha, now);
   assert.equal(evidence.status, 'passed');
   const report = readinessReport(snapshot, evidence);
   assert.equal(report.implementation.status, 'passed');
   assert.equal(report.finalCutover, 'blocked');
+  assert.match(report.authorization[0]!.state, /historical volatile inquiry custody remains unknown.*production promotion and cutover require separate future review and approval/);
   assert.equal(report.sourceState, 'working-tree-candidate');
   assert.match(report.capabilityObservation, /no running instance.*was inspected/);
-  assert.deepEqual(report.authorization.map(r => [r.story, r.status]), [['US-026', 'requires-further-authorization'], ['US-028', 'requires-further-authorization'], ['US-029', 'blocked']]);
+  assert.deepEqual(report.authorization.map(r => [r.story, r.status]), [['US-026', 'authorized-for-private-staging'], ['US-028', 'requires-further-authorization'], ['US-029', 'blocked']]);
   assert.match(report.remainingGates.join(' '), /30-minute\/72-hour.*day2\/day3.*final-window/);
   assert.match(report.remainingGates.join(' '), /private source backup\/volatile inquiry custody/);
-  assert.match(report.currentSafeCapabilities.join(' '), /absence here is not evidence of zero records/);
+  assert.match(report.currentSafeCapabilities.join(' '), /do not establish historical volatile inquiry custody/);
 });
 
 test('absent, malformed, stale, altered, future and failed receipts never pass implementation evidence', () => {

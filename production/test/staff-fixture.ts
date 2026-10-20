@@ -18,7 +18,7 @@ export async function staffFixture(now = STAFF_NOW) {
   const jwk = { ...await exportJWK(pair.publicKey), kid: 'fixture-key', alg: 'RS256', use: 'sig' };
   let calls = 0;
   const verify = createGoogleVerifier(async (input, options) => {
-    if (String(input) !== 'https://www.googleapis.com/oauth2/v3/certs' || options?.redirect !== 'error') throw new Error('Unexpected provider request.');
+    if (String(input) !== 'https://www.googleapis.com/oauth2/v3/certs' || options?.redirect !== 'manual') throw new Error('Unexpected provider request.');
     calls++;
     return Response.json({ keys: [jwk] }, { headers: { 'Cache-Control': 'max-age=3600' } });
   }, () => now);

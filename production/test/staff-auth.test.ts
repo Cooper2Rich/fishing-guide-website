@@ -10,6 +10,13 @@ import worker from '../src/index.ts';
 import { STAFF_NOW, staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 
 const rejected = (status: number) => (e: unknown) => e instanceof StaffAuthError && e.status === status;
+test('Cloudflare signing-key fetch uses supported manual redirects and rejects redirect responses', async () => {
+  const verify = createGoogleVerifier(async (_input, options) => {
+    if (options?.redirect !== 'manual') throw new TypeError('Invalid redirect value: Cloudflare Workers does not support redirect:error.');
+    return new Response(null, { status: 302, headers: { Location: 'https://untrusted.invalid/keys' } });
+  });
+  await assert.rejects(() => verify('not-a-token', 'fixture.apps.googleusercontent.com', 'nonce'), /Identity keys unavailable/);
+});
 test('offline RSA verification rejects forgery, issuer, audience, nonce, expired, stale/future issue, unrelated subjects and unsigned tokens', async t => {
   const f = await staffFixture(); t.after(f.close);
   const other = await generateKeyPair('RS256');
@@ -94,7 +101,7 @@ test('trusted JWKS cache uses bounded fixed fetch, cooldown, cache expiry and si
   const jwkA = { ...await exportJWK(a.publicKey), kid: 'a', alg: 'RS256' }; const jwkB = { ...await exportJWK(b.publicKey), kid: 'b', alg: 'RS256' };
   let keys = [jwkA];
   const verify = createGoogleVerifier(async (url, options) => {
-    assert.equal(String(url), 'https://www.googleapis.com/oauth2/v3/certs'); assert.equal(options?.redirect, 'error'); assert.ok(options?.signal);
+    assert.equal(String(url), 'https://www.googleapis.com/oauth2/v3/certs'); assert.equal(options?.redirect, 'manual'); assert.ok(options?.signal);
     calls++; return Response.json({ keys }, { headers: { 'Cache-Control': 'max-age=60' } });
   }, () => now);
   const jwt = async (kid: string, key: CryptoKey) => new SignJWT({ nonce: 'nonce' }).setProtectedHeader({ alg: 'RS256', kid, jku: 'https://evil.invalid' })

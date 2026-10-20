@@ -510,8 +510,8 @@
         "US-024"
       ],
       "passes": false,
-      "notes": "Owner October19 2026 explicitly instructed skip item26 and move on to the next implementation; owner will return to original private data/inquiry custody and selected import approval later. Deferred, not accepted. Preserve full acceptance criteria; final launch remains gated on migration. Owner explicitly deferred this story for further authorization on October19 2026 and instructed completing the rest independently; do not resume until owner authorizes. Pending: Original private demo data/inquiry custody, selected migration approval and import scope.",
-      "authorizationStatus": "required"
+      "notes": "Owner October19 2026 explicitly instructed skip item26 and move on to the next implementation; owner will return to original private data/inquiry custody and selected import approval later. Deferred, not accepted. Preserve full acceptance criteria; final launch remains gated on migration. Owner explicitly deferred this story for further authorization on October19 2026 and instructed completing the rest independently; do not resume until owner authorizes. Pending: Original private demo data/inquiry custody, selected migration approval and import scope. Owner directly instructed Just approve everything for me in response to complete item26 steps. This authorizes read-only original source preservation, all routine migration selections and reviewed implementation/testing; retain valid originals, keep unpaid orders/inquiries historical/unconfirmed, exclude demo/unapproved content from public publishing, use isolated preview target, preserve originals. No repeated approval needed for this scope; no actual provider actions/public launch or certification of unavailable historical facts. Original workspace .data private copy now verified remotely; no Java process/listener observed and historical volatile inquiry custody remains unknown, not asserted empty.",
+      "authorizationStatus": "approved_for_item26"
     },
     {
       "id": "US-027",
@@ -615,7 +615,6 @@
   ],
   "executionConstraints": "Owner instruction October19 2026: no implementation, builds, tests, dependency/tool downloads, installs, clone, fetch or pull on the laptop. Continue only in an actual remote execution environment. Existing files must be preserved. Safe source and Ralph state checkpoint commits/pushes to the existing remote main are authorized. A Git push does not change execution location. Do not create a new chat or resume laptop workers.",
   "deferredStoryIds": [
-    "US-026",
     "US-028"
   ]
 }

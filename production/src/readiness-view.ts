@@ -1,6 +1,6 @@
-import { escapeWorkspace as e } from './workspace-view.ts';
-import { SEASONAL_SERVICES, chicagoDate, readinessContext } from './readiness.ts';
-import type { Readiness } from './readiness.ts';
+import { SEASONAL_SERVICES, chicagoDate, readinessContext } from './readiness-policy.ts';
+import type { Readiness } from './readiness-policy.ts';
+const e = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 export function seasonalDetails(readiness: Readiness, now: number, cards = false): string {
   const active = readinessContext(readiness, chicagoDate(now)).seasonalWindows ?? [];
   return SEASONAL_SERVICES.map(([, label, species, lake]) => {

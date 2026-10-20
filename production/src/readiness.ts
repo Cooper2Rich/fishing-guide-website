@@ -1,22 +1,14 @@
 import { isCalendarDate, serviceErrors } from './domain/services.ts';
-import type { SeasonalWindow, ServiceContext, ServiceSelection } from './domain/services.ts';
+import type { ServiceSelection } from './domain/services.ts';
 import type { AtomicDatabase, PreparedDatabase } from './storage/repositories.ts';
 import type { AuditRow } from './storage/records.ts';
 import { hashToken } from './staff-auth.ts';
 
-export const CLOSED_READINESS = 'unconfigured';
-export const SEASONAL_SERVICES = [
-  ['crappie-athens', 'Crappie · Lake Athens', 'crappie', 'lake-athens'],
-  ['crappie-cedar', 'Crappie · Cedar Creek', 'crappie', 'cedar-creek'],
-  ['hybrids-cedar', 'White Bass / Hybrids · Cedar Creek', 'white-bass-hybrids', 'cedar-creek'],
-] as const;
-export type ReadinessEntry = SeasonalWindow & Readonly<{ open: boolean }>;
-export type Readiness = Readonly<{ id: string; entries: readonly ReadinessEntry[] }>;
+export { CLOSED_READINESS, SEASONAL_SERVICES, chicagoDate, readinessContext } from './readiness-policy.ts';
+export type { ReadinessEntry, Readiness } from './readiness-policy.ts';
+import { CLOSED_READINESS, SEASONAL_SERVICES, chicagoDate, readinessContext } from './readiness-policy.ts';
+import type { ReadinessEntry, Readiness } from './readiness-policy.ts';
 export type ReadinessEdit = { version: string; operation: string; readiness: Readiness };
-export function chicagoDate(now: number): string {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
-  return ['year', 'month', 'day'].map(key => parts.find(p => p.type === key)?.value).join('-');
-}
 function entries(value: unknown): readonly ReadinessEntry[] {
   if (!Array.isArray(value) || value.length !== 3) throw new RangeError('Review all three seasonal services.');
   return Object.freeze(SEASONAL_SERVICES.map(([, , species, lake], i) => {
@@ -33,9 +25,6 @@ export async function currentReadiness(db: PreparedDatabase): Promise<Readiness>
     LEFT JOIN service_readiness_versions v ON v.id = c.version_id WHERE c.singleton = 1`).first<{ version_id: string | null; configuration_json: string | null }>();
   if (!row || row.version_id !== null && !row.configuration_json) throw new Error('Service readiness unavailable.');
   return Object.freeze({ id: row.version_id ?? CLOSED_READINESS, entries: row.version_id === null ? Object.freeze([]) : entries(JSON.parse(row.configuration_json!)) });
-}
-export function readinessContext(readiness: Readiness, today: string, date?: string): ServiceContext {
-  return { today, ...(date === undefined ? {} : { date }), seasonalWindows: readiness.entries.filter(entry => entry.open && entry.endsOn >= today) };
 }
 /** Shared current policy for requests and the later approval transaction. The returned
  * version must also guard the write in the same transaction as any acceptance. */

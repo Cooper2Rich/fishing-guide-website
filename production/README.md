@@ -961,3 +961,5 @@ plan into a new private staging SQLite file; it has no provider or activation pa
 Historical volatile inquiry custody remains unknown because the source demo was
 already stopped. Acceptance review, US-028 authorization/proof and final US-029
 launch approval remain separate.
+
+Public read-only owner review release: see [PUBLIC-REVIEW.md](PUBLIC-REVIEW.md) for the separate provider-disabled entry, remote ZIP build, validation and Pages publication/rollback boundary.

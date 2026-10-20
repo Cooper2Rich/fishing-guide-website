@@ -1,7 +1,7 @@
 {
   "project": "Tyson Rich Outdoors production website",
   "branchName": "main",
-  "description": "Implement approved docs/PRODUCTION-WEBSITE-PRD.md (October18 2026), preserving Java demo and all P-001\u2013P-030 / DF-01\u2013DF-08 scope. Scope completed only after external setup and launch gates; no live activation authorized.",
+  "description": "Implement approved docs/PRODUCTION-WEBSITE-PRD.md (October18 2026), preserving Java demo and all P-001–P-030 / DF-01–DF-08 scope. Scope completed only after external setup and launch gates; no live activation authorized.",
   "source": "docs/PRODUCTION-WEBSITE-PRD.md",
   "sharedChecks": "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026.",
   "userStories": [
@@ -28,7 +28,7 @@
       "description": "Implement pure, typed service/eligibility/validation and quote rules, using approved content as authority.",
       "requirements": "P-007, P-009, P-010, DF-06, DF-08",
       "acceptanceCriteria": [
-        "Rates are integer USD cents; fishing half-day totals 30000/37500/50000 and full-day 65000/72500/85000 for 1\u20132/3/4; electronics 20000 without surcharge; reject totals below 7500.",
+        "Rates are integer USD cents; fishing half-day totals 30000/37500/50000 and full-day 65000/72500/85000 for 1–2/3/4; electronics 20000 without surcharge; reject totals below 7500.",
         "Server contract rejects invalid lake/species/duration/party combinations; no full-day hybrids or seasonal Purtis; other waters requires recommendation/review; unconfigured seasonal services are call-only.",
         "Validate required phone, name<=100, email<=254, phone<=40, notes<=2000 and calendar dates; preserve field errors/normalized inputs. Recommendations allow optional phone.",
         "Price versions and immutable request/approval quote types preserve exact original rate breakdowns; table-driven tests cover every valid service/lake matrix and representative invalid/limit cases.",
@@ -87,7 +87,7 @@
       "acceptanceCriteria": [
         "Preserve ordered direct tabs, active state, sticky black header/footer, intact logo, Geist/local typography, lime actions, hero/lake/rate/seasonal/story/booking sections and phone; serve all documented public and lake/electronics paths with deliberate crappie/legacy commerce redirects.",
         "Approved real lake/family assets retain provenance, license/crop credits in footer; do not invent client testimony, biography/product photos; production hides demo stories, preview labels them.",
-        "Public service/FAQ/seasonal preparation explains request\u2192Tyson approval\u2192$75 deposit\u2192confirmed reservation, correct rates/restrictions and call-only seasonal configuration; substantive pages remain readable without JavaScript.",
+        "Public service/FAQ/seasonal preparation explains request→Tyson approval→$75 deposit→confirmed reservation, correct rates/restrictions and call-only seasonal configuration; substantive pages remain readable without JavaScript.",
         "Verify UI navigation, keyboard/focus, mobile tabs, 320/768/1440 widths,200% zoom, reduced motion and empty shop/testimonials via browser; save screenshots. Legal/access copy stays review-gated and source-based.",
         "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
       ],
@@ -243,7 +243,7 @@
       "acceptanceCriteria": [
         "Sandbox/live separation, finite timeouts, exact7500 USD,card/immediate wallets only,recovery disabled and non-reusable booking attempt metadata.",
         "Verify webhook raw-body signature/environment; deduplicate durable events,store occurrence/receipt separately and match booking/session/currency/amount before domain mutation.",
-        "Creation validates Stripe30min\u201324h native expiry<=original deadline; unknown/lost responses recover with original idempotency key rather than duplicate operation.",
+        "Creation validates Stripe30min–24h native expiry<=original deadline; unknown/lost responses recover with original idempotency key rather than duplicate operation.",
         "Fixture tests cover forged,replayed,wrong amount/environment,unknown outcome and provider failure; missing sandbox keys disable provider operations with visible fallback.",
         "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
       ],
@@ -261,10 +261,10 @@
       "description": "Implement approval review and atomic/provisional workflow through initial checkout provisioning.",
       "requirements": "P-002, P-012, P-013, P-014, P-015, P-018, DF-03",
       "acceptanceCriteria": [
-        "Tyson reviews final service/quote>=7500,start/end,meeting/gear and exact deadline window30min\u201372h inclusive strictly before start; Cooper direct approval denied.",
+        "Tyson reviews final service/quote>=7500,start/end,meeting/gear and exact deadline window30min–72h inclusive strictly before start; Cooper direct approval denied.",
         "Acquire conflict-free provisional lock<=5min,persist operation before Stripe call; commit quote/hold/deadline and customer email only after provision success.",
         "Failure/abandonment expires any created session and rolls back Requested without customer email; unknown provider outcome remains recoverable and protects against double-booking.",
-        "Test boundary/concurrent/lost response/rollback and duplicate approval; browser verify final deadline review and Approved \u2014 deposit due label.",
+        "Test boundary/concurrent/lost response/rollback and duplicate approval; browser verify final deadline review and Approved — deposit due label.",
         "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
       ],
       "priority": 14,
@@ -517,7 +517,7 @@
       "id": "US-027",
       "title": "Complete preview UI and regression verification",
       "description": "Run integrated local preview acceptance across all implemented workflows and fix observed failures.",
-      "requirements": "P-004\u2013P-030",
+      "requirements": "P-004–P-030",
       "acceptanceCriteria": [
         "Run production check and browser lifecycle across service/form/permission/calendar/payment-fixture/quote/archive/export/photo/merch states.",
         "Review320/768/1440,200%zoom,keyboard/touch/reduced-motion/noJS and real image attribution; retain evidence tied to revision.",
@@ -533,10 +533,31 @@
       "notes": "Owner October19 2026 explicitly authorized proceeding to the next implementation while deferring US026. Preview/regression verification may proceed against existing synthetic fixtures; it does not accept original-data migration or remove US026/launch prerequisites. All other criteria retained. Accepted local preview verification at a1eeb324966bbc017cbae0939b448a7d8e93b99f; 250 production tests/check passed, integrated125 browser receipts incl native200; baseline Java21 regression10pass10fail1error explicitly disclosed, package/startup passed. See production/VERIFICATION.md; original migration/provider/owner launch gates remain unmet."
     },
     {
+      "id": "US-028A",
+      "title": "Guarded preview support for restricted Stripe sandbox keys",
+      "description": "Independent implementation prerequisite split from US-028: the owner approved a restricted rk_test sandbox key, while the current guarded configuration accepts only sk_test. Support both test-key types without broadening provider activation or live access.",
+      "requirements": "P-014–P-017, P-029; prerequisite for US-028 scoped sandbox configuration",
+      "acceptanceCriteria": [
+        "Valid rk_test and existing sk_test keys are accepted only under the existing preview and Stripe sandbox activation gates; the existing webhook-secret and exact HTTPS return-origin checks remain required.",
+        "Malformed, too-short, oversized, mixed and live keys including rk_live and sk_live fail closed. OAuth tokens and unrelated key prefixes remain rejected; no live capability is enabled.",
+        "Meaningful focused automated tests verify restricted-key configuration and authorization-header propagation through the existing adapter using isolated fixtures, plus rejection of restricted live keys and existing disabled/missing/malformed configuration boundaries. No native provider calls are made.",
+        "Document restricted test-key support and private remote configuration without storing real credentials or claiming full US-028 provider readiness. Preserve Java files, .data, business rules and all unrelated work.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, offline Worker build) to exit 0. No UI changes are expected; if any UI behavior changes, perform the shared browser verification. Keep evidence private under .codex/ralph/logs/us028a."
+      ],
+      "priority": 28,
+      "dependsOn": [
+        "US-013",
+        "US-027"
+      ],
+      "passes": true,
+      "notes": "Owner October20 guided setup authorized scoped sandbox integration and continuing Ralph implementation. Independently verifiable preparation only; original US-028 remains false for native provider/budget/recovery/content gates. No private credentials or provider operations authorized for this worker. Accepted October20 at 23255c93bbb32e391680a12f8c84ee1cbc73d01d: parent reviewed exact 3-path patch, revalidated all226 tested production inputs and15 frozen evidence artifacts; focused14/14, exact full check typecheck/lint269/269 tests/offline604.58KiB passed. Source pushed to origin/main. No UI/native provider operation by implementation worker; original US-028/US-029 remain incomplete.",
+      "authorizationStatus": "approved_for_independent_scoped_key_support"
+    },
+    {
       "id": "US-028",
       "title": "Provider sandbox and free-plan launch validation",
       "description": "After owner provides accounts and scoped sandbox configuration, prove provider behavior and free-plan fit.",
-      "requirements": "P-001, P-014\u2013P-021, P-024, P-026, P-029, P-030",
+      "requirements": "P-001, P-014–P-021, P-024, P-026, P-029, P-030",
       "acceptanceCriteria": [
         "Stripe sandbox proves30min/72h,renewal day2/day3,final30min,concurrent/lost response/expiry/payment races,refund and reconciliation.",
         "Controlled Resend verified-domain/recipients and approved Google identities role matrix; no real customer mail; business two-step/recovery attested.",
@@ -546,11 +567,12 @@
       ],
       "priority": 28,
       "dependsOn": [
-        "US-027"
+        "US-027",
+        "US-028A"
       ],
       "passes": false,
-      "notes": "Owner October19 2026 authorized deferring US015 real Stripe proof so local implementation can continue. This story retains required actual Stripe proof (30min/72h/day2/day3/final30min/renewal/payment/expiry/races/refunds/reconciliation); no provider success is claimed. Stripe private configuration was absent at deferral. Hold here if required accounts/configuration remain unavailable. Owner explicitly deferred this story for further authorization on October19 2026 and instructed completing the rest independently; do not resume until owner authorizes. Pending: Scoped business-owned sandbox configuration and authorization for controlled actual provider validation.",
-      "authorizationStatus": "required"
+      "notes": "Owner October19 2026 authorized deferring US015 real Stripe proof so local implementation can continue. This story retains required actual Stripe proof (30min/72h/day2/day3/final30min/renewal/payment/expiry/races/refunds/reconciliation); no provider success is claimed. Stripe private configuration was absent at deferral. Hold here if required accounts/configuration remain unavailable. Owner explicitly deferred this story for further authorization on October19 2026 and instructed completing the rest independently; do not resume until owner authorizes. Pending: Scoped business-owned sandbox configuration and authorization for controlled actual provider validation. October20 guided setup: owner approved scoped sandbox membership/key and private CLI forwarding. Independent restricted-key guard support is split into US-028A; full native provider validation remains incomplete and separately gated. Guided setup resumed under direct owner instructions October20: private sandbox account/access/key/CLI configuration preparation authorized step by step. Native lifecycle/budget/restore/other-provider proofs remain unverified; original story stays false and remaining owner configuration/validation gates apply.",
+      "authorizationStatus": "guided_setup_authorized_validation_pending"
     },
     {
       "id": "US-029A",

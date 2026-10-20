@@ -926,3 +926,12 @@ out-of-band usage guarantee is implemented.
 ## Integrated preview verification
 
 See [VERIFICATION.md](VERIFICATION.md) for the P-004–P-030 acceptance map, repeatable offline browser lifecycle command, Java baseline regression disclosure, evidence format and precise owner/provider/migration launch gates. US-026 remains owner-deferred and unmet; successful preview checks do not approve migration or public launch.
+
+## Offline launch preparation
+
+[Launch/account register](LAUNCH.md) records exact owner/provider/migration gates
+and `npm --prefix production run readiness` / `readiness:check` evidence commands.
+[Operational rollback](ROLLBACK.md) preserves current D1/R2 and new production
+records; isolated disaster recovery remains separate in [RECOVERY.md](RECOVERY.md).
+Passing offline checks cannot approve launch. US-026 and US-028 remain deferred
+for further authorization; final activation remains original US-029.

@@ -16,7 +16,9 @@
     "db:migrate": "node scripts/wrangler.mjs db-migrate",
     "db:status": "node scripts/wrangler.mjs db-status",
     "intake:local": "node scripts/local-intake.mjs",
-    "check": "npm run typecheck && npm run lint && npm test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "readiness": "node scripts/launch-readiness.ts",
+    "readiness:check": "node scripts/launch-readiness.ts --check"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261019.1",

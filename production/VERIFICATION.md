@@ -118,3 +118,12 @@ The current-candidate source/diff hashes, exact commands/results, process cleanu
 image comparison, Java preservation and browser metrics are in
 `.codex/ralph/logs/us027/US027-evidence.md` and its referenced JSON/log files.
 They describe this checkout, not evidence from an unavailable earlier cloud host.
+
+## Offline launch preparation
+
+[Launch/account register](LAUNCH.md) records exact owner/provider/migration gates
+and `npm --prefix production run readiness` / `readiness:check` evidence commands.
+[Operational rollback](ROLLBACK.md) preserves current D1/R2 and new production
+records; isolated disaster recovery remains separate in [RECOVERY.md](RECOVERY.md).
+Passing offline checks cannot approve launch. US-026 and US-028 remain deferred
+for further authorization; final activation remains original US-029.

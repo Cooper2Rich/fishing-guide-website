@@ -510,7 +510,8 @@
         "US-024"
       ],
       "passes": false,
-      "notes": "Owner October19 2026 explicitly instructed skip item26 and move on to the next implementation; owner will return to original private data/inquiry custody and selected import approval later. Deferred, not accepted. Preserve full acceptance criteria; final launch remains gated on migration."
+      "notes": "Owner October19 2026 explicitly instructed skip item26 and move on to the next implementation; owner will return to original private data/inquiry custody and selected import approval later. Deferred, not accepted. Preserve full acceptance criteria; final launch remains gated on migration. Owner explicitly deferred this story for further authorization on October19 2026 and instructed completing the rest independently; do not resume until owner authorizes. Pending: Original private demo data/inquiry custody, selected migration approval and import scope.",
+      "authorizationStatus": "required"
     },
     {
       "id": "US-027",
@@ -548,7 +549,27 @@
         "US-027"
       ],
       "passes": false,
-      "notes": "Owner October19 2026 authorized deferring US015 real Stripe proof so local implementation can continue. This story retains required actual Stripe proof (30min/72h/day2/day3/final30min/renewal/payment/expiry/races/refunds/reconciliation); no provider success is claimed. Stripe private configuration was absent at deferral. Hold here if required accounts/configuration remain unavailable."
+      "notes": "Owner October19 2026 authorized deferring US015 real Stripe proof so local implementation can continue. This story retains required actual Stripe proof (30min/72h/day2/day3/final30min/renewal/payment/expiry/races/refunds/reconciliation); no provider success is claimed. Stripe private configuration was absent at deferral. Hold here if required accounts/configuration remain unavailable. Owner explicitly deferred this story for further authorization on October19 2026 and instructed completing the rest independently; do not resume until owner authorizes. Pending: Scoped business-owned sandbox configuration and authorization for controlled actual provider validation.",
+      "authorizationStatus": "required"
+    },
+    {
+      "id": "US-029A",
+      "title": "Launch-readiness package and rollback preparation",
+      "description": "Complete the independently implementable preparation from US029: reviewable launch checklist, non-secret account/service register, revision-bound evidence report and rollback runbook. Preserve all original US029 launch criteria as pending external gates.",
+      "requirements": "P-028, P-029, P-030 (preparation portion of US-029)",
+      "acceptanceCriteria": [
+        "Publish a tracked readiness checklist and non-secret service/account register for approved TypeScript/Cloudflare/Google/Stripe/Square/Printful/Resend services, domain initial/renewal ownership, separate administrator/recovery ownership, content/terms/TPWD/photo/seasonal/merch setup, capacity/recovery and original-data migration. State actual evidence vs pending owner input without inventing approvals.",
+        "Provide a repeatable offline readiness/evidence report tied to Git revision and evidence hashes, distinguishing implementation/regression proof from external provider/owner authorization. It must identify US026 and US028 as requiring further authorization and final cutover as blocked; configuration presence or story preparation must never imply owner approval or launch readiness. Never read or publish secret values, private customer data, contact providers, deploy or import.",
+        "Document operational code/assets rollback preserving current D1/R2 and newly collected production data, safe migration compatibility checks and stop/reconcile conditions. Distinguish code rollback from isolated disaster recovery; link existing private recovery/deletion/payment replay procedures and identify responsible owner/implementer. No destructive rollback commands or invented prior deployment references.",
+        "Meaningful automated checks exercise honest blocked readiness despite passing implementation checks, absent/stale or mismatched evidence, explicit deferred authorization and safe report projection. Publish exact remaining owner/provider/migration gates and current safe capability states; required actual provider proof remains US028 and final activation remains original US029.",
+        "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
+      ],
+      "priority": 29,
+      "dependsOn": [
+        "US-027"
+      ],
+      "passes": false,
+      "notes": "Authorized independent preparation split from original US029 by owner instruction to finish remaining implementation while saving26/28 for further authorization. Full original US029 acceptance criteria unchanged; actual launch stays pending. No UI change planned, so reuse valid US027 browser/Java evidence only if unchanged input hashes support it."
     },
     {
       "id": "US-029",
@@ -564,10 +585,12 @@
       ],
       "priority": 29,
       "dependsOn": [
-        "US-028"
+        "US-026",
+        "US-028",
+        "US-029A"
       ],
       "passes": false,
-      "notes": ""
+      "notes": "Owner October19 2026 authorized completing independent remaining implementation while deferring US026/028. Preparation is split into US029A; this original story retains every full launch criterion, required actual owner/provider/migration evidence and explicit cutover approval. passes remains false until all gates are met; preparation is not authorization to activate."
     },
     {
       "id": "US-030",
@@ -590,5 +613,9 @@
       "notes": "Added during initial scope reconciliation before this story launches; preserves DF-06 rather than leaving seasonal services permanently disabled."
     }
   ],
-  "executionConstraints": "Owner instruction October19 2026: no implementation, builds, tests, dependency/tool downloads, installs, clone, fetch or pull on the laptop. Continue only in an actual remote execution environment. Existing files must be preserved. Safe source and Ralph state checkpoint commits/pushes to the existing remote main are authorized. A Git push does not change execution location. Do not create a new chat or resume laptop workers."
+  "executionConstraints": "Owner instruction October19 2026: no implementation, builds, tests, dependency/tool downloads, installs, clone, fetch or pull on the laptop. Continue only in an actual remote execution environment. Existing files must be preserved. Safe source and Ralph state checkpoint commits/pushes to the existing remote main are authorized. A Git push does not change execution location. Do not create a new chat or resume laptop workers.",
+  "deferredStoryIds": [
+    "US-026",
+    "US-028"
+  ]
 }

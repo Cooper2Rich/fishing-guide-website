@@ -74,9 +74,10 @@ export function checkoutBody(expected: CheckoutExpectation, deadline: number, no
     // Latency rejection must surface to review, never extend the chosen deadline.
     || expected.expires < Math.ceil(now / 1000) * 1000 + 1_800_000
     || expected.expires > Math.floor(now / 1000) * 1000 + 86_400_000) throw new StripeError('unsafe-expiry');
-  const body = new URLSearchParams({ mode: 'payment', 'payment_method_types[0]': 'card',
+  const body = new URLSearchParams({ mode: 'payment', 'allowed_payment_method_types[0]': 'card',
     'line_items[0][price_data][currency]': 'usd', 'line_items[0][price_data][unit_amount]': '7500',
     'line_items[0][price_data][product_data][name]': 'Approved trip deposit', 'line_items[0][quantity]': '1',
+    'wallet_options[link][display]': 'never',
     'after_expiration[recovery][enabled]': 'false', 'adaptive_pricing[enabled]': 'false',
     'automatic_tax[enabled]': 'false', allow_promotion_codes: 'false', client_reference_id: expected.booking,
     expires_at: String(expected.expires / 1000), success_url: `${origin}${customerPath('payment-only', expected.booking)}`,

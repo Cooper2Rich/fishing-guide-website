@@ -634,8 +634,13 @@ they are never part of the Worker bundle or runtime configuration.
 refund and refund-query adapters. API and webhook endpoint version is pinned to
 `2026-09-30.endive`. Requests have a 10-second hard timeout, abort stalled body
 reads, reject redirects, cap response/event bodies at 64 KiB and redact provider
-errors. Checkout uses one inline 7500-cent USD item, static `card` methods
-(including Stripe-supported immediate card wallets), disabled recovery,
+errors. Checkout uses one inline 7500-cent USD item, a card-only eligible-method filter
+(`allowed_payment_method_types[0]=card`, including Stripe-supported immediate card wallets).
+Link is explicitly hidden (`wallet_options[link][display]=never`) because it can
+offer bank or deferred funding despite a card-only method list; saving a payment
+method for future use stays disabled by default, with no Customer, saved-method
+options, or future-usage setup sent. The saved-method option requires a Customer
+and is deliberately omitted for this guest deposit. Checkout also uses disabled recovery,
 adaptive pricing, tax and promotions, and no reusable Payment Link or future
 usage setup. Only opaque booking/approval/attempt/generation/environment metadata
 is sent. Both return URLs are the canonical application-owned private payment
@@ -715,7 +720,9 @@ Verification: from the repo root run
 then `npm --prefix production run check`. D1 fixtures use isolated ephemeral
 databases and synthetic transports, exercising dispatch/event races, rollback,
 unknown/refund recovery and empty/repeat migration tracking. They make no real
-Stripe requests. Sources checked October 19, 2026:
+Stripe requests. Sources checked October 20, 2026 (the pinned API accepts the card-only
+`allowed_payment_method_types` filter; the removed `payment_method_types` request
+parameter is never sent):
 [versioning](https://docs.stripe.com/api/versioning),
 [Checkout create](https://docs.stripe.com/api/checkout/sessions/create),
 [idempotency](https://docs.stripe.com/api/idempotent_requests),

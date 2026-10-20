@@ -104,7 +104,12 @@ test('checkout contract is one $75 USD card session with immutable booking metad
   const body = new URLSearchParams(checkoutBody(EXPECTED, now + 72 * 3_600_000, now, STRIPE_CONFIG.origin));
   assert.equal(body.get('line_items[0][price_data][unit_amount]'), '7500');
   assert.equal(body.get('line_items[0][price_data][currency]'), 'usd');
-  assert.equal(body.get('line_items[0][quantity]'), '1'); assert.equal(body.get('payment_method_types[0]'), 'card');
+  assert.equal(body.get('line_items[0][quantity]'), '1'); assert.equal(body.getAll('allowed_payment_method_types[0]').join(','), 'card');
+  assert.deepEqual([...body.keys()].filter(key => key.startsWith('allowed_payment_method_types')), ['allowed_payment_method_types[0]']);
+  assert.ok(![...body.keys()].some(key => key.startsWith('payment_method_types')));
+  assert.equal(body.get('wallet_options[link][display]'), 'never');
+  assert.ok(![...body.keys()].some(key => key.startsWith('saved_payment_method_options')));
+  assert.equal(body.get('customer'), null); assert.equal(body.get('customer_creation'), null);
   assert.equal(body.get('after_expiration[recovery][enabled]'), 'false');
   assert.equal(body.get('success_url'), 'https://preview.invalid/private/payment/PAY-SAMPLE');
   assert.equal(body.get('cancel_url'), body.get('success_url'));

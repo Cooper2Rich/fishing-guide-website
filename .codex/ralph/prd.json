@@ -1,7 +1,7 @@
 {
   "project": "Tyson Rich Outdoors production website",
   "branchName": "main",
-  "description": "Implement approved docs/PRODUCTION-WEBSITE-PRD.md (October18 2026), preserving Java demo and all P-001–P-030 / DF-01–DF-08 scope. Scope completed only after external setup and launch gates; no live activation authorized.",
+  "description": "Implement approved docs/PRODUCTION-WEBSITE-PRD.md (October18 2026), preserving Java demo and all P-001\u2013P-030 / DF-01\u2013DF-08 scope. Scope completed only after external setup and launch gates; no live activation authorized.",
   "source": "docs/PRODUCTION-WEBSITE-PRD.md",
   "sharedChecks": "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026.",
   "userStories": [
@@ -28,7 +28,7 @@
       "description": "Implement pure, typed service/eligibility/validation and quote rules, using approved content as authority.",
       "requirements": "P-007, P-009, P-010, DF-06, DF-08",
       "acceptanceCriteria": [
-        "Rates are integer USD cents; fishing half-day totals 30000/37500/50000 and full-day 65000/72500/85000 for 1–2/3/4; electronics 20000 without surcharge; reject totals below 7500.",
+        "Rates are integer USD cents; fishing half-day totals 30000/37500/50000 and full-day 65000/72500/85000 for 1\u20132/3/4; electronics 20000 without surcharge; reject totals below 7500.",
         "Server contract rejects invalid lake/species/duration/party combinations; no full-day hybrids or seasonal Purtis; other waters requires recommendation/review; unconfigured seasonal services are call-only.",
         "Validate required phone, name<=100, email<=254, phone<=40, notes<=2000 and calendar dates; preserve field errors/normalized inputs. Recommendations allow optional phone.",
         "Price versions and immutable request/approval quote types preserve exact original rate breakdowns; table-driven tests cover every valid service/lake matrix and representative invalid/limit cases.",
@@ -87,7 +87,7 @@
       "acceptanceCriteria": [
         "Preserve ordered direct tabs, active state, sticky black header/footer, intact logo, Geist/local typography, lime actions, hero/lake/rate/seasonal/story/booking sections and phone; serve all documented public and lake/electronics paths with deliberate crappie/legacy commerce redirects.",
         "Approved real lake/family assets retain provenance, license/crop credits in footer; do not invent client testimony, biography/product photos; production hides demo stories, preview labels them.",
-        "Public service/FAQ/seasonal preparation explains request→Tyson approval→$75 deposit→confirmed reservation, correct rates/restrictions and call-only seasonal configuration; substantive pages remain readable without JavaScript.",
+        "Public service/FAQ/seasonal preparation explains request\u2192Tyson approval\u2192$75 deposit\u2192confirmed reservation, correct rates/restrictions and call-only seasonal configuration; substantive pages remain readable without JavaScript.",
         "Verify UI navigation, keyboard/focus, mobile tabs, 320/768/1440 widths,200% zoom, reduced motion and empty shop/testimonials via browser; save screenshots. Legal/access copy stays review-gated and source-based.",
         "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
       ],
@@ -243,7 +243,7 @@
       "acceptanceCriteria": [
         "Sandbox/live separation, finite timeouts, exact7500 USD,card/immediate wallets only,recovery disabled and non-reusable booking attempt metadata.",
         "Verify webhook raw-body signature/environment; deduplicate durable events,store occurrence/receipt separately and match booking/session/currency/amount before domain mutation.",
-        "Creation validates Stripe30min–24h native expiry<=original deadline; unknown/lost responses recover with original idempotency key rather than duplicate operation.",
+        "Creation validates Stripe30min\u201324h native expiry<=original deadline; unknown/lost responses recover with original idempotency key rather than duplicate operation.",
         "Fixture tests cover forged,replayed,wrong amount/environment,unknown outcome and provider failure; missing sandbox keys disable provider operations with visible fallback.",
         "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
       ],
@@ -261,10 +261,10 @@
       "description": "Implement approval review and atomic/provisional workflow through initial checkout provisioning.",
       "requirements": "P-002, P-012, P-013, P-014, P-015, P-018, DF-03",
       "acceptanceCriteria": [
-        "Tyson reviews final service/quote>=7500,start/end,meeting/gear and exact deadline window30min–72h inclusive strictly before start; Cooper direct approval denied.",
+        "Tyson reviews final service/quote>=7500,start/end,meeting/gear and exact deadline window30min\u201372h inclusive strictly before start; Cooper direct approval denied.",
         "Acquire conflict-free provisional lock<=5min,persist operation before Stripe call; commit quote/hold/deadline and customer email only after provision success.",
         "Failure/abandonment expires any created session and rolls back Requested without customer email; unknown provider outcome remains recoverable and protects against double-booking.",
-        "Test boundary/concurrent/lost response/rollback and duplicate approval; browser verify final deadline review and Approved — deposit due label.",
+        "Test boundary/concurrent/lost response/rollback and duplicate approval; browser verify final deadline review and Approved \u2014 deposit due label.",
         "Run npm --prefix production run check (typecheck, lint, meaningful automated tests, and offline Worker build; exit 0). For changed UI, run local Wrangler and verify affected behavior with available browser tools, including keyboard, no-script substantive content, 320/768/1440 widths and 200% zoom where relevant; save evidence under .codex/ralph/logs. Keep Java files and .data unchanged. No live provider calls, public deployment, accounts or messages. Push reviewed implementation commits and safe Ralph state to remote main as authorized by the owner on October 19, 2026."
       ],
       "priority": 14,
@@ -509,15 +509,15 @@
       "dependsOn": [
         "US-024"
       ],
-      "passes": false,
-      "notes": "Owner October19 2026 explicitly instructed skip item26 and move on to the next implementation; owner will return to original private data/inquiry custody and selected import approval later. Deferred, not accepted. Preserve full acceptance criteria; final launch remains gated on migration. Owner explicitly deferred this story for further authorization on October19 2026 and instructed completing the rest independently; do not resume until owner authorizes. Pending: Original private demo data/inquiry custody, selected migration approval and import scope. Owner directly instructed Just approve everything for me in response to complete item26 steps. This authorizes read-only original source preservation, all routine migration selections and reviewed implementation/testing; retain valid originals, keep unpaid orders/inquiries historical/unconfirmed, exclude demo/unapproved content from public publishing, use isolated preview target, preserve originals. No repeated approval needed for this scope; no actual provider actions/public launch or certification of unavailable historical facts. Original workspace .data private copy now verified remotely; no Java process/listener observed and historical volatile inquiry custody remains unknown, not asserted empty.",
+      "passes": true,
+      "notes": "Owner October 19 2026 directly instructed Just approve everything for me after item26 resolution steps; this supersedes prior item26 deferral and authorizes all routine preservation/selections/isolated reviewed migration work without repeated approval. Accepted private migration implementation at 8a1714830f749509a838c03e33ffb477703285b3. All available original data privately preserved: 2 files/483257 bytes; 6 default price fields mapped to 1 isolated private price schedule with exact source refs. Two implicit demo stories and one orphan upload excluded from staging/publication and retained in backup; no available persisted orders file or genuine story/photo selected. Historical volatile inquiry contents/count/custody remain unknown; no running source inbox or our stop/restart, no fabricated zero or capture. Mandatory current check passed266/266 tests, typecheck/lint/offline build, unchanged Java/source PRD and relevant browser runtime. Ledger logs/us026-authorized/US026-evidence.md and exact source/plan/approval/receipt private. Original data unchanged; no active D1/R2 migration, provider actions or public launch. Future production promotion and historical inquiry limitation remain explicit final launch review inputs; US028 deferral unchanged.",
       "authorizationStatus": "approved_for_item26"
     },
     {
       "id": "US-027",
       "title": "Complete preview UI and regression verification",
       "description": "Run integrated local preview acceptance across all implemented workflows and fix observed failures.",
-      "requirements": "P-004–P-030",
+      "requirements": "P-004\u2013P-030",
       "acceptanceCriteria": [
         "Run production check and browser lifecycle across service/form/permission/calendar/payment-fixture/quote/archive/export/photo/merch states.",
         "Review320/768/1440,200%zoom,keyboard/touch/reduced-motion/noJS and real image attribution; retain evidence tied to revision.",
@@ -536,7 +536,7 @@
       "id": "US-028",
       "title": "Provider sandbox and free-plan launch validation",
       "description": "After owner provides accounts and scoped sandbox configuration, prove provider behavior and free-plan fit.",
-      "requirements": "P-001, P-014–P-021, P-024, P-026, P-029, P-030",
+      "requirements": "P-001, P-014\u2013P-021, P-024, P-026, P-029, P-030",
       "acceptanceCriteria": [
         "Stripe sandbox proves30min/72h,renewal day2/day3,final30min,concurrent/lost response/expiry/payment races,refund and reconciliation.",
         "Controlled Resend verified-domain/recipients and approved Google identities role matrix; no real customer mail; business two-step/recovery attested.",

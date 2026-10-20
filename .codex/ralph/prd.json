@@ -510,7 +510,7 @@
         "US-024"
       ],
       "passes": false,
-      "notes": ""
+      "notes": "Owner October19 2026 explicitly instructed skip item26 and move on to the next implementation; owner will return to original private data/inquiry custody and selected import approval later. Deferred, not accepted. Preserve full acceptance criteria; final launch remains gated on migration."
     },
     {
       "id": "US-027",
@@ -526,11 +526,10 @@
       ],
       "priority": 27,
       "dependsOn": [
-        "US-025",
-        "US-026"
+        "US-025"
       ],
       "passes": false,
-      "notes": ""
+      "notes": "Owner October19 2026 explicitly authorized proceeding to the next implementation while deferring US026. Preview/regression verification may proceed against existing synthetic fixtures; it does not accept original-data migration or remove US026/launch prerequisites. All other criteria retained."
     },
     {
       "id": "US-028",

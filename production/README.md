@@ -682,12 +682,12 @@ Checkout provisioning reads an existing reserved attempt and original approval
 deadline. Preflight accepts 30 minutes through 24 hours and integral provider
 seconds without rounding the deadline up. Returned Stripe `created`/`expires_at`
 must actually satisfy the native minimum/maximum and exact persisted expiry,
-which cannot exceed the reviewed booking deadline. The exact 30-minute window
-can fail if provisioning latency/provider clock makes it unsafe; surface failure
-for review and preserve the chosen time. Do not silently impose a longer business
-minimum or extend the deadline. Real shortest-window/clock/latency feasibility
-and 72-hour attempt renewal remain the US-028 owner sandbox gate; fixtures are
-not provider proof.
+which cannot exceed the reviewed booking deadline. The owner approved a
+31-minute business minimum on October 21, 2026 after native latency made an
+exact 30-minute business window unsafe. This gives one minute above Stripe's
+separate 30-minute native minimum; excessive latency still fails closed without
+extending the reviewed deadline. Actual shortest-window and 72-hour renewal
+proof remain US-028 requirements; fixtures are not provider proof.
 
 `POST /api/stripe/webhook` authenticates exact raw-body HMAC and delivery timestamp
 (five-minute tolerance) before JSON parsing/SQL. It rejects live events, foreign
@@ -734,7 +734,7 @@ parameter is never sent):
 Tyson opens **Prepare final approval** on a requested trip, enters its actual
 Chicago start/end, final eligible service, meeting/gear and explicit personal-gear
 permission, then reviews the current quote and exact deposit deadline in Chicago
-and UTC. The inclusive business window remains 30 minutes–72 elapsed hours and
+and UTC. The inclusive business window remains 31 minutes–72 elapsed hours and
 strictly before the start. Cooper cannot invoke the approval route directly.
 Invalid/stale forms preserve corrections and require a fresh revised review.
 

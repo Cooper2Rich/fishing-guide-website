@@ -103,7 +103,12 @@ export class CheckoutLifecycle {
    if (session.status==='complete' || session.paid) { await this.exception(a,token,'payment-review-required'); return null; }
    return session;
  }
- async run(id: string): Promise<CheckoutResult> {
+ async run(id: string): Promise<CheckoutResult> { return this.advance(id,false); }
+ /** Authorizing cancellation reuses the same lease and native verification,
+  * but closes every unpaid attempt and never creates a replacement. The
+  * resolution transaction still rechecks financial truth before slot release. */
+ async closeForResolution(id: string): Promise<void> { await this.advance(id,true); }
+ private async advance(id: string,closing: boolean): Promise<CheckoutResult> {
    const a=await this.approval(id); if (!a) return {state:'unavailable'};
    const start=this.clock();
    // Deadline access revocation does not depend on a provider, lease or budget.
@@ -158,7 +163,7 @@ export class CheckoutLifecycle {
        // Re-query every payable/unclear attempt. Never trust a webhook's old open
        // snapshot or replace a completed/processing/unknown prior generation.
        const last=c.id===list.at(-1)!.id;
-       const mustExpire=a.business_state!=='awaiting-deposit' || a.booking_deadline_at<=this.clock() || !last || final && c.native_expires_at!==a.booking_deadline_at;
+       const mustExpire=closing || a.business_state!=='awaiting-deposit' || a.booking_deadline_at<=this.clock() || !last || final && c.native_expires_at!==a.booking_deadline_at;
        const s=await this.verify(a,c,token,mustExpire);
        if (!s) { await this.exception(a,token,'payment-or-provider-reconciliation'); return {state:'unavailable'}; }
        if (!last && s.status!=='expired' || mustExpire && s.status!=='expired') { await this.exception(a,token,'expiry-unverified'); return {state:'unavailable'}; }
@@ -186,6 +191,7 @@ export class CheckoutLifecycle {
        await this.exception(a,token,released?'expiry-reconciliation-required':''); return {state:released?'unavailable':'expired'};
      }
      if (a.business_state!=='awaiting-deposit') return {state:'unavailable'};
+     if (closing) { await this.exception(a,token,''); return {state:'unavailable'}; }
      if (current?.status==='open' && current.url) {
        if (!await this.payable(a,list.at(-1)!,token)) {
          await this.verify(a,list.at(-1)!,token,true); await this.exception(a,token,'approval-changed-during-reconciliation');

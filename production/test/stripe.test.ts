@@ -80,7 +80,7 @@ test('secret and restricted test keys propagate unchanged as bearer authorizatio
       const headers = new Headers(init?.headers);
       assert.equal(headers.get('Authorization'), `Bearer ${key}`);
       assert.equal(headers.get('Stripe-Version'), STRIPE_VERSION);
-      assert.equal(init?.redirect, 'error');
+      assert.equal(init?.redirect, 'manual');
       assert.equal(init?.signal?.aborted, false);
       if (calls === 1) {
         assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions/cs_test_synthetic');
@@ -134,7 +134,7 @@ test('checkout contract is one $75 USD card session with immutable booking metad
 
 test('fixed bounded adapter redacts provider errors, blocks redirects/paths and validates queried identities', async () => {
   const stripe = new Stripe(STRIPE_CONFIG, async (url, init) => {
-    assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions/cs_test_synthetic'); assert.equal(init?.redirect, 'error');
+    assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions/cs_test_synthetic'); assert.equal(init?.redirect, 'manual');
     assert.equal((init?.headers as Record<string,string>)['Stripe-Version'], STRIPE_VERSION);
     return Response.json(stripeSession());
   });

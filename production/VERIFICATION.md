@@ -19,6 +19,16 @@ integration tests), and an offline Wrangler dry-run build. It neither deploys no
 contacts payment/mail/catalog providers. Existing browser fixtures use synthetic
 in-memory records and production handlers; they never open the Java `.data` folder.
 
+The provider transport regression also runs the actual bundled adapters inside
+local workerd, using intercepted synthetic responses with no external provider
+requests. It covers default global fetch, valid Stripe/mail/catalog/identity
+responses, and reachable redirect targets with exactly one outbound hop and no
+credential forwarding. Worker requests use manual redirects and explicitly reject
+non-success statuses; Node-only transport mocks cannot establish Worker runtime
+compatibility or native account readiness. Authenticated payment forms and validated
+checkout redirects alone permit the fixed Stripe checkout host in form-action;
+other pages, denied records, errors and arbitrary redirect locations stay self-only.
+
 For the integrated browser acceptance, supply an **already installed** Playwright
 module and Chromium with its system dependencies. On Linux with an X display:
 
@@ -64,7 +74,7 @@ accessibility certification or testing on a physical touch device.
 | P-012 | Native Tyson approval and calendar hold; second overlapping approval rejected; Cooper approval denied. `calendar*.test.ts`, `approval*.test.ts`, `phone*.test.ts`. | Real Google identity and Stripe provisioning; actual trip hours/meeting/gear. |
 | P-013 | Browser requested→approved→verified confirmed; pending event stays unconfirmed. Idempotent audited invalid/race transitions in workflow tests. | Provider verification and recovery under native transport. |
 | P-014 | Private no-script token exchange, synthetic $75 checkout handoff, pending/paid/replayed events and $225 balance. `stripe*.test.ts`, `deposits*.test.ts`. | Stripe sandbox signed events/session/amount/currency matching; live deposits disabled. |
-| P-015 | Stable link day-two renewal, proactive final session and final 29 minutes, actual original expiry; 30-minute/72-hour/race/outage cases in `checkout-lifecycle.test.ts`, `checkout-d1.test.ts`. | Native sandbox lifetime/final-window/recovery proof in US-028. |
+| P-015 | Stable link day-two renewal, proactive final session and final 29 minutes, actual original expiry; 31-minute/72-hour/race/outage cases in `checkout-lifecycle.test.ts`, `checkout-d1.test.ts`. | Native sandbox lifetime/final-window/recovery proof in US-028. |
 | P-016 | Browser $300 less $75 shows $225; audited direct-collection/phone SQL/HTTP tests never call charge provider. `balance-http.test.ts`, `phone*.test.ts`. | Tyson direct collection and manual phone arrangements. |
 | P-017 | 48-hour ±1-second, receipt-time, guide precedence, transfer/refund invariants and provider-result handling. `changes.test.ts`, `change-money*.test.ts`. | Native Stripe refund/event proof, owner customer-service terms. |
 | P-018 | Outbox no pre-approval/customer acknowledgement and no Cooper alert; delivery retry/dedupe/redaction/reminder tests. `mail*.test.ts`. | Domain/sender verification, controlled Resend recipient delivery and account allowances. |
@@ -92,7 +102,7 @@ accessibility certification or testing on a physical touch device.
 | Tyson | Seasonal windows/equipment and exact approval hours/meeting/personal gear. | Seasonal call-only until configured; incomplete approvals refused. |
 | Tyson | Personal story/portrait, genuine testimonials, original content and photo/story permissions. | Intentional empty/coming-soon pages; demo visibility preview-only. |
 | Tyson/business | Square published links/photos/stock/variants, Free shipping profiles/tax/returns/contact, pickup instructions if enabled; Printful mapping/funding. | Unsellable items/coming-soon; synthetic layout photo is not product proof. |
-| Implementer, reviewed by owner | US-028 native sandbox: Google role/session, Stripe 30-minute/72-hour renewal/final-window/races/refunds, Resend controlled delivery, Square/Printful fulfillment and account-wide CPU/budget/backup proof. | Offline evidence only; live workflows unavailable. |
+| Implementer, reviewed by owner | US-028 native sandbox: Google role/session, Stripe 31-minute/72-hour renewal/final-window/races/refunds, Resend controlled delivery, Square/Printful fulfillment and account-wide CPU/budget/backup proof. | Offline evidence only; live workflows unavailable. |
 | Tyson/business with implementer | Current TPWD/lake access wording and photo provenance reviewed at launch. | Existing official links; no new legal/access promise inferred from tests. |
 | Implementer and Tyson/business | US-026 original inventory/private backup/volatile inquiry custody/selected import counts; account/export/recovery register; rollback preserving new data; US-029 explicit launch sign-off. | US-026 private isolated migration authorized; historical inquiry limitation remains for future promotion review. No production promotion, public cutover or deployment. |
 

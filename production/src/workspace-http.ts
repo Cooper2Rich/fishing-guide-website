@@ -53,7 +53,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
       return page('Service status',await serviceStatus(db,env,actor.csrf,deps.now??Date.now()));
     }
     const moneyAction=/^\/guide\/requests\/([^/]+)\/changes\/resolve(?:\/(review|progress))?$/.exec(path);
-    if(moneyAction)return await changeMoneyRoute(request,db,approvalStripe??new Stripe(stripeConfig(env)),actor,decodeURIComponent(moneyAction[1]!),fields,deps.now??Date.now(),moneyAction[2]??'',page);
+    if(moneyAction)return await changeMoneyRoute(request,db,approvalStripe??new Stripe(stripeConfig(env)),actor,decodeURIComponent(moneyAction[1]!),fields,deps.now??Date.now(),moneyAction[2]??'',page,deps.now===undefined?Date.now:()=>deps.now!);
     const changeAction=/^\/guide\/requests\/([^/]+)\/changes(\/personal)?$/.exec(path);
     if(changeAction){const id=decodeURIComponent(changeAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await staffChangeRoute(request,db,actor,id,fields,deps.now??Date.now(),page,Boolean(changeAction[2]),await changeMoneyControls(db,id,actor));}
     if(path==='/guide/phone')return await phoneDraftRoute(request,db,actor,fields,deps.now??Date.now(),page);

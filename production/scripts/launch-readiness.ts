@@ -96,7 +96,7 @@ export function readinessReport(snapshot: Snapshot, evidence: Evidence) {
       'Tyson seasonal windows/equipment and per-trip hours/meeting/gear; approved story/portrait/testimonials.',
       'Current TPWD/lake guidance and photo rights/provenance owner review.',
       'Square published photos/listings/variants/stock, US50/DC shipping/tax/returns; Printful mapping/funding and stocked/supplier/mixed proof.',
-      'US-028 actual Stripe 30-minute/72-hour, day2/day3, final-window, renewal/races/refunds/reconciliation; Google/Resend controlled proof.',
+      'US-028 actual Stripe 31-minute/72-hour, day2/day3, final-window, renewal/races/refunds/reconciliation; Google/Resend controlled proof.',
       'US-028 account-wide budgets/native CPU/backup/isolated restore, weekly encrypted off-provider copy and later deletion/payment authority.',
       'US-026 review of private source backup/volatile inquiry custody limitation, selected isolated import/exclusions/historical unpaid references and reconciled counts; no production promotion.',
       'Reviewed compatible rollback target preserving new D1/R2 data; final revision evidence and explicit US-029 launch approval.',

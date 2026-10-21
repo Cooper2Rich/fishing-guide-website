@@ -1,4 +1,5 @@
 import type { RuntimeEnv } from './env.ts';
+import { stripeCheckoutResponse } from './http.ts';
 import type { AtomicDatabase } from './storage/repositories.ts';
 import { atomicDatabaseForD1 } from './storage/repositories.ts';
 import { boundedFields } from './intake-http.ts';
@@ -43,7 +44,7 @@ export async function customerRoute(request: Request, env: RuntimeEnv, dbPort?: 
       if (match[3] === 'pay' && scope==='payment-only' && token && fields.csrf===await customerCsrf(secret,token)
         && await customerSession(db,token,id,scope,now)) {
         const result=await new CheckoutLifecycle(db,checkoutStripe??new Stripe(stripeConfig(env)),clock).run(id);
-        return result.state==='payable' ? new Response(null,{status:303,headers:{Location:result.url}})
+        return result.state==='payable' ? stripeCheckoutResponse(new Response(null,{status:303,headers:{Location:result.url}}))
           : customerPage('Payment needs review','<p>Payment is unavailable while the original checkout and deadline are reconciled. No new deadline or reservation was created. Call Tyson for help.</p>',409);
       }
       if (match[3] === 'exchange') {
@@ -63,6 +64,8 @@ export async function customerRoute(request: Request, env: RuntimeEnv, dbPort?: 
     if(!access)return customerEntry(scope,id,Boolean(token));
     const csrf=await customerCsrf(secret,token);
     const changes=scope==='full-record'?await changeFinancialProgress(db,id)+changeHistoryBody(await changeHistory(db,id))+changeForm(access,csrf,customerPath(scope,id)+'/changes'):'';
-    return customerRecord(scope,id,access,csrf,Boolean(checkoutStripe?.config??stripeConfig(env)),await balanceSummary(db,id),changes);
+    const paymentEnabled = Boolean(checkoutStripe?.config ?? stripeConfig(env));
+    const response = customerRecord(scope,id,access,csrf,paymentEnabled,await balanceSummary(db,id),changes);
+    return scope === 'payment-only' && paymentEnabled ? stripeCheckoutResponse(response) : response;
   } catch { return denied(); }
 }

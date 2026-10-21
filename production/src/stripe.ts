@@ -90,7 +90,7 @@ export function checkoutBody(expected: CheckoutExpectation, deadline: number, no
 /** Fixed host and paths only; no SDK automatic retries, redirects or raw provider errors. */
 export class Stripe {
   readonly config: StripeConfig | null; private readonly transport: typeof fetch;
-  constructor(config: StripeConfig | null, transport: typeof fetch = fetch) { this.config = config; this.transport = transport; }
+  constructor(config: StripeConfig | null, transport: typeof fetch = fetch.bind(globalThis)) { this.config = config; this.transport = transport; }
   async request(path: string, body?: string, key?: string): Promise<unknown> {
     if (!this.config) throw new StripeError('unavailable');
     if (!/^\/v1\/(checkout\/sessions(?:\/cs_test_[A-Za-z0-9_]+(?:\/expire)?)?|refunds(?:\/re_[A-Za-z0-9_]+)?)$/.test(path)
@@ -100,7 +100,7 @@ export class Stripe {
       const headers: Record<string, string> = { Authorization: `Bearer ${this.config!.key}`, 'Stripe-Version': STRIPE_VERSION };
       if (body !== undefined) { headers['Content-Type'] = 'application/x-www-form-urlencoded'; headers['Idempotency-Key'] = key!; }
       const response = await this.transport(`https://api.stripe.com${path}`, { method: body === undefined ? 'GET' : 'POST', headers,
-        ...(body === undefined ? {} : { body }), redirect: 'error', signal: controller.signal });
+        ...(body === undefined ? {} : { body }), redirect: 'manual', signal: controller.signal });
       if (!response.ok) throw new StripeError(response.status >= 500 || [408, 409, 429].includes(response.status) ? 'unknown' : 'permanent');
       return JSON.parse(await boundedText(response.body, 65_536, controller.signal));
     })(), new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new StripeError('unknown')); }, STRIPE_TIMEOUT); })]);

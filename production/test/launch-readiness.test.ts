@@ -23,7 +23,7 @@ test('passing implementation evidence reports item26 authorized scope without as
   assert.equal(report.sourceState, 'working-tree-candidate');
   assert.match(report.capabilityObservation, /no running instance.*was inspected/);
   assert.deepEqual(report.authorization.map(r => [r.story, r.status]), [['US-026', 'authorized-for-private-staging'], ['US-028', 'requires-further-authorization'], ['US-029', 'blocked']]);
-  assert.match(report.remainingGates.join(' '), /30-minute\/72-hour.*day2\/day3.*final-window/);
+  assert.match(report.remainingGates.join(' '), /31-minute\/72-hour.*day2\/day3.*final-window/);
   assert.match(report.remainingGates.join(' '), /private source backup\/volatile inquiry custody/);
   assert.match(report.currentSafeCapabilities.join(' '), /do not establish historical volatile inquiry custody/);
 });

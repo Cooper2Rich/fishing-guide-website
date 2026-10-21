@@ -94,7 +94,7 @@ test('trusted JWKS cache uses bounded fixed fetch, cooldown, cache expiry and si
   const jwkA = { ...await exportJWK(a.publicKey), kid: 'a', alg: 'RS256' }; const jwkB = { ...await exportJWK(b.publicKey), kid: 'b', alg: 'RS256' };
   let keys = [jwkA];
   const verify = createGoogleVerifier(async (url, options) => {
-    assert.equal(String(url), 'https://www.googleapis.com/oauth2/v3/certs'); assert.equal(options?.redirect, 'error'); assert.ok(options?.signal);
+    assert.equal(String(url), 'https://www.googleapis.com/oauth2/v3/certs'); assert.equal(options?.redirect, 'manual'); assert.ok(options?.signal);
     calls++; return Response.json({ keys }, { headers: { 'Cache-Control': 'max-age=60' } });
   }, () => now);
   const jwt = async (kid: string, key: CryptoKey) => new SignJWT({ nonce: 'nonce' }).setProtectedHeader({ alg: 'RS256', kid, jku: 'https://evil.invalid' })

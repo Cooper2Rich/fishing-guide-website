@@ -25,8 +25,8 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 /** This is the business range, independent of Stripe's shorter native lifetime. */
 export function approvalWindow(start: number, end: number, deadline: number, now: number): void {
  calendarInterval(start,end);
- if (![deadline,now].every(Number.isSafeInteger) || deadline < now+1800000 || deadline > now+259200000 || deadline >= start)
-   throw new RangeError('Choose an exact deposit deadline 30 minutes through 72 elapsed hours from approval, strictly before the trip starts.');
+ if (![deadline,now].every(Number.isSafeInteger) || deadline < now+1860000 || deadline > now+259200000 || deadline >= start)
+   throw new RangeError('Choose an exact deposit deadline 31 minutes through 72 elapsed hours from approval, strictly before the trip starts.');
 }
 async function owner(db: AtomicDatabase, actor: string) {
  if (!await db.prepare("SELECT id FROM administrators WHERE id=? AND role='tyson' AND enabled=1").bind(actor).first()) throw new StaffAuthError(403);

@@ -25,7 +25,7 @@ export const messageId=(value:unknown):value is string=>typeof value==='string'&
  * caller supplied URL or raw provider payload escapes this adapter. */
 export class Resend {
  readonly config:ResendConfig|null;private readonly transport:typeof fetch;
- constructor(config:ResendConfig|null,transport:typeof fetch=fetch){this.config=config;this.transport=transport;}
+ constructor(config:ResendConfig|null,transport:typeof fetch=fetch.bind(globalThis)){this.config=config;this.transport=transport;}
  async send(body:string,key:string):Promise<SendResult>{
   if(!this.config)return {kind:'transient',retryAfter:60000,code:'provider-unavailable'};
   const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
@@ -34,7 +34,7 @@ export class Resend {
    if(parsed.from!==this.config!.from||JSON.stringify(parsed.to)!==JSON.stringify([this.config!.testRecipient])
     || Object.keys(parsed).some(k=>!['from','to','subject','text','tags'].includes(k))||!/^mail-[a-f0-9-]{36}$/.test(key))return {kind:'permanent',code:'unsafe-mail-request'};
    const response=await this.transport('https://api.resend.com/emails',{method:'POST',body,headers:{Authorization:`Bearer ${this.config!.key}`,
-    'Content-Type':'application/json','Idempotency-Key':key},redirect:'error',signal:controller.signal});
+    'Content-Type':'application/json','Idempotency-Key':key},redirect:'manual',signal:controller.signal});
    const raw=await boundedText(response.body,16384,controller.signal);let value:Record<string,unknown>={};
    try{value=object(JSON.parse(raw));}catch{if(response.ok)return {kind:'transient',retryAfter:60000,code:'provider-response-unknown'};}
    if(response.ok)return messageId(value.id)?{kind:'sent',id:value.id}:{kind:'transient',retryAfter:60000,code:'provider-response-unknown'};

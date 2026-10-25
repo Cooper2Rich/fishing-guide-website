@@ -157,3 +157,35 @@ test('key request aborts at its finite deadline, with failed requests throttled'
   assert.ok(Date.now() - start < 5000);
   await assert.rejects(() => verify('synthetic-token', 'client', 'nonce')); assert.equal(calls, 1);
 });
+
+
+test('GIS style nonce is fresh, reaches only a successful login CSP, and is removed as an internal header', async t => {
+  const f = await staffFixture(); t.after(f.close);
+  const nonces: string[] = [];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const request = staffRequest('/guide/login');
+    const response = (await staffRoute(request, staffEnv, f.deps))!;
+    const secured = secureResponse(response, request, { googleSignIn: true });
+    const body = await secured.text();
+    const styleNonce = /data-style-nonce="([a-f0-9]{32})"/.exec(body)?.[1];
+    assert.ok(styleNonce); nonces.push(styleNonce);
+    assert.notEqual(styleNonce, /data-nonce="([a-f0-9]+)"/.exec(body)![1]);
+    assert.equal(secured.headers.has('X-Internal-Google-Style-Nonce'), false);
+    const policy = secured.headers.get('Content-Security-Policy')!;
+    assert.ok(policy.includes(`style-src 'self' 'nonce-${styleNonce}' https://accounts.google.com/gsi/style`));
+    assert.match(policy, /style-src-attr 'unsafe-inline'/);
+    assert.match(policy, /script-src 'self' https:\/\/accounts.google.com\/gsi\/client;/);
+    assert.doesNotMatch(policy, /unsafe-eval|style-src-elem|script-src[^;]*unsafe-inline/);
+  }
+  assert.notEqual(nonces[0], nonces[1]);
+  for (const [path, method, status] of [
+    ['/guide/requests', 'GET', 200], ['/guide/login', 'POST', 200], ['/guide/login', 'GET', 503],
+  ] as const) {
+    const response = new Response('<p>Restricted</p>', { status, headers: {
+      'Content-Type': 'text/html', 'X-Internal-Google-Style-Nonce': nonces[0]!,
+    } });
+    const secured = secureResponse(response, new Request('https://preview.invalid' + path, { method }), { googleSignIn: true });
+    assert.equal(secured.headers.has('X-Internal-Google-Style-Nonce'), false);
+    assert.doesNotMatch(secured.headers.get('Content-Security-Policy')!, /accounts.google|nonce-|unsafe-inline/);
+  }
+});

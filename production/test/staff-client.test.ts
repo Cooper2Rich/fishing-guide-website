@@ -15,9 +15,10 @@ test('Google callback enters the workspace after the real authentication and wor
   const nonce = /data-nonce="([a-f0-9]+)"/.exec(body)![1]!;
   const csrf = /data-csrf="([a-f0-9]+)"/.exec(body)![1]!;
   const loginCookie = login.headers.getSetCookie().find(value => value.startsWith(LOGIN_COOKIE + '='))!.split(';')[0]!;
-  const target = { dataset: { client: staffEnv.GOOGLE_CLIENT_ID, nonce, csrf } };
+  const styleNonce = /data-style-nonce="([a-f0-9]{32})"/.exec(body)![1]!;
+  const target = { dataset: { client: staffEnv.GOOGLE_CLIENT_ID, nonce, csrf, styleNonce } };
   const status = { textContent: '' };
-  const loader: { onload?: () => void; onerror?: () => void } = {};
+  const loader: { nonce?: string; onload?: () => void; onerror?: () => void } = {};
   let callback: ((value: { credential: string }) => Promise<void>) | undefined;
   const navigations: string[] = []; const chain: string[] = [];
   let resultOverride: Response | undefined;
@@ -54,6 +55,7 @@ test('Google callback enters the workspace after the real authentication and wor
       return response;
     },
   });
+  assert.equal(loader.nonce, styleNonce);
   loader.onload!(); assert.ok(callback);
   await callback({ credential: await f.issue(nonce) });
   assert.deepEqual(chain, ['/guide/auth/google:303', '/guide:303', '/guide/requests:200']);

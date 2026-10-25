@@ -7,6 +7,7 @@
   const loader = document.createElement('script');
   loader.src = 'https://accounts.google.com/gsi/client';
   loader.async = true;
+  loader.nonce = target.dataset.styleNonce;
   loader.onerror = () => { status.textContent = 'Google sign-in could not load. Please try again later.'; };
   loader.onload = () => {
     if (!window.google?.accounts?.id) { loader.onerror(); return; }

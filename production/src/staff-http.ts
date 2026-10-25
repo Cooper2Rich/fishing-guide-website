@@ -35,12 +35,15 @@ export async function staffRoute(request: Request, env: RuntimeEnv, deps: AuthDe
     const setup = await staffSetup(env, deps);
     if (path === '/guide/login') {
       const { cookie, nonce, csrf } = await loginChallenge(request, setup.db, deps.now ?? Date.now());
+      // Independent of authentication challenges: GIS copies its loader nonce onto injected styles.
+      const styleNonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
       const notice = url.searchParams.has('expired') ? 'Your staff session expired. Sign in again to continue.'
         : url.searchParams.has('signed-out') ? 'You are signed out. This browser’s staff session has been revoked.'
           : url.searchParams.has('recent') ? 'Please sign in again before continuing with a sensitive action.' : 'Use your approved Google account to continue.';
-      const response = page('Administrator sign-in.', `<p>${notice}</p><div id="staff-sign-in" data-client="${setup.client}" data-nonce="${nonce}" data-csrf="${csrf}"></div>
+      const response = page('Administrator sign-in.', `<p>${notice}</p><div id="staff-sign-in" data-style-nonce="${styleNonce}" data-client="${setup.client}" data-nonce="${nonce}" data-csrf="${csrf}"></div>
         <p id="staff-auth-status" role="status">Loading Google sign-in…</p><noscript><p>Google sign-in needs JavaScript. Public trip information and the phone number remain available.</p></noscript>
         <p>Only Tyson and Cooper’s approved accounts can open this workspace.</p><p><a href="/">Return home</a></p><script src="/assets/staff-auth.js" defer></script>`);
+      response.headers.set('X-Internal-Google-Style-Nonce', styleNonce);
       response.headers.append('Set-Cookie', staffCookie(LOGIN_COOKIE, cookie, 600)); return response;
     }
     if (path === '/guide/auth/google') {

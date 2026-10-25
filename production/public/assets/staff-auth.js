@@ -17,7 +17,8 @@
           const response = await fetch('/guide/auth/google', { method: 'POST', credentials: 'same-origin', redirect: 'follow',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({ credential, nonce: target.dataset.nonce, csrf: target.dataset.csrf }) });
-          if (response.ok && new URL(response.url).pathname === '/guide') window.location.assign('/guide');
+          const destination = new URL(response.url);
+          if (response.ok && destination.origin === window.location.origin && destination.pathname === '/guide/requests') window.location.assign('/guide/requests');
           else { status.textContent = 'Sign-in could not be verified. Reload this page and use your approved account.'; }
         } catch { status.textContent = 'Sign-in is temporarily unavailable. Reload this page to try again.'; }
       } });

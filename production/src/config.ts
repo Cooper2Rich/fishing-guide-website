@@ -5,7 +5,7 @@ export class PreviewUnavailableError extends Error {}
 /** Server-owned operational activation gate; never accepts request data.
  * This checks binding shape only, not persisted administrator provisioning. */
 export function googleAuthConfigured(env: RuntimeEnv): boolean {
-  return env.APP_ENV === 'preview' && env.GOOGLE_AUTH_ENABLED === 'true'
+  return ['preview', 'live'].includes(env.APP_ENV ?? '') && env.GOOGLE_AUTH_ENABLED === 'true'
     && /^[A-Za-z0-9_-]{1,200}\.apps\.googleusercontent\.com$/.test(env.GOOGLE_CLIENT_ID ?? '')
     && /^[A-Za-z0-9_-]{1,255}$/.test(env.GOOGLE_TYSON_SUBJECT ?? '')
     && /^[A-Za-z0-9_-]{1,255}$/.test(env.GOOGLE_COOPER_SUBJECT ?? '')
@@ -13,13 +13,13 @@ export function googleAuthConfigured(env: RuntimeEnv): boolean {
 }
 
 export function previewConfig(env: RuntimeEnv) {
-  // Live environment, financial adapters and sender retain their launch gate.
+  // Public launch is independent of the financial adapters and sender gates.
   // Google authentication has its own explicit server-owned activation gate.
-  if (env.APP_ENV !== 'preview' || env.PROVIDER_MODE !== 'disabled') {
+  if (!['preview', 'live'].includes(env.APP_ENV ?? '') || env.PROVIDER_MODE !== 'disabled') {
     throw new PreviewUnavailableError();
   }
   return {
-    environment: 'preview',
+    environment: env.APP_ENV,
     providers: {
       google: googleAuthConfigured(env) && env.DB ? 'configured' : 'unavailable',
       stripe: 'unavailable',

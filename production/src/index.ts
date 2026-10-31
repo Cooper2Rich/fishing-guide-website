@@ -94,16 +94,17 @@ export default {
       const now=Date.now();
       const phase=await scheduledPlan(db,now);
       if(!phase)return;
-      if(phase.reminder){await scheduleReminder(db,now);await new MailDelivery(db,new Resend(resendConfig(env)),env.CUSTOMER_ACCESS_SECRET??'').run();return;}
-      if(phase.phase!==0 && phase.deposit){await recoverDeposits(db,now);return;}
+      const mailConfig=resendConfig(env);
+      if(phase.reminder && mailConfig){await scheduleReminder(db,now);await new MailDelivery(db,new Resend(mailConfig),env.CUSTOMER_ACCESS_SECRET??'').run();return;}
       const config=stripeConfig(env);const stripe=new Stripe(config);
+      if(phase.phase!==0 && phase.deposit && config){await recoverDeposits(db,now);return;}
       switch(phase?.phase??0){
         case 0: if(env.MEDIA)await dailyBackup(db,env.MEDIA,Date.now());break;
         case 1: if(config)await recoverRefunds(db,stripe,Date.now());break;
         case 2: if(config)await new CheckoutLifecycle(db,stripe).recover(1);break;
         case 3: if(config)await new Approvals(db,stripe,env.CUSTOMER_ACCESS_SECRET??'').recover(Date.now(),1);break;
-        case 4: await scheduleReminder(db,Date.now());await releaseMailEnvelope(db);break;
-        case 5: await new MailDelivery(db,new Resend(resendConfig(env)),env.CUSTOMER_ACCESS_SECRET??'').run();await releaseMailEnvelope(db);break;
+        case 4: if(mailConfig){await scheduleReminder(db,Date.now());await releaseMailEnvelope(db);}break;
+        case 5: if(mailConfig){await new MailDelivery(db,new Resend(mailConfig),env.CUSTOMER_ACCESS_SECRET??'').run();await releaseMailEnvelope(db);}break;
       }
     } catch(error) {
       if(error instanceof ScheduledBudgetExhausted)return;

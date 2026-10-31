@@ -79,7 +79,7 @@ test('empty public collections hide representative demo stories; explicit previe
   assert.match(html, /gallery.js/);
   assert.doesNotMatch(renderPublicPage('/testimonials', false)!, /Demo caption/);
   const live = await worker.fetch(request('/testimonials?demo=1'), { ...env, APP_ENV: 'live' });
-  assert.equal(live.status, 503);
+  assert.equal(live.status, 200);
   assert.doesNotMatch(await live.text(), /Demo caption/);
 });
 

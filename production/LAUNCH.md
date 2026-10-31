@@ -1,5 +1,9 @@
 # Launch preparation and non-secret account register
 
+October 31 amendment: provider validation gates each capability, not whole-site
+launch. Unpaid request intake stays open; Tyson checks `/guide/requests` DAILY
+with no email alert. See [CAPABILITIES.md](CAPABILITIES.md) before enabling anything.
+
 Status on October 19, 2026: **isolated preview; final cutover blocked**.
 US-029A supplies preparation only. US-026 private preservation and selected isolated
 staging are owner-authorized. Production promotion requires separate review. US-028 actual provider

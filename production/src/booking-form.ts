@@ -49,7 +49,7 @@ export function bookingForm(path: string, inputs: Readonly<Record<string, string
     ${notice || errorList ? `<section class="container">${notice ? `<div class="form-notice" role="status">${e(notice)}</div>` : ''}${errorList}</section>` : ''}
     <section class="container request-layout"><div>
     <form action="${e(path)}" method="post" novalidate>${hidden('intent', token)}${hidden('estimate', estimateToken)}${hidden('kind', inputs.kind ?? 'fishing')}
-    <h2>Your request</h2>${electronic ? '<p>Electronics set-up has no fishing-party surcharge. Review the current estimate below. I confirm appointment length and Athens-area meeting arrangements.</p>' : fishing}
+    <h2>Your request</h2><p>Unpaid requests are open. Online booking and payment are unavailable. Tyson checks requests daily; no customer email or staff email alert is sent while email is disabled. Call <a href="tel:+19032863878">(903) 286-3878</a> for booking and payment arrangements. Sending this form does not reserve a date.</p>${electronic ? '<p>Electronics set-up has no fishing-party surcharge. Review the current estimate below. I confirm appointment length and Athens-area meeting arrangements.</p>' : fishing}
     ${input('date', 'Preferred date', 'date', 10)}<p>A preferred date does not reserve a calendar slot.</p>
     <h2>How I can reach you</h2>${input('name', 'Name', 'text', 100)}${input('email', 'Email', 'email', 254)}${input('phone', 'Callback phone', 'tel', 40)}
     ${electronic ? area('appointmentNotes', 'Boat, electronics makes/models and Athens-area meeting notes (optional)') : ''}${area('notes', 'Other notes (optional)')}

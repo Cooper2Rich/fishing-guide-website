@@ -23,6 +23,7 @@ export async function customerRoute(request: Request, env: RuntimeEnv, dbPort?: 
   const match = /^\/private\/(full|payment)\/([^/]{1,300})(?:\/(exchange|close|pay|changes))?$/.exec(url.pathname);
   if (!match) return customerPage('Private link unavailable', '<p>Use your latest private link or call Tyson for help. No trip information is shown.</p>', 404);
   const scope: CustomerScope = match[1] === 'full' ? 'full-record' : 'payment-only';
+  if(match[3]==='pay' && !(checkoutStripe?.config ?? stripeConfig(env))) return customerPage('Online payment unavailable','<p>No payment was taken. Call Tyson at <a href="tel:+19032863878">(903) 286-3878</a> for arrangements.</p>',503);
   let id = ''; try { id = decodeURIComponent(match[2]!); } catch { /* Generic denial below. */ }
   const denied = () => customerEntry(scope, id || 'unavailable', true);
   if (!id || id.length > 100 || url.search || !['GET', 'HEAD', 'POST'].includes(request.method)) return denied();

@@ -64,6 +64,7 @@ export class MailDelivery {
   try{await this.db.batch(statements);return true;}catch{return false;}
  }
  async run():Promise<void>{
+  if(!this.resend.config)return;
   const outbox=new Outbox(this.db);const now=this.clock();
   // Retain ambiguity explicitly if a provider may have accepted a timed-out send.
   await this.db.prepare(`UPDATE outbox SET state='failed',exception_code=CASE WHEN EXISTS(SELECT 1 FROM mail_recipes r WHERE r.outbox_id=outbox.id AND r.first_dispatch_at IS NOT NULL) THEN 'reconcile-required' ELSE 'retry-exhausted' END,

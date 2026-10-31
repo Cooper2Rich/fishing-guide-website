@@ -53,7 +53,10 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
       return page('Service status',await serviceStatus(db,env,actor.csrf,deps.now??Date.now()));
     }
     const moneyAction=/^\/guide\/requests\/([^/]+)\/changes\/resolve(?:\/(review|progress))?$/.exec(path);
-    if(moneyAction)return await changeMoneyRoute(request,db,approvalStripe??new Stripe(stripeConfig(env)),actor,decodeURIComponent(moneyAction[1]!),fields,deps.now??Date.now(),moneyAction[2]??'',page,deps.now===undefined?Date.now:()=>deps.now!);
+    if(moneyAction){
+      if((fields.action==='refund' && moneyAction[2]!=='review'||moneyAction[2]==='progress') && !(approvalStripe?.config ?? stripeConfig(env)))return page('Online refund unavailable','<p>No provider refund was requested. Existing payment and refund states require manual reconciliation. Call Tyson at (903) 286-3878.</p>',503);
+      return await changeMoneyRoute(request,db,approvalStripe??new Stripe(stripeConfig(env)),actor,decodeURIComponent(moneyAction[1]!),fields,deps.now??Date.now(),moneyAction[2]??'',page,deps.now===undefined?Date.now:()=>deps.now!);
+    }
     const changeAction=/^\/guide\/requests\/([^/]+)\/changes(\/personal)?$/.exec(path);
     if(changeAction){const id=decodeURIComponent(changeAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await staffChangeRoute(request,db,actor,id,fields,deps.now??Date.now(),page,Boolean(changeAction[2]),await changeMoneyControls(db,id,actor));}
     if(path==='/guide/phone')return await phoneDraftRoute(request,db,actor,fields,deps.now??Date.now(),page);
@@ -74,6 +77,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     }
     const checkoutAction = /^\/guide\/requests\/([^/]+)\/checkout$/.exec(path);
     if (checkoutAction) {
+      if(!(approvalStripe?.config ?? stripeConfig(env)))return page('Online payment unavailable','<p>No checkout was created. Call Tyson at (903) 286-3878 for arrangements.</p>',503);
       if(request.method!=='POST') return page('Checkout reconciliation','<p>Use the checkout controls on the trip record.</p>',405);
       const id=decodeURIComponent(checkoutAction[1]!); if(!id || id.length>100) throw new RangeError('Invalid reference.');
       await new CheckoutLifecycle(db,approvalStripe??new Stripe(stripeConfig(env)),deps.now===undefined?Date.now:()=>deps.now!).run(id);

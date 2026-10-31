@@ -32,6 +32,7 @@ export async function approvalControls(db:AtomicDatabase,id:string,csrf:string,t
 export async function approvalRoute(request:Request,db:AtomicDatabase,env:RuntimeEnv,actor:StaffActor,id:string,fields:Record<string,string>,now:number,
  page:(title:string,body:string,status?:number)=>Response,stripe=new Stripe(stripeConfig(env)),clock:()=>number=Date.now,phone=false):Promise<Response> {
  if(actor.role!=='tyson') throw new StaffAuthError(403);
+ if(!phone && !stripe.config)return page('Online booking unavailable','<p>Unpaid request intake remains open. No checkout or deposit was created. Call Tyson at (903) 286-3878 for arrangements.</p>',503);
  const actionPath=`${recordPath(id)}/${phone?'phone-confirm':'approve'}`;
  const back=`<p><a href="${recordPath(id)}">Return to request</a></p>`;
  if(!['GET','HEAD','POST'].includes(request.method)) return page('Approval unavailable',back,405);

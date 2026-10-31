@@ -119,7 +119,7 @@ test('HTTP missing-config, login, logout and expired states remain private and f
   }
   const disabled = await staffRoute(staffRequest('/guide/login'), { ...staffEnv, GOOGLE_AUTH_ENABLED: 'false' }, f.deps);
   assert.equal(disabled?.status, 503); assert.doesNotMatch(await disabled!.text(), /data-client|staff-auth.js|accounts.google/); assert.equal(f.calls(), 0);
-  await assert.rejects(() => staffSetup({ ...staffEnv, APP_ENV: 'live' }, f.deps), rejected(503));
+  await assert.doesNotReject(() => staffSetup({ ...staffEnv, APP_ENV: 'live' }, f.deps));
   const missing = await worker.fetch(staffRequest('/guide/login'), { ...staffEnv, GOOGLE_CLIENT_ID: '' });
   assert.equal(missing.status, 503); assert.equal(missing.headers.get('Referrer-Policy'), 'no-referrer');
   assert.doesNotMatch(missing.headers.get('Content-Security-Policy')!, /accounts.google/);

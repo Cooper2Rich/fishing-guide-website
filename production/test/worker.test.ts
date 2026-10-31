@@ -66,9 +66,9 @@ test('health rejects writes and HEAD returns no body', async () => {
   assertPrivate(head);
 });
 
-test('live, missing, and invalid provider configuration fail closed before asset access', async () => {
+test('missing and invalid provider configuration fail closed before asset access', async () => {
   for (const overrides of [
-    { APP_ENV: 'live' }, { APP_ENV: 'unconfigured' }, { APP_ENV: '' },
+    { APP_ENV: 'unconfigured' }, { APP_ENV: '' },
     { PROVIDER_MODE: 'live' }, { PROVIDER_MODE: 'sandbox' }, { PROVIDER_MODE: '' },
   ]) {
     const response = await worker.fetch(request('/robots.txt'), env({

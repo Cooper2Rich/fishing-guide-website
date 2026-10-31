@@ -13,6 +13,7 @@ const projection='SELECT f.*,c.feature_version,c.display_json,c.success_at,c.fai
 export async function feature(db:PreparedDatabase,id:string):Promise<CachedFeature|null>{return db.prepare(projection+' WHERE f.id=?').bind(merchId(id)).first<CachedFeature>();}
 export async function features(db:PreparedDatabase,removed=false,before=Number.MAX_SAFE_INTEGER,beforeId='~'):Promise<CachedFeature[]> {return(await db.prepare(projection+' WHERE f.featured=? AND (f.updated_at<? OR f.updated_at=? AND f.id<?) ORDER BY f.updated_at DESC,f.id DESC LIMIT 25').bind(removed?0:1,before,before,beforeId).all<CachedFeature>()).results;}
 export function visibleFeature(row:CachedFeature,policy:SquarePolicy,now:number):{display:MerchDisplay;stale:boolean;buy:boolean}|null {
+  if(!policy.enabled)return null;
   if(!row.featured||row.version!==row.feature_version||row.success_at===null||now<row.success_at||!row.display_json)return null;
   const age=now-row.success_at;const stale=age>=FRESH;
   if(age>=EXPIRE||stale&&!(row.failed_at!==null&&row.failed_at>=row.success_at&&row.failed_at<=now))return null;

@@ -5,16 +5,42 @@ import { Stripe, StripeError, STRIPE_TIMEOUT, STRIPE_VERSION, stripeConfig, chec
 import { StripeOperations } from '../src/stripe-operations.ts';
 import { receiveStripeEvent, stripeWebhookRoute, verifyStripeSignature } from '../src/stripe-webhook.ts';
 import worker from '../src/index.ts';
+import type { RuntimeEnv } from '../src/env.ts';
 import { STRIPE_NOW as now, STRIPE_ENV, STRIPE_CONFIG, EXPECTED, stripeSession, stripeEvent, signature, seedStripe, refundValue } from './stripe-fixture.ts';
 
-test('sandbox gate fails closed for missing/live/mixed keys; disabled webhook has useful private phone fallback', async () => {
-  for (const change of [{ STRIPE_SANDBOX_ENABLED: 'false' }, { STRIPE_SECRET_KEY: '' }, { STRIPE_WEBHOOK_SECRET: '' },
-    { STRIPE_SECRET_KEY: `sk_live_${'a'.repeat(24)}` }, { APP_ENV: 'live' }, { PROVIDER_MODE: 'sandbox' },
-    { STRIPE_RETURN_ORIGIN: 'https://preview.invalid/other' }, { STRIPE_RETURN_ORIGIN: 'http://preview.invalid' }]) {
-    assert.equal(stripeConfig({ ...STRIPE_ENV, ...change }), null);
+test('sandbox accepts only bounded secret or restricted test keys under the same guarded configuration', () => {
+  for (const prefix of ['sk_test_', 'rk_test_']) {
+    for (const length of [16, 24, 200]) {
+      const key = prefix + 'aB09'.repeat(50).slice(0, length);
+      assert.deepEqual(stripeConfig({ ...STRIPE_ENV, STRIPE_SECRET_KEY: key }), {
+        key, webhookSecret: STRIPE_ENV.STRIPE_WEBHOOK_SECRET, origin: STRIPE_ENV.STRIPE_RETURN_ORIGIN, environment: 'preview',
+      });
+    }
   }
-  let calls = 0; const stripe = new Stripe(null, async () => { calls++; throw new Error('No provider'); });
-  await assert.rejects(() => stripe.request('/v1/refunds'), (e: unknown) => e instanceof StripeError && e.code === 'unavailable');
+});
+
+test('both sandbox key types fail closed for disabled/missing/mixed configuration; disabled webhook retains private fallback', async () => {
+  let calls = 0;
+  for (const prefix of ['sk_test_', 'rk_test_']) {
+    const base = { ...STRIPE_ENV, STRIPE_SECRET_KEY: `${prefix}${'a'.repeat(24)}` };
+    const missing = (['STRIPE_SANDBOX_ENABLED', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'APP_ENV', 'PROVIDER_MODE', 'STRIPE_RETURN_ORIGIN'] as const)
+      .map(name => { const env: RuntimeEnv = { ...base }; delete env[name]; return env; });
+    const changes = [{ STRIPE_SANDBOX_ENABLED: 'false' }, { STRIPE_SANDBOX_ENABLED: 'TRUE' },
+      { STRIPE_SECRET_KEY: '' }, { STRIPE_WEBHOOK_SECRET: '' },
+      { STRIPE_WEBHOOK_SECRET: `whsec_${'b'.repeat(15)}` }, { STRIPE_WEBHOOK_SECRET: `whsec_${'b'.repeat(201)}` },
+      { STRIPE_WEBHOOK_SECRET: `sk_test_${'b'.repeat(24)}` }, { APP_ENV: 'live' }, { APP_ENV: 'production' },
+      { PROVIDER_MODE: 'sandbox' }, { PROVIDER_MODE: 'live' },
+      { STRIPE_RETURN_ORIGIN: '' }, { STRIPE_RETURN_ORIGIN: 'not-a-url' },
+      { STRIPE_RETURN_ORIGIN: 'https://preview.invalid/' }, { STRIPE_RETURN_ORIGIN: 'https://preview.invalid/other' },
+      { STRIPE_RETURN_ORIGIN: 'http://preview.invalid' }, { STRIPE_RETURN_ORIGIN: 'https://user:pass@preview.invalid' },
+      { STRIPE_RETURN_ORIGIN: 'https://preview.invalid?query' }, { STRIPE_RETURN_ORIGIN: 'https://preview.invalid#fragment' }];
+    for (const env of [...missing, ...changes.map(change => ({ ...base, ...change }))]) {
+      const config = stripeConfig(env);
+      assert.equal(config, null);
+      const stripe = new Stripe(config, async () => { calls++; throw new Error('Unexpected fixture transport'); });
+      await assert.rejects(() => stripe.request('/v1/refunds'), (e: unknown) => e instanceof StripeError && e.code === 'unavailable');
+    }
+  }
   assert.equal(calls, 0);
   const response = await worker.fetch(new Request('https://preview.invalid/api/stripe/webhook', { method: 'POST', body: 'private' }),
     { ...STRIPE_ENV, STRIPE_SANDBOX_ENABLED: 'false' });
@@ -22,11 +48,68 @@ test('sandbox gate fails closed for missing/live/mixed keys; disabled webhook ha
   assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
 });
 
+test('malformed, mixed, live and unrelated credentials never reach even the fixture transport', async () => {
+  let calls = 0;
+  const suffix = 'a'.repeat(24);
+  const invalid = [`sk_live_${suffix}`, `rk_live_${suffix}`, `sk_${suffix}`, `rk_${suffix}`, `pk_test_${suffix}`,
+    `access_token_${suffix}`, `refresh_token_${suffix}`, `oauth_${suffix}`, `Bearer rk_test_${suffix}`,
+    `rk_test_sk_live_${suffix}`, `sk_test_rk_test_${suffix}`, `RK_test_${suffix}`, `rk_TEST_${suffix}`];
+  for (const prefix of ['sk_test_', 'rk_test_']) {
+    const key = prefix + suffix;
+    invalid.push(prefix, prefix + 'a'.repeat(15), prefix + 'a'.repeat(201), ` ${key}`, `${key} `,
+      `${key}\n`, `${key}\r`, `${key}\r\n`, `${key}\u2028`, `${key}\0`, `${key}_`, `${prefix}a-b${suffix}`);
+  }
+  for (const key of invalid) {
+    const config = stripeConfig({ ...STRIPE_ENV, STRIPE_SECRET_KEY: key });
+    assert.equal(config, null);
+    const stripe = new Stripe(config, async () => { calls++; throw new Error('Unexpected fixture transport'); });
+    await assert.rejects(() => stripe.request('/v1/refunds'), (e: unknown) => e instanceof StripeError && e.code === 'unavailable');
+  }
+  assert.equal(calls, 0);
+});
+
+test('secret and restricted test keys propagate unchanged as bearer authorization through the isolated adapter', async () => {
+  for (const prefix of ['sk_test_', 'rk_test_']) {
+    const key = prefix + 'aB09'.repeat(6);
+    const config = stripeConfig({ ...STRIPE_ENV, STRIPE_SECRET_KEY: key });
+    assert.ok(config);
+    const body = checkoutBody(EXPECTED, now + 72 * 3_600_000, now, config.origin);
+    let calls = 0;
+    const stripe = new Stripe(config, async (url, init) => {
+      calls++;
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get('Authorization'), `Bearer ${key}`);
+      assert.equal(headers.get('Stripe-Version'), STRIPE_VERSION);
+      assert.equal(init?.redirect, 'manual');
+      assert.equal(init?.signal?.aborted, false);
+      if (calls === 1) {
+        assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions/cs_test_synthetic');
+        assert.equal(init?.method, 'GET'); assert.equal(init?.body, undefined);
+        assert.equal(headers.get('Idempotency-Key'), null);
+      } else {
+        assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions');
+        assert.equal(init?.method, 'POST'); assert.equal(init?.body, body);
+        assert.equal(headers.get('Content-Type'), 'application/x-www-form-urlencoded');
+        assert.equal(headers.get('Idempotency-Key'), 'synthetic-checkout-key');
+      }
+      return Response.json(stripeSession());
+    });
+    assert.equal((await stripe.session('cs_test_synthetic', EXPECTED)).id, 'cs_test_synthetic');
+    assert.equal(sessionResult(await stripe.request('/v1/checkout/sessions', body, 'synthetic-checkout-key'), EXPECTED).id, 'cs_test_synthetic');
+    assert.equal(calls, 2);
+  }
+});
+
 test('checkout contract is one $75 USD card session with immutable booking metadata and canonical private return', () => {
   const body = new URLSearchParams(checkoutBody(EXPECTED, now + 72 * 3_600_000, now, STRIPE_CONFIG.origin));
   assert.equal(body.get('line_items[0][price_data][unit_amount]'), '7500');
   assert.equal(body.get('line_items[0][price_data][currency]'), 'usd');
-  assert.equal(body.get('line_items[0][quantity]'), '1'); assert.equal(body.get('payment_method_types[0]'), 'card');
+  assert.equal(body.get('line_items[0][quantity]'), '1'); assert.equal(body.getAll('allowed_payment_method_types[0]').join(','), 'card');
+  assert.deepEqual([...body.keys()].filter(key => key.startsWith('allowed_payment_method_types')), ['allowed_payment_method_types[0]']);
+  assert.ok(![...body.keys()].some(key => key.startsWith('payment_method_types')));
+  assert.equal(body.get('wallet_options[link][display]'), 'never');
+  assert.ok(![...body.keys()].some(key => key.startsWith('saved_payment_method_options')));
+  assert.equal(body.get('customer'), null); assert.equal(body.get('customer_creation'), null);
   assert.equal(body.get('after_expiration[recovery][enabled]'), 'false');
   assert.equal(body.get('success_url'), 'https://preview.invalid/private/payment/PAY-SAMPLE');
   assert.equal(body.get('cancel_url'), body.get('success_url'));
@@ -51,7 +134,7 @@ test('checkout contract is one $75 USD card session with immutable booking metad
 
 test('fixed bounded adapter redacts provider errors, blocks redirects/paths and validates queried identities', async () => {
   const stripe = new Stripe(STRIPE_CONFIG, async (url, init) => {
-    assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions/cs_test_synthetic'); assert.equal(init?.redirect, 'error');
+    assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions/cs_test_synthetic'); assert.equal(init?.redirect, 'manual');
     assert.equal((init?.headers as Record<string,string>)['Stripe-Version'], STRIPE_VERSION);
     return Response.json(stripeSession());
   });

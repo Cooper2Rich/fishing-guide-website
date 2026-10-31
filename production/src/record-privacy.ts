@@ -42,7 +42,7 @@ export async function reviewDeletion(db:AtomicDatabase,id:string,actor:StaffActo
  const review=await db.prepare('SELECT * FROM deletion_reviews WHERE operation_key=?').bind(key).first<{fingerprint:string;created_at:number}>();
  if(!review||review.fingerprint!==fp||review.created_at+RECENT_AGE<=now)throw new RangeError('Record or operation changed. Reload and review again.');
 }
-export type DeletionMarker={id:string;deleted_record_id:string;record_kind:'inquiry';actor_id:string;operation_key:string;created_at:number;fingerprint:string;reviewed_version:number;submission_key:string};
+export type DeletionMarker={id:string;deleted_record_id:string;record_kind:'inquiry';actor_id:string;operation_key:string;created_at:number;fingerprint:string;reviewed_version:number;submission_key:string;recovery_state_json:string};
 export type DeletionJob={inquiry_id:string;operation_key:string;stage:number;passes:number;created_at:number;updated_at:number};
 export async function deletionJob(db:AtomicDatabase,id:string){return db.prepare('SELECT * FROM deletion_jobs WHERE inquiry_id=?').bind(id).first<DeletionJob>();}
 async function marker(db:AtomicDatabase,key:string){return db.prepare('SELECT * FROM deletion_markers WHERE operation_key=?').bind(key).first<DeletionMarker>();}
@@ -120,9 +120,9 @@ export async function deleteReviewedRecord(db:AtomicDatabase,id:string,actor:Sta
   const capacity=new Capacity(db);const plan=costs(1);
   try{await db.batch([
    ...capacity.reserveStatements(key,'existing-work',plan,now,now+DAY),
-   db.prepare(`INSERT INTO deletion_markers(id,deleted_record_id,record_kind,actor_id,operation_key,created_at,fingerprint,reviewed_version,submission_key)
+   db.prepare(`INSERT INTO deletion_markers(id,deleted_record_id,record_kind,actor_id,operation_key,created_at,fingerprint,reviewed_version,submission_key,recovery_state_json)
    SELECT CASE WHEN i.version=? AND ${currentStaffSql} AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND authenticated_at>?)
-   AND EXISTS(SELECT 1 FROM deletion_reviews r WHERE r.operation_key=? AND r.inquiry_id=i.id AND r.actor_id=? AND r.version=i.version AND r.fingerprint=? AND r.created_at>? AND r.created_at<=?) THEN ? ELSE NULL END,i.id,'inquiry',?,?,?,?,?,i.intent_key FROM inquiries i WHERE i.id=?`)
+   AND EXISTS(SELECT 1 FROM deletion_reviews r WHERE r.operation_key=? AND r.inquiry_id=i.id AND r.actor_id=? AND r.version=i.version AND r.fingerprint=? AND r.created_at>? AND r.created_at<=?) THEN ? ELSE NULL END,i.id,'inquiry',?,?,?,?,?,i.intent_key,json_object('businessState',i.business_state,'version',i.version,'updatedAt',i.updated_at,'allocations',json((SELECT json_group_array(json_object('id',id,'state',state)) FROM (SELECT id,state FROM calendar_allocations WHERE inquiry_id=i.id LIMIT 201)))) FROM inquiries i WHERE i.id=?`)
    .bind(edit.version,...staffBindings(actor,now),actor.tokenHash,now-RECENT_AGE,key,actor.id,fp,now-RECENT_AGE,now,crypto.randomUUID(),actor.id,key,now,fp,edit.version,id),
    db.prepare('INSERT INTO deletion_jobs(inquiry_id,operation_key,created_at,updated_at) VALUES(?,?,?,?)').bind(id,key,now,now),
    ...plan.map(c=>capacity.finishStatement(key,c.budgetId,'settled')),
@@ -143,7 +143,7 @@ export async function replayDeletion(db:AtomicDatabase,committed:DeletionMarker,
   if(row&&(row.updated_at>committed.created_at||row.intent_key!==committed.submission_key))throw new RangeError('Reconcile later record changes before replay.');
   if(row){const blocked=await deletionBlock(db,id,now);if(blocked)throw new RangeError(blocked);}
   const q:PreparedQuery[]=[];
-  if(!old)q.push(db.prepare('INSERT INTO deletion_markers(id,deleted_record_id,record_kind,actor_id,operation_key,created_at,fingerprint,reviewed_version,submission_key) VALUES(?,?,?,?,?,?,?,?,?)').bind(committed.id,id,committed.record_kind,committed.actor_id,committed.operation_key,committed.created_at,committed.fingerprint,committed.reviewed_version,committed.submission_key));
+  if(!old)q.push(db.prepare('INSERT INTO deletion_markers(id,deleted_record_id,record_kind,actor_id,operation_key,created_at,fingerprint,reviewed_version,submission_key,recovery_state_json) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(committed.id,id,committed.record_kind,committed.actor_id,committed.operation_key,committed.created_at,committed.fingerprint,committed.reviewed_version,committed.submission_key,committed.recovery_state_json));
   if(row)q.push(db.prepare('INSERT INTO deletion_jobs(inquiry_id,operation_key,created_at,updated_at) VALUES(?,?,?,?)').bind(id,committed.operation_key,committed.created_at,now));
   if(q.length)await db.batch(q);job=await deletionJob(db,id);old=committed;
  }

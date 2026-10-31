@@ -7,6 +7,7 @@ import type { ChangeReceipt } from './changes.ts';
 import { Capacity, DAY } from './storage/capacity.ts';
 import { StripeOperations } from './stripe-operations.ts';
 import type { RefundResult, Stripe } from './stripe.ts';
+import { CheckoutLifecycle } from './checkout-lifecycle.ts';
 import { Outbox } from './storage/outbox.ts';
 
 export type Resolution = {operation:string;request:string;approval:string;version:number;action:'cancel'|'retain'|'refund'|'transfer';start:number;end:number};
@@ -29,7 +30,7 @@ const safeMoney=`NOT EXISTS(SELECT 1 FROM checkout_attempts x WHERE x.inquiry_id
  AND NOT EXISTS(SELECT 1 FROM payments x WHERE x.inquiry_id=i.id AND x.state IN ('pending','unknown','succeeded') AND x.kind='deposit' AND x.id IS NOT p.id)
  AND NOT EXISTS(SELECT 1 FROM verified_checkout_events v WHERE v.inquiry_id=i.id AND (v.paid=1 OR v.status='complete') AND NOT EXISTS(SELECT 1 FROM deposit_confirmations d WHERE d.payment_id=p.id AND d.approval_id=v.approval_id))`;
 
-export async function resolveChange(db:AtomicDatabase,id:string,actor:StaffActor,edit:Resolution,now:number):Promise<string> {
+export async function resolveChange(db:AtomicDatabase,id:string,actor:StaffActor,edit:Resolution,now:number,stripe?:Stripe,clock:()=>number=Date.now):Promise<string> {
  if(!uuid.test(edit.operation)||!['cancel','retain','refund','transfer'].includes(edit.action)||!Number.isSafeInteger(edit.version))throw new RangeError('Review the resolution form.');
  await authorized(db,actor,now,edit.action);
  const key=`resolve:${edit.operation}`;const fingerprint=await hashToken(JSON.stringify({id,actor:actor.id,...edit}));
@@ -43,6 +44,10 @@ export async function resolveChange(db:AtomicDatabase,id:string,actor:StaffActor
  const eligible=['refund-eligible','transfer-eligible','guide-choice'].includes(policy);
  if(edit.action==='refund'&&!['refund-eligible','guide-choice'].includes(policy)||edit.action==='transfer'&&!['transfer-eligible','guide-choice'].includes(policy)||edit.action==='retain'&&policy!=='guide-choice')throw new RangeError('This policy does not authorize the selected financial action.');
  if(edit.action==='transfer'&&(!Number.isSafeInteger(edit.start)||!Number.isSafeInteger(edit.end)||edit.start<=now||edit.end<=edit.start||edit.end-edit.start>24*3600000))throw new RangeError('Choose a future replacement interval of at most 24 hours.');
+ // Only the authenticated, current cancellation command may close an unpaid
+ // native checkout. Unknown/busy/paid outcomes remain protected by safeMoney
+ // inside the resolution transaction; no closure observation releases a slot.
+ if(edit.action==='cancel'&&access.approval.mode==='online'&&stripe)await new CheckoutLifecycle(db,stripe,clock).closeForResolution(id);
  const payment=await db.prepare(`SELECT p.id FROM payments p WHERE p.id=COALESCE((SELECT original_payment_id FROM credits WHERE current_approval_id=? AND (forfeited_at IS NULL OR ?<>'') AND state='available'),(SELECT payment_id FROM deposit_confirmations WHERE approval_id=?)) AND p.provider='stripe' AND p.environment='preview' AND p.state='succeeded' AND p.kind='deposit' AND p.amount_cents=7500 AND p.currency='USD'`).bind(access.approval.id,guide?.id??'',access.approval.id).first<{id:string}>();
  if(edit.action==='refund'&&!payment)throw new RangeError('No verified refundable $75 Stripe deposit exists. Manual phone collections cannot be refunded as a Stripe deposit.');
  if(edit.action==='cancel'&&eligible&&payment)throw new RangeError('Keep the refundable credit, transfer it, or request its full refund.');

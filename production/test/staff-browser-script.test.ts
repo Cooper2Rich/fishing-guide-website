@@ -20,11 +20,11 @@ async function browserCallback(destination:string,ok=true) {
 }
 test('Google callback recognizes the real guide-to-Requests redirect instead of falsely reporting sign-in failure',async()=>{
   const result=await browserCallback('https://preview.invalid/guide/requests');
-  assert.deepEqual(result.assigned,['/guide']);
+  assert.deepEqual(result.assigned,['/guide/requests']);
   assert.doesNotMatch(result.status,/could not be verified/);
 });
 test('Google callback refuses failed, sign-in-page and cross-origin destinations',async()=>{
-  for(const [destination,ok] of [['https://preview.invalid/guide',false],['https://preview.invalid/guide/login',true],['https://untrusted.invalid/guide',true]] as const) {
+  for(const [destination,ok] of [['https://preview.invalid/guide',false],['https://preview.invalid/guide',true],['https://preview.invalid/guide/login',true],['https://untrusted.invalid/guide',true]] as const) {
     const result=await browserCallback(destination,ok); assert.deepEqual(result.assigned,[]); assert.match(result.status,/could not be verified/);
   }
 });

@@ -7,7 +7,8 @@ export type StripeConfig = Readonly<{ key: string; webhookSecret: string; origin
 /** Live activation is intentionally unavailable. This switch is independent of other providers. */
 export function stripeConfig(env: RuntimeEnv): StripeConfig | null {
   if (env.APP_ENV !== 'preview' || env.PROVIDER_MODE !== 'disabled' || env.STRIPE_SANDBOX_ENABLED !== 'true'
-    || !/^sk_test_[A-Za-z0-9]{16,200}$/.test(env.STRIPE_SECRET_KEY ?? '')
+    // Absolute end rejects trailing line terminators as well as other malformed keys.
+    || !/^(?:sk|rk)_test_[A-Za-z0-9]{16,200}(?![\s\S])/.test(env.STRIPE_SECRET_KEY ?? '')
     || !/^whsec_[A-Za-z0-9]{16,200}$/.test(env.STRIPE_WEBHOOK_SECRET ?? '')) return null;
   try {
     const origin = new URL(env.STRIPE_RETURN_ORIGIN ?? '');
@@ -73,9 +74,10 @@ export function checkoutBody(expected: CheckoutExpectation, deadline: number, no
     // Latency rejection must surface to review, never extend the chosen deadline.
     || expected.expires < Math.ceil(now / 1000) * 1000 + 1_800_000
     || expected.expires > Math.floor(now / 1000) * 1000 + 86_400_000) throw new StripeError('unsafe-expiry');
-  const body = new URLSearchParams({ mode: 'payment', 'payment_method_types[0]': 'card',
+  const body = new URLSearchParams({ mode: 'payment', 'allowed_payment_method_types[0]': 'card',
     'line_items[0][price_data][currency]': 'usd', 'line_items[0][price_data][unit_amount]': '7500',
     'line_items[0][price_data][product_data][name]': 'Approved trip deposit', 'line_items[0][quantity]': '1',
+    'wallet_options[link][display]': 'never',
     'after_expiration[recovery][enabled]': 'false', 'adaptive_pricing[enabled]': 'false',
     'automatic_tax[enabled]': 'false', allow_promotion_codes: 'false', client_reference_id: expected.booking,
     expires_at: String(expected.expires / 1000), success_url: `${origin}${customerPath('payment-only', expected.booking)}`,
@@ -88,7 +90,7 @@ export function checkoutBody(expected: CheckoutExpectation, deadline: number, no
 /** Fixed host and paths only; no SDK automatic retries, redirects or raw provider errors. */
 export class Stripe {
   readonly config: StripeConfig | null; private readonly transport: typeof fetch;
-  constructor(config: StripeConfig | null, transport: typeof fetch = fetch) { this.config = config; this.transport = transport; }
+  constructor(config: StripeConfig | null, transport: typeof fetch = fetch.bind(globalThis)) { this.config = config; this.transport = transport; }
   async request(path: string, body?: string, key?: string): Promise<unknown> {
     if (!this.config) throw new StripeError('unavailable');
     if (!/^\/v1\/(checkout\/sessions(?:\/cs_test_[A-Za-z0-9_]+(?:\/expire)?)?|refunds(?:\/re_[A-Za-z0-9_]+)?)$/.test(path)
@@ -98,7 +100,7 @@ export class Stripe {
       const headers: Record<string, string> = { Authorization: `Bearer ${this.config!.key}`, 'Stripe-Version': STRIPE_VERSION };
       if (body !== undefined) { headers['Content-Type'] = 'application/x-www-form-urlencoded'; headers['Idempotency-Key'] = key!; }
       const response = await this.transport(`https://api.stripe.com${path}`, { method: body === undefined ? 'GET' : 'POST', headers,
-        ...(body === undefined ? {} : { body }), redirect: 'error', signal: controller.signal });
+        ...(body === undefined ? {} : { body }), redirect: 'manual', signal: controller.signal });
       if (!response.ok) throw new StripeError(response.status >= 500 || [408, 409, 429].includes(response.status) ? 'unknown' : 'permanent');
       return JSON.parse(await boundedText(response.body, 65_536, controller.signal));
     })(), new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new StripeError('unknown')); }, STRIPE_TIMEOUT); })]);

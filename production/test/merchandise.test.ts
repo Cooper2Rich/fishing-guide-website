@@ -80,7 +80,7 @@ test('protected HTTP rejects anonymous, CSRF, foreign Origin, Cooper readiness a
 });
 test('fixed ITEMS_READ request, streaming size bound, finite header/body deadline and disabled transport',async()=>{
   let calls=0;const env={...staffEnv,SQUARE_STORE_ORIGIN:merchPolicy.origin,SQUARE_ONLINE_CHANNEL:merchPolicy.channel,SQUARE_CATALOG_ENABLED:'true',SQUARE_ACCESS_TOKEN:'synthetic-only'};
-  const adapter=squareReader(env,async(input,options)=>{calls++;assert.equal(String(input),'https://connect.squareup.com/v2/catalog/object/ITEM_FIXTURE?include_related_objects=true');assert.equal(options?.redirect,'error');assert.equal(new Headers(options?.headers).get('Square-Version'),SQUARE_VERSION);return Response.json(squarePayload());});await adapter.retrieve('ITEM_FIXTURE');assert.equal(calls,1);
+  const adapter=squareReader(env,async(input,options)=>{calls++;assert.equal(String(input),'https://connect.squareup.com/v2/catalog/object/ITEM_FIXTURE?include_related_objects=true');assert.equal(options?.redirect,'manual');assert.equal(new Headers(options?.headers).get('Square-Version'),SQUARE_VERSION);return Response.json(squarePayload());});await adapter.retrieve('ITEM_FIXTURE');assert.equal(calls,1);
   await assert.rejects(()=>squareReader(staffEnv,async()=>{throw new Error('must not dispatch');}).retrieve('ITEM_FIXTURE'));
   await assert.rejects(()=>squareReader(env,async()=>new Response('x'.repeat(262145),{headers:{'Content-Type':'application/json'}})).retrieve('ITEM_FIXTURE'));
   await assert.rejects(()=>squareReader(env,()=>new Promise(()=>{}),10).retrieve('ITEM_FIXTURE'),/timed out/);

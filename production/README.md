@@ -638,8 +638,13 @@ they are never part of the Worker bundle or runtime configuration.
 refund and refund-query adapters. API and webhook endpoint version is pinned to
 `2026-09-30.endive`. Requests have a 10-second hard timeout, abort stalled body
 reads, reject redirects, cap response/event bodies at 64 KiB and redact provider
-errors. Checkout uses one inline 7500-cent USD item, static `card` methods
-(including Stripe-supported immediate card wallets), disabled recovery,
+errors. Checkout uses one inline 7500-cent USD item, a card-only eligible-method filter
+(`allowed_payment_method_types[0]=card`, including Stripe-supported immediate card wallets).
+Link is explicitly hidden (`wallet_options[link][display]=never`) because it can
+offer bank or deferred funding despite a card-only method list; saving a payment
+method for future use stays disabled by default, with no Customer, saved-method
+options, or future-usage setup sent. The saved-method option requires a Customer
+and is deliberately omitted for this guest deposit. Checkout also uses disabled recovery,
 adaptive pricing, tax and promotions, and no reusable Payment Link or future
 usage setup. Only opaque booking/approval/attempt/generation/environment metadata
 is sent. Both return URLs are the canonical application-owned private payment
@@ -647,13 +652,22 @@ entry; returning from Stripe never confirms payment.
 
 Default configuration remains disabled, including preview. A later authorized
 sandbox setup must provide all of `STRIPE_SANDBOX_ENABLED=true`,
-`STRIPE_SECRET_KEY` (test key only), `STRIPE_WEBHOOK_SECRET` (the exact endpoint's
-signing secret), and `STRIPE_RETURN_ORIGIN` (an exact HTTPS origin) through
-private bindings/ignored `.dev.vars.preview`. Keep `APP_ENV=preview` and
+`STRIPE_SECRET_KEY` (an `sk_test_` secret key or `rk_test_` restricted key, with a
+16–200 character alphanumeric suffix), `STRIPE_WEBHOOK_SECRET` (the exact
+endpoint's signing secret), and `STRIPE_RETURN_ORIGIN` (an exact HTTPS origin).
+Keep private configuration in the actual remote execution environment using
+private bindings or its ignored `production/.dev.vars.preview`; do not copy
+credentials into the laptop checkout. Keep `APP_ENV=preview` and
 `PROVIDER_MODE=disabled`; the independent Stripe switch enables only this server
-boundary. Missing/mixed/live configuration cannot call Stripe. Live activation
+boundary. Missing/mixed/malformed configuration, `sk_live_`/`rk_live_` keys,
+OAuth tokens and unrelated key prefixes cannot call Stripe. Live activation
 is unavailable. Never put real keys in fixtures, source, browser code or logs.
 No keys/accounts or provider calls are needed for the automated checks.
+
+Restricted-key syntax support (US-028A) does not verify the key's actual sandbox
+permissions, native webhook delivery or end-to-end payment behavior. Those
+controlled provider checks, shortest-window feasibility and the other original
+US-028 readiness gates remain required before final launch review.
 
 Migration `0010_stripe_operations.sql` adds the immutable operation journal and
 normalized event facts. `StripeOperations` persists a resource/kind operation
@@ -672,12 +686,12 @@ Checkout provisioning reads an existing reserved attempt and original approval
 deadline. Preflight accepts 30 minutes through 24 hours and integral provider
 seconds without rounding the deadline up. Returned Stripe `created`/`expires_at`
 must actually satisfy the native minimum/maximum and exact persisted expiry,
-which cannot exceed the reviewed booking deadline. The exact 30-minute window
-can fail if provisioning latency/provider clock makes it unsafe; surface failure
-for review and preserve the chosen time. Do not silently impose a longer business
-minimum or extend the deadline. Real shortest-window/clock/latency feasibility
-and 72-hour attempt renewal remain the US-028 owner sandbox gate; fixtures are
-not provider proof.
+which cannot exceed the reviewed booking deadline. The owner approved a
+31-minute business minimum on October 21, 2026 after native latency made an
+exact 30-minute business window unsafe. This gives one minute above Stripe's
+separate 30-minute native minimum; excessive latency still fails closed without
+extending the reviewed deadline. Actual shortest-window and 72-hour renewal
+proof remain US-028 requirements; fixtures are not provider proof.
 
 `POST /api/stripe/webhook` authenticates exact raw-body HMAC and delivery timestamp
 (five-minute tolerance) before JSON parsing/SQL. It rejects live events, foreign
@@ -710,7 +724,9 @@ Verification: from the repo root run
 then `npm --prefix production run check`. D1 fixtures use isolated ephemeral
 databases and synthetic transports, exercising dispatch/event races, rollback,
 unknown/refund recovery and empty/repeat migration tracking. They make no real
-Stripe requests. Sources checked October 19, 2026:
+Stripe requests. Sources checked October 20, 2026 (the pinned API accepts the card-only
+`allowed_payment_method_types` filter; the removed `payment_method_types` request
+parameter is never sent):
 [versioning](https://docs.stripe.com/api/versioning),
 [Checkout create](https://docs.stripe.com/api/checkout/sessions/create),
 [idempotency](https://docs.stripe.com/api/idempotent_requests),
@@ -722,7 +738,7 @@ Stripe requests. Sources checked October 19, 2026:
 Tyson opens **Prepare final approval** on a requested trip, enters its actual
 Chicago start/end, final eligible service, meeting/gear and explicit personal-gear
 permission, then reviews the current quote and exact deposit deadline in Chicago
-and UTC. The inclusive business window remains 30 minutes–72 elapsed hours and
+and UTC. The inclusive business window remains 31 minutes–72 elapsed hours and
 strictly before the start. Cooper cannot invoke the approval route directly.
 Invalid/stale forms preserve corrections and require a fresh revised review.
 
@@ -879,3 +895,75 @@ bounds, trusted replay and delayed duplicates. The disposable browser fixture is
 started with node production/test/privacy-browser-fixture.ts from the repository
 root on localhost8788. It uses synthetic RSA identities, script-disabled production
 handlers and no provider calls; it never enters the Worker graph.
+
+## Private backups and recovery
+
+The private Backups and recovery workspace displays daily snapshot/retention status
+and Tyson's stale/failure alerts, with weekly owner encrypted export instructions.
+See [RECOVERY.md](RECOVERY.md) for bounded private R2 snapshots, conservative
+capacity reservations, isolated recovery, later deletion/payment replay and the
+owner-controlled off-provider exercise. Local proof does not activate providers
+or establish actual provider CPU/free-plan capacity.
+
+## Service status and circuit review (US-025)
+
+Both approved administrators can inspect `/guide/status` without JavaScript. It
+shows fresh/unknown/stale account measurements, configured warning/pause limits,
+reserved costs and backup headroom, bounded retained financial/outbox exceptions,
+last backup and all ten owner launch-gate categories. The protected account
+links lead to business dashboards; configuration never certifies owner approval.
+
+Pause a budget's affected **new work** from its native form. The reservation
+trigger repeats this circuit at authoritative atomic admission; unrelated budgets
+and existing financial recovery keep their own allowances. The circuit does not
+clear measurements, history, holds, original provider keys or reservations.
+Re-enable requires a current authenticated session, matching measurement and
+circuit versions, fresh trusted usage below the pause threshold and an atomic
+audit receipt. No UI accepts guessed usage or a zero reset. The existing trusted
+server-only `Capacity.measurementStatement` seam ingests provider/account usage;
+it retains reservations and rejects a changed version. Account provisioning and
+actual measurement ingestion remain owner setup gates. Expired reservations
+require individual reconciliation, never automatic release.
+
+Scheduled work uses one actual D1 preflight to choose a phase before heavy work.
+A due one-minute reminder takes priority; otherwise verified deposit facts own a
+populated tick except for a dedicated backup phase. Other phases rotate through
+backup/refund/checkout/preparation/maintenance/mail, one phase per invocation.
+Durable due queues retain postponed work and request handling still enforces the
+original deadline. Each query and every statement in a batch counts against a
+hard 50-statement scheduler ceiling; whole batches are refused before dispatch.
+Synthetic populated renewal measured 46 statements including preflight;
+final-window expiry/replacement measured 50; abandoned preparation rollback 41.
+The final-window path has no spare statement capacity. Larger histories, different
+provider outcomes or future SQL changes must be measured again. Existing unknown
+outcomes remain durable and cannot be converted into free capacity.
+
+These local results are not native Worker CPU measurements or a provider billing
+cap. All live capabilities remain disabled; actual account usage, free-plan CPU,
+provider and recovery proof remain US-028/029 gates. No automatic paid upgrade or
+out-of-band usage guarantee is implemented.
+
+## Integrated preview verification
+
+See [VERIFICATION.md](VERIFICATION.md) for the P-004–P-030 acceptance map, repeatable offline browser lifecycle command, Java baseline regression disclosure, evidence format and precise owner/provider/migration launch gates. US-026 private preservation/isolated staging are authorized; production promotion needs separate review; successful preview checks do not approve production promotion or public launch.
+
+## Offline launch preparation
+
+[Launch/account register](LAUNCH.md) records exact owner/provider/migration gates
+and `npm --prefix production run readiness` / `readiness:check` evidence commands.
+[Operational rollback](ROLLBACK.md) preserves current D1/R2 and new production
+records; isolated disaster recovery remains separate in [RECOVERY.md](RECOVERY.md).
+Passing offline checks cannot approve launch. US-026 private preservation/isolated staging are authorized; production promotion needs separate review; US-028 remains deferred
+for further authorization; final activation remains original US-029.
+
+## Private legacy inventory and migration
+
+Item26 now has owner authorization for private preservation, routine selection and
+isolated staging. See [migration commands, selection, exclusions and evidence limits](MIGRATION.md).
+The offline tool preserves all source bytes and only imports the exact approved
+plan into a new private staging SQLite file; it has no provider or activation path.
+Historical volatile inquiry custody remains unknown because the source demo was
+already stopped. Acceptance review, US-028 authorization/proof and final US-029
+launch approval remain separate.
+
+Public read-only owner review release: see [PUBLIC-REVIEW.md](PUBLIC-REVIEW.md) for the separate provider-disabled entry, remote ZIP build, validation and Pages publication/rollback boundary.

@@ -112,7 +112,7 @@ test('policies and SQL agree at warn/pause boundaries for requests, D1, Resend d
   ];
   const capacity = new Capacity(f.port);
   for (const { row, warning, pause } of cases) {
-    const headroom = row.backup_headroom;
+    const headroom = Math.max(row.backup_headroom,row.resource==='r2-storage'?2097152:row.resource==='r2-class-a'?2:0);
     assert.equal(capacityStatus({ ...row, used: warning - headroom - 1 }, NOW).level, 'ready', row.id);
     assert.equal(capacityStatus({ ...row, used: warning - headroom }, NOW).level, 'warning', row.id);
     assert.equal(capacityStatus({ ...row, used: pause - headroom }, NOW).level, 'paused', row.id);

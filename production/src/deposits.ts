@@ -93,9 +93,10 @@ export function depositStatements(db: AtomicDatabase, event: string, now: number
  * One indexed lookup + one 13-statement batch = at most 14 D1 queries per pass
  * (one query when empty), leaving the backlog durable for later minute passes.
  * The scheduler's combined phase budget is a separate launch gate (US-025). */
-export async function recoverDeposits(db:AtomicDatabase,now:number):Promise<void> {
+export async function recoverDeposits(db:AtomicDatabase,now:number):Promise<boolean> {
  const rows=await db.prepare(`SELECT e.id FROM provider_events e JOIN stripe_event_details d ON d.event_id=e.id
    WHERE e.state='received' AND e.event_type='checkout.session.completed' AND d.checkout_id IS NOT NULL
    ORDER BY e.received_at,e.id LIMIT 1`).all<{id:string}>();
  for(const row of rows.results) await db.batch(depositStatements(db,row.id,now));
+ return rows.results.length>0;
 }

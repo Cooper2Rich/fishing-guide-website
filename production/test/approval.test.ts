@@ -8,9 +8,9 @@ import type { AtomicDatabase, PreparedQuery } from '../src/storage/repositories.
 import { APPROVAL_NOW as NOW, APPROVAL_SECRET, approvalInput, seedApproval, syntheticApprovalStripe } from './approval-fixture.ts';
 const HOUR=3600000;
 function n(f:ReturnType<typeof fixture>,table:string) { return Number(f.db.prepare(`SELECT count(*) n FROM ${table}`).get()!.n); }
-test('approval business deadline accepts exact 30min and 72h; rejects outside bounds and at/after start',()=>{
- for(const delta of [1800000,72*HOUR]) approvalWindow(NOW+73*HOUR,NOW+74*HOUR,NOW+delta,NOW);
- for(const delta of [1799999,72*HOUR+1]) assert.throws(()=>approvalWindow(NOW+73*HOUR,NOW+74*HOUR,NOW+delta,NOW));
+test('approval business deadline accepts exact 31min and 72h; rejects outside bounds and at/after start',()=>{
+ for(const delta of [1860000,72*HOUR]) approvalWindow(NOW+73*HOUR,NOW+74*HOUR,NOW+delta,NOW);
+ for(const delta of [1800000,1859999,72*HOUR+1]) assert.throws(()=>approvalWindow(NOW+73*HOUR,NOW+74*HOUR,NOW+delta,NOW));
  for(const start of [NOW+HOUR,NOW+HOUR-1]) assert.throws(()=>approvalWindow(start,NOW+2*HOUR,NOW+HOUR,NOW));
  assert.throws(()=>approvalWindow(NOW+4*HOUR,NOW+3*HOUR,NOW+HOUR,NOW));
 });
@@ -124,14 +124,14 @@ test('lost create response retries same key/body; unknown keeps capacity and no 
  assert.equal(await flow.continue(input.operation,'owner-fixture','REQUEST-A'),'rolled-back');
 });
 test('permanent first failure at exact shortest boundary safely rolls back without extending deadline',async t=>{
- const f=fixture();t.after(f.close);await seedApproval(f.port);const s=syntheticApprovalStripe();s.fail();const input=approvalInput({deadline:NOW+1800000});
+ const f=fixture();t.after(f.close);await seedApproval(f.port);const s=syntheticApprovalStripe();s.fail();const input=approvalInput({deadline:NOW+1860000});
  assert.equal(await new Approvals(f.port,s.stripe,APPROVAL_SECRET,()=>NOW).approve('REQUEST-A','owner-fixture',input),'rolled-back');
- const recipe=JSON.parse(String(f.db.prepare('SELECT request_json FROM stripe_operations').get()!.request_json));assert.equal(recipe.deadline,NOW+1800000);
+ const recipe=JSON.parse(String(f.db.prepare('SELECT request_json FROM stripe_operations').get()!.request_json));assert.equal(recipe.deadline,NOW+1860000);
  assert.equal(n(f,'outbox'),0);assert.equal(n(f,'approvals'),0);assert.equal(n(f,'quotes'),2);
 });
-test('returned provider creation time is independently checked after exact30min preflight; latency never extends the deadline',async t=>{
- const f=fixture();t.after(f.close);await seedApproval(f.port);const s=syntheticApprovalStripe(()=>NOW+1000);
- const input=approvalInput({deadline:NOW+1800000});const flow=new Approvals(f.port,s.stripe,APPROVAL_SECRET,()=>NOW);
+test('returned provider creation time is independently checked after approved31min preflight; latency never extends the deadline',async t=>{
+ const f=fixture();t.after(f.close);await seedApproval(f.port);const s=syntheticApprovalStripe(()=>NOW+61000);
+ const input=approvalInput({deadline:NOW+1860000});const flow=new Approvals(f.port,s.stripe,APPROVAL_SECRET,()=>NOW);
  assert.equal(await flow.approve('REQUEST-A','owner-fixture',input),'recovering');
  const body=new URLSearchParams(s.calls[0]!.body);assert.equal(Number(body.get('expires_at'))*1000,input.deadline);
  assert.equal(n(f,'approvals'),0);assert.equal(n(f,'outbox'),0);assert.equal(f.db.prepare('SELECT state FROM calendar_allocations').get()!.state,'active');

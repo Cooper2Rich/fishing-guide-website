@@ -50,7 +50,7 @@ export function squareReader(env:RuntimeEnv,fetcher:typeof fetch=fetch,timeout=5
   return {enabled:policy.enabled,async retrieve(id){
     if(!policy.enabled||!/^[A-Za-z0-9_-]{1,192}$/.test(id))throw new Error('Square catalog unavailable.');
     const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
-    try {return await Promise.race([(async()=>{const response=await fetcher(`https://connect.squareup.com/v2/catalog/object/${encodeURIComponent(id)}?include_related_objects=true`,{redirect:'error',signal:controller.signal,headers:{Authorization:`Bearer ${env.SQUARE_ACCESS_TOKEN}`,'Square-Version':SQUARE_VERSION,Accept:'application/json'}});
+    try {return await Promise.race([(async()=>{const response=await fetcher(`https://connect.squareup.com/v2/catalog/object/${encodeURIComponent(id)}?include_related_objects=true`,{redirect:'manual',signal:controller.signal,headers:{Authorization:`Bearer ${env.SQUARE_ACCESS_TOKEN}`,'Square-Version':SQUARE_VERSION,Accept:'application/json'}});
       if(!response.ok||!response.headers.get('Content-Type')?.startsWith('application/json'))throw new Error('Square read unavailable.');
       if(Number(response.headers.get('Content-Length')??0)>262144)throw new Error('Square response too large.');
       return JSON.parse(await boundedText(response.body,262144,controller.signal)) as unknown;

@@ -25,8 +25,8 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 /** This is the business range, independent of Stripe's shorter native lifetime. */
 export function approvalWindow(start: number, end: number, deadline: number, now: number): void {
  calendarInterval(start,end);
- if (![deadline,now].every(Number.isSafeInteger) || deadline < now+1800000 || deadline > now+259200000 || deadline >= start)
-   throw new RangeError('Choose an exact deposit deadline 30 minutes through 72 elapsed hours from approval, strictly before the trip starts.');
+ if (![deadline,now].every(Number.isSafeInteger) || deadline < now+1860000 || deadline > now+259200000 || deadline >= start)
+   throw new RangeError('Choose an exact deposit deadline 31 minutes through 72 elapsed hours from approval, strictly before the trip starts.');
 }
 async function owner(db: AtomicDatabase, actor: string) {
  if (!await db.prepare("SELECT id FROM administrators WHERE id=? AND role='tyson' AND enabled=1").bind(actor).first()) throw new StaffAuthError(403);
@@ -101,8 +101,8 @@ export class Approvals {
  /** Bounded internal reconciliation also handles crashed/abandoned preparations.
   * Unknown results keep the allocation active even after the five minute lock.
   * Only verified terminal unpaid truth (or a never-dispatched operation) releases it. */
- async recover(now=this.clock()):Promise<ApprovalResult[]> {
-   const rows=(await this.db.prepare("SELECT * FROM approval_preparations WHERE state IN ('preparing','abandoning') AND lock_until_at<=? ORDER BY lock_until_at,id LIMIT 25").bind(now).all<Preparation>()).results;
+ async recover(now=this.clock(),limit=25):Promise<ApprovalResult[]> {
+   const rows=(await this.db.prepare("SELECT * FROM approval_preparations WHERE state IN ('preparing','abandoning') AND lock_until_at<=? ORDER BY lock_until_at,id LIMIT ?").bind(now,limit).all<Preparation>()).results;
    const results:ApprovalResult[]=[]; for(const row of rows) { try { results.push(await this.resume(row)); } catch { results.push('recovering'); } } return results;
  }
  async abandon(operation:string,actor:string,id:string):Promise<ApprovalResult> {

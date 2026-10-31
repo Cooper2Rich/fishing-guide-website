@@ -7,6 +7,7 @@
   const loader = document.createElement('script');
   loader.src = 'https://accounts.google.com/gsi/client';
   loader.async = true;
+  loader.nonce = target.dataset.styleNonce;
   loader.onerror = () => { status.textContent = 'Google sign-in could not load. Please try again later.'; };
   loader.onload = () => {
     if (!window.google?.accounts?.id) { loader.onerror(); return; }
@@ -18,8 +19,7 @@
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({ credential, nonce: target.dataset.nonce, csrf: target.dataset.csrf }) });
           const destination = new URL(response.url);
-          if (response.ok && destination.origin === window.location.origin
-            && ['/guide', '/guide/requests'].includes(destination.pathname)) window.location.assign('/guide');
+          if (response.ok && destination.origin === window.location.origin && destination.pathname === '/guide/requests') window.location.assign('/guide/requests');
           else { status.textContent = 'Sign-in could not be verified. Reload this page and use your approved account.'; }
         } catch { status.textContent = 'Sign-in is temporarily unavailable. Reload this page to try again.'; }
       } });

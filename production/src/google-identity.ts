@@ -18,8 +18,6 @@ export function createGoogleVerifier(fetcher: typeof fetch = fetch, clock = Date
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3000);
       try {
-        // Workers does not implement redirect:error. Manual returns 3xx without
-        // following it; the non-OK check below still rejects every redirect.
         const response = await fetcher(CERTS, { redirect: 'manual', signal: controller.signal, headers: { Accept: 'application/json' } });
         if (!response.ok || !response.body || Number(response.headers.get('Content-Length') ?? 0) > 32768) throw new Error('Identity keys unavailable.');
         const reader = response.body.getReader(); const parts: Uint8Array[] = []; let size = 0;

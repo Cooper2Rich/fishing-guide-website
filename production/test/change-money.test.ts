@@ -15,6 +15,7 @@ import { seedChange } from './change-fixture.ts';
 import type { StaffActor } from '../src/staff-auth.ts';
 import { completion } from './deposit-fixture.ts';
 import { changeFinancialProgress } from '../src/change-view.ts';
+import { changeMoneyRoute } from '../src/change-money-http.ts';
 import { paymentSummary } from '../src/payment-view.ts';
 import { balanceSummary,recordBalance } from '../src/balance.ts';
 
@@ -118,4 +119,71 @@ test('delayed genuine before-start guide receipt reverses forfeiture after an ea
  const current=f.db.prepare("SELECT version FROM inquiries WHERE id='REQUEST-A'").get()!.version;
  const guide=await submitChange(f.port,'REQUEST-A',{kind:'staff',id:s.actor.id},{operation:crypto.randomUUID(),approval,version:String(current),kind:'guide-cancel',reason:'Delayed entry of Tyson actual before-start cancellation',received:'2026-10-26T07:00:00-05:00',choice:'refund'},entry);
  await resolveChange(f.port,'REQUEST-A',s.actor,await s.edit(guide.id,'refund'),entry);assert.equal(f.db.prepare('SELECT forfeited_at FROM credits').get()!.forfeited_at,null);assert.equal(f.db.prepare('SELECT state FROM credits').get()!.state,'refund-pending');
+});
+
+
+test('confirmed unpaid cancellation closes the provider without creating a replacement',async t=>{
+ for(const alreadyExpired of [false,true]) {
+  const f=fixture();t.after(f.close);const q=await setupCheckout(f.port);
+  const actor:StaffActor={id:'owner-fixture',role:'tyson',tokenHash:'a'.repeat(64),csrf:'b'.repeat(64),authenticatedAt:NOW};
+  await f.port.prepare("INSERT INTO sessions(token_hash,administrator_id,csrf_hash,created_at,authenticated_at,last_seen_at,expires_at) VALUES(?,'owner-fixture',?,?,?,?,?)").bind(actor.tokenHash,actor.csrf,NOW,NOW,NOW,NOW+28800000).run();
+  if(alreadyExpired) {const native=[...q.provider.sessions.values()][0]!;native.status='expired';native.url=null;}
+  const approval=f.db.prepare("SELECT id FROM approvals WHERE inquiry_id='REQUEST-A'").get()!.id as string;
+  const version=Number(f.db.prepare("SELECT version FROM inquiries WHERE id='REQUEST-A'").get()!.version);
+  const req=await submitChange(f.port,'REQUEST-A',{kind:'staff',id:actor.id},{operation:crypto.randomUUID(),approval,version:String(version),kind:'cancel',received:'2026-10-19T07:00:00-05:00',reason:'Cancel unpaid approved trip'},NOW);
+  const fields={operation:crypto.randomUUID(),request:req.id,approval,version:String(f.db.prepare("SELECT version FROM inquiries WHERE id='REQUEST-A'").get()!.version),action:'cancel',confirmed:'yes'};
+  const result=await changeMoneyRoute(new Request('https://preview.example.test/guide/requests/REQUEST-A/changes/resolve',{method:'POST'}),f.port,q.provider.stripe,actor,'REQUEST-A',fields,NOW,'',(_title,body,status=200)=>new Response(body,{status}),q.clock);
+  assert.equal(result.status,303);
+  assert.equal(f.db.prepare("SELECT business_state FROM inquiries WHERE id='REQUEST-A'").get()!.business_state,'cancelled');
+  assert.equal(f.db.prepare('SELECT count(*) n FROM checkout_attempts').get()!.n,1);
+  assert.equal(f.db.prepare("SELECT count(*) n FROM calendar_allocations WHERE state='active'").get()!.n,0);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM payments').get()!.n,0);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM refunds').get()!.n,0);
+  assert.equal(q.provider.calls.filter(c=>c.path==='/v1/checkout/sessions').length,1);
+  const callCount=q.provider.calls.length;
+  const repeat=await changeMoneyRoute(new Request('https://preview.example.test/guide/requests/REQUEST-A/changes/resolve',{method:'POST'}),f.port,q.provider.stripe,actor,'REQUEST-A',fields,NOW,'',(_title,body,status=200)=>new Response(body,{status}),q.clock);
+  assert.equal(repeat.status,303);assert.equal(q.provider.calls.length,callCount);
+ }
+});
+
+
+test('unpaid cancellation keeps capacity for unknown, busy, stale and paid races',async t=>{
+ async function scenario() {
+  const f=fixture();t.after(f.close);const q=await setupCheckout(f.port);
+  const actor:StaffActor={id:'owner-fixture',role:'tyson',tokenHash:'a'.repeat(64),csrf:'b'.repeat(64),authenticatedAt:NOW};
+  await f.port.prepare("INSERT INTO sessions(token_hash,administrator_id,csrf_hash,created_at,authenticated_at,last_seen_at,expires_at) VALUES(?,'owner-fixture',?,?,?,?,?)").bind(actor.tokenHash,actor.csrf,NOW,NOW,NOW,NOW+28800000).run();
+  const approval=f.db.prepare("SELECT id FROM approvals WHERE inquiry_id='REQUEST-A'").get()!.id as string;
+  const req=await submitChange(f.port,'REQUEST-A',{kind:'staff',id:actor.id},{operation:crypto.randomUUID(),approval,version:String(f.db.prepare("SELECT version FROM inquiries WHERE id='REQUEST-A'").get()!.version),kind:'cancel',received:'2026-10-19T07:00:00-05:00',reason:'Cancel unpaid approved trip'},NOW);
+  const fields={operation:crypto.randomUUID(),request:req.id,approval,version:String(f.db.prepare("SELECT version FROM inquiries WHERE id='REQUEST-A'").get()!.version),action:'cancel',confirmed:'yes'};
+  const run=(selected=actor)=>changeMoneyRoute(new Request('https://preview.example.test/guide/requests/REQUEST-A/changes/resolve',{method:'POST'}),f.port,q.provider.stripe,selected,'REQUEST-A',fields,q.clock(),'',(_title,body,status=200)=>new Response(body,{status}),q.clock);
+  const retained=()=>{assert.equal(f.db.prepare("SELECT count(*) n FROM calendar_allocations WHERE state='active'").get()!.n,1);assert.equal(f.db.prepare('SELECT count(*) n FROM checkout_attempts').get()!.n,1);assert.equal(f.db.prepare('SELECT count(*) n FROM change_operations').get()!.n,0);};
+  return {f,q,actor,fields,run,retained};
+ }
+ await t.test('provider unknown cannot release or renew',async()=>{
+  const s=await scenario();s.q.provider.outage();assert.equal((await s.run()).status,503);s.retained();assert.equal(s.f.db.prepare('SELECT count(*) n FROM payments').get()!.n,0);
+ });
+ await t.test('stale version and unauthorized administrator never call provider',async()=>{
+  const s=await scenario();s.fields.version='0';const calls=s.q.provider.calls.length;assert.equal((await s.run()).status,409);s.retained();assert.equal(s.q.provider.calls.length,calls);
+  s.fields.version=String(s.f.db.prepare("SELECT version FROM inquiries WHERE id='REQUEST-A'").get()!.version);
+  const cooper:StaffActor={...s.actor,id:'admin-fixture',role:'cooper',tokenHash:'c'.repeat(64)};
+  await s.f.port.prepare("INSERT INTO sessions(token_hash,administrator_id,csrf_hash,created_at,authenticated_at,last_seen_at,expires_at) VALUES(?,'admin-fixture',?,?,?,?,?)").bind(cooper.tokenHash,cooper.csrf,NOW,NOW,NOW,NOW+28800000).run();
+  await assert.rejects(()=>s.run(cooper),e=>(e as {status:number}).status===403);s.retained();assert.equal(s.q.provider.calls.length,calls);
+ });
+ await t.test('competing lifecycle lease cannot authorize cancellation',async()=>{
+  const s=await scenario();let release!:()=>void;let entered!:()=>void;const wait=new Promise<void>(r=>{release=r;});const ready=new Promise<void>(r=>{entered=r;});s.q.provider.retrieved(async()=>{entered();await wait;});
+  const running=s.q.flow.run('REQUEST-A');await ready;
+  try {assert.equal((await s.run()).status,503);s.retained();}finally{release();await running;}
+ });
+ await t.test('lease expiry during provider latency retains the slot until a fresh retry',async()=>{
+  const s=await scenario();s.q.provider.expiring(async()=>{await s.q.move(NOW+91000);});
+  assert.equal((await s.run()).status,503);s.retained();assert.equal(s.f.db.prepare('SELECT state FROM checkout_attempts').get()!.state,'open');
+  s.q.provider.expiring(async()=>{});assert.equal((await s.run()).status,303);assert.equal(s.f.db.prepare("SELECT business_state FROM inquiries WHERE id='REQUEST-A'").get()!.business_state,'cancelled');assert.equal(s.q.provider.calls.filter(c=>c.path==='/v1/checkout/sessions').length,1);
+ });
+ await t.test('native paid observation and delayed event preserve one confirmed slot',async()=>{
+  const s=await scenario();const native=[...s.q.provider.sessions.values()][0]!;
+  s.q.provider.expiring(async()=>{native.status='complete';native.payment_status='paid';native.payment_intent='pi_cancel_winner';});
+  assert.equal((await s.run()).status,503);s.retained();assert.equal(s.f.db.prepare('SELECT state FROM checkout_attempts').get()!.state,'paid');assert.equal(s.f.db.prepare('SELECT count(*) n FROM deposit_confirmations').get()!.n,0);
+  const event=completion(native,'evt_cancel_delayed',NOW);assert.equal(await receiveStripeEvent(s.f.port,event,NOW),'processed');await receiveStripeEvent(s.f.port,event,NOW);
+  assert.equal(s.f.db.prepare('SELECT count(*) n FROM payments').get()!.n,1);assert.equal(s.f.db.prepare('SELECT count(*) n FROM deposit_confirmations').get()!.n,1);assert.equal(s.f.db.prepare("SELECT business_state FROM inquiries WHERE id='REQUEST-A'").get()!.business_state,'confirmed');assert.equal(s.f.db.prepare("SELECT count(*) n FROM calendar_allocations WHERE state='active'").get()!.n,1);
+ });
 });

@@ -86,12 +86,39 @@ selected migration approval. Cloud hosting does not resolve those prerequisites.
 
 The administrator source and the non-secret resource/Google subject configuration
 from this laptop are preserved separately on branch
-`codex/cloud-admin-checkpoint-2026-10-19`. It is a preservation checkpoint,
-not an accepted Ralph story or a merge into the newer cloud `main`. Reconcile
-both histories in Codex Cloud before another deployment: the enrollment
-`0020_admin_identity_setup.sql` and the cloud recovery migration use the same
-numeric prefix. Do not blindly apply this checkpoint's migration set to the
-existing cloud database or overwrite the newer cloud source.
+`codex/cloud-admin-checkpoint-2026-10-19`. Its source is reconciled with the
+newer cloud `main`, retaining the newer login callback and CSP nonce. This does
+not constitute Ralph acceptance, a deployment, or approval to apply unrelated
+pending migrations to the administrator database.
+
+## Administrator migration filename reconciliation
+
+Administrator identity setup is now `0022_admin_identity_setup.sql`, after
+`0020_private_recovery.sql` and `0021_operational_circuits.sql`. The live
+administrator database originally recorded it as `0020_admin_identity_setup.sql`.
+Wrangler tracks complete filenames, so renaming the source alone would attempt
+to recreate existing tables. Before listing or applying migrations against a
+database with that old history, run this history-only reconciliation from an
+authorized cloud checkout:
+
+```sh
+cd production
+node node_modules/wrangler/bin/wrangler.js d1 execute DB --config wrangler.admin.jsonc --remote --command "SELECT id, name, applied_at FROM d1_migrations ORDER BY id"
+node node_modules/wrangler/bin/wrangler.js d1 execute DB --config wrangler.admin.jsonc --remote --file scripts/reconcile-admin-migration.sql
+node node_modules/wrangler/bin/wrangler.js d1 execute DB --config wrangler.admin.jsonc --remote --command "SELECT id, name, applied_at FROM d1_migrations ORDER BY id"
+node node_modules/wrangler/bin/wrangler.js d1 migrations list DB --config wrangler.admin.jsonc --remote
+```
+
+The SQL changes only the exact old history name, preserving its ID and application
+timestamp. It does not run schema SQL, delete identity proofs, or mark recovery
+and circuit migrations applied. It is safe to repeat once renamed, and changes
+no rows in a fresh initialized history. If both old and new records exist, the
+unique constraint fails rather than deleting evidence; investigate before any
+migration application. Do not insert a `0022` history row into a fresh database:
+it must actually apply that schema. For an existing local preview with old
+history, use the same SQL with the default preview configuration, `--env preview
+--local --persist-to .wrangler/state`, instead of the administrator remote flags.
+Do not run `migrations apply` until the resulting pending list is reviewed.
 
 `production/wrangler.admin.jsonc` contains resource identifiers and approved
 Google subjects, not passwords, API tokens or session secrets. Cloudflare access

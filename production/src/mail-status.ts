@@ -1,3 +1,4 @@
+import { currentStaffSql, staffBindings } from './record-privacy.ts';
 import type { AtomicDatabase } from './storage/repositories.ts';
 import type { OutboxRow } from './storage/records.ts';
 import type { RuntimeEnv } from './env.ts';
@@ -28,13 +29,13 @@ export async function resumeMail(db:AtomicDatabase,actor:StaffActor,fields:Recor
  const nonce=crypto.randomUUID();const version=Number(fields.version);
  try{await db.batch([
   db.prepare(`INSERT INTO audit_entries(id,actor_id,actor_kind,action,operation_key,detail_json,created_at)
-   VALUES(CASE WHEN EXISTS(SELECT 1 FROM administrators WHERE id=? AND enabled=1 AND role IN ('tyson','cooper'))
+   VALUES(CASE WHEN ${currentStaffSql}
     AND EXISTS(SELECT 1 FROM mail_circuit WHERE singleton=1 AND version=?)
     AND (SELECT COUNT(*) FROM usage_budgets WHERE id IN ('intake-mail-day','intake-mail-month') AND state='fresh'
      AND measured_at<=? AND measured_at>=?-300000 AND fresh_until_at>=? AND window_start_at<=? AND window_end_at>?
      AND used+reserved<MIN(limit_units,CASE WHEN window_end_at-window_start_at<=86400000 THEN 100 ELSE 3000 END))=2
     THEN ? ELSE NULL END,?,'administrator','mail.circuit-reviewed',?,?,?) ON CONFLICT(operation_key) DO NOTHING`)
-   .bind(actor.id,version,now,now,now,now,now,nonce,actor.id,key,JSON.stringify({fingerprint}),now),
+   .bind(...staffBindings(actor,now),version,now,now,now,now,now,nonce,actor.id,key,JSON.stringify({fingerprint}),now),
   db.prepare(`UPDATE mail_circuit SET paused=0,failures=0,version=version+1 WHERE singleton=1 AND version=?
    AND EXISTS(SELECT 1 FROM audit_entries WHERE operation_key=? AND id=?)`).bind(version,key,nonce),
  ]);}catch(error){if(!await prior())throw error;}

@@ -6,6 +6,7 @@ import { customerRoute, customerCookieName } from '../src/customer-http.ts';
 import { issueCustomerLink, reconstructCustomerLink, revokeCustomerLinks, customerSession, FULL_AGE, exchangeCustomerLink } from '../src/customer-access.ts';
 import { workspaceRoute } from '../src/workspace-http.ts';
 import { secureResponse } from '../src/http.ts';
+import { STRIPE_ENV } from './stripe-fixture.ts';
 import { hashToken } from '../src/staff-auth.ts';
 import { Outbox, dispatchMail } from '../src/storage/outbox.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
@@ -138,4 +139,47 @@ test('separate full/payment cookies, deadline boundaries, reissue and state revo
   assert.equal(next.expires, STAFF_NOW + 3 * FULL_AGE);
   await revokeCustomerLinks(f.port, 'PAY-SAMPLE', 'payment-only', 'owner-fixture', STAFF_NOW + 2 * FULL_AGE, crypto.randomUUID());
   assert.equal(await customerSession(f.port, next.token, 'PAY-SAMPLE', 'payment-only', STAFF_NOW + 2 * FULL_AGE), null);
+});
+
+
+test('only authenticated payment forms allow the exact Stripe checkout destination; other routes and errors stay self-only', async t => {
+  const f = await staffFixture(); t.after(f.close); await seedCustomerAccess(f.port, STAFF_NOW);
+  const env = { ...STRIPE_ENV, CUSTOMER_ACCESS_SECRET: CUSTOMER_SECRET };
+  const csp = (response: Response) => response.headers.get('Content-Security-Policy') ?? '';
+  for (const scope of ['payment-only', 'full-record'] as const) {
+    const path = '/private/' + (scope === 'payment-only' ? 'payment' : 'full') + '/PAY-SAMPLE';
+    const issued = await issueCustomerLink(f.port, CUSTOMER_SECRET, 'PAY-SAMPLE', scope, crypto.randomUUID(), STAFF_NOW, 'owner-fixture');
+    const session = await exchangeCustomerLink(f.port, issued.split('#')[1]!, 'PAY-SAMPLE', scope, STAFF_NOW);
+    const request = new Request('https://preview.invalid' + path, { headers: { Cookie: customerCookieName(scope) + '=' + session.token } });
+    const page = secureResponse((await customerRoute(request, env, f.port, STAFF_NOW))!, request);
+    assert.equal(csp(page).includes("form-action 'self' https://checkout.stripe.com"), scope === 'payment-only');
+    assert.equal(page.headers.get('X-Internal-Stripe-Checkout'), null);
+    assert.equal(csp(page).includes('*'), false);
+    const disabled = secureResponse((await customerRoute(request, { ...env, STRIPE_SANDBOX_ENABLED: 'false' }, f.port, STAFF_NOW))!, request);
+    assert.ok(csp(disabled).endsWith("form-action 'self'"));
+  }
+  for (const path of ['/private/payment/DOES-NOT-EXIST', '/private/payment/PAY-SAMPLE', '/private/full/PAY-SAMPLE']) {
+    const request = new Request('https://preview.invalid' + path);
+    const page = secureResponse((await customerRoute(request, env, f.port, STAFF_NOW))!, request);
+    assert.ok(csp(page).endsWith("form-action 'self'"));
+  }
+  for (const path of ['/', '/guide', '/private/full/PAY-SAMPLE', '/missing', '/private/payment/PAY-SAMPLE/unknown']) {
+    const request = new Request('https://preview.invalid' + path);
+    for (const status of [200, 404, 503]) {
+      const response = secureResponse(new Response('fixture', { status, headers: { 'X-Internal-Stripe-Checkout': 'allowed' } }), request);
+      assert.ok(csp(response).endsWith("form-action 'self'"));
+      assert.equal(response.headers.get('X-Internal-Stripe-Checkout'), null);
+    }
+  }
+  const payRequest = new Request('https://preview.invalid/private/payment/PAY-SAMPLE/pay', { method: 'POST' });
+  for (const location of ['https://checkout.stripe.com/c/pay/synthetic', 'https://evil.invalid/', 'https://checkout.stripe.com.evil.invalid/',
+    'https://user:pass@checkout.stripe.com/c/pay/synthetic']) {
+    const response = secureResponse(new Response(null, { status: 303,
+      headers: { 'X-Internal-Stripe-Checkout': 'allowed', Location: location } }), payRequest);
+    assert.equal(csp(response).endsWith("form-action 'self' https://checkout.stripe.com"), location === 'https://checkout.stripe.com/c/pay/synthetic');
+    assert.equal(response.headers.get('X-Internal-Stripe-Checkout'), null);
+  }
+  const paymentRequest = new Request('https://preview.invalid/private/payment/PAY-SAMPLE');
+  for (const status of [400, 404, 409, 503]) assert.ok(csp(secureResponse(new Response(null, { status,
+    headers: { 'X-Internal-Stripe-Checkout': 'allowed' } }), paymentRequest)).endsWith("form-action 'self'"));
 });

@@ -1,0 +1,118 @@
+# Launch preparation and non-secret account register
+
+Status on October 19, 2026: **isolated preview; final cutover blocked**.
+US-029A supplies preparation only. US-026 private preservation and selected isolated
+staging are owner-authorized. Production promotion requires separate review. US-028 actual provider
+validation remains owner-deferred and requires further authorization.
+Original US-029 retains all final acceptance criteria and explicit owner launch
+sign-off. Installing tools, supplying configuration, passing tests, completing this
+register or preparing rollback does not grant that authorization.
+
+This is an evidence/register document, not another implementation queue. The
+remote Ralph PRD/progress remain the sole story state. No account, domain, price,
+identity, bank check, recipient, content approval, import or deployment is attested
+by this package. An absent original `.data` directory here means **unknown original
+record counts and volatile inquiry custody**, never empty data.
+
+## Service and ownership register
+
+Business account ownership belongs to Tyson/business. Cooper may assist with
+implementation and receive separately invited administrative access. That does
+not grant ownership of business funds, identities or infrastructure recovery.
+No actual account identifiers/recovery custodians have yet been verified here.
+Use named individual logins and least-privilege invitations; never shared passwords.
+
+| Approved component | Business/account owner | Separate administrator / implementer | Recovery owner and evidence still required | Evidence available now / capability |
+| --- | --- | --- | --- | --- |
+| TypeScript / Node 24 / npm 11 | Tyson/business owns site; no paid TypeScript service required | Cooper implements; repository access separately administered | Business repository custodian and independent restore access pending owner confirmation | Tracked `package.json`/lockfile and offline check; no hosting activation |
+| Cloudflare Workers, D1, private R2 | Tyson/business; exact account/plan not attested | Cooper via scoped invite; exact role pending | Business-controlled recovery account, second factor, backup/export custodian pending; no key in this register | `wrangler.jsonc` has local preview bindings; live has no configured resources; native CPU/budget/restore proof pending US-028 |
+| Google identity | Tyson owns Tyson identity; Cooper owns Cooper identity | Two separate stable subjects; Tyson-only business approvals; Cooper administrator role | Each identity has independent two-step/passkey and recovery method; business invitation recovery pending verification | Cryptographic offline role/session tests; actual identities, provisioning and role proof pending US-028 |
+| Stripe deposit/refunds | Tyson/business, including bank/identity checks | Cooper scoped technical invite; exact permissions pending | Business financial/recovery custodian separate from website session; pending | Offline operation/webhook/payment fixtures only; no live deposits; actual lifecycle proof pending US-028 |
+| Square Free merchandise | Tyson/business; exact plan/account pending | Separately invited catalog/technical administrator, pending | Business login, second factor and catalog/export recovery custodian pending | Safe cache/listing handoff implemented; real links, variants, stock, shipping/tax/returns and fulfillment unverified; no sales activation |
+| Printful fulfillment | Tyson/business; funding/identity pending | Scoped technical/catalog invite, pending | Business funding and recovery custodian pending | No supplier order authorized; Square mapping, branded return links and controlled fulfillment proof pending US-028 |
+| Resend sender/email | Tyson/business | Cooper scoped technical invite; exact role pending | Business domain/DNS and Resend recovery custodians pending | Durable offline outbox/status fixtures; verified sender/domain and controlled recipient delivery pending US-028; no real customer sends |
+| Domain / registrar / DNS | Tyson/business; exact domain and registrar pending | Cooper assists via separate DNS invitation | Business renewal/billing and independent registrar recovery custodian pending | Initial registration price, annual renewal price, currency, checked date, renewal date, auto-renew payer and DNS custody all pending; preview only |
+
+Keep account IDs, stable Google subjects, private recipient lists, recovery contacts,
+credentials, backup locations and provider receipts in owner-controlled private
+custody. This tracked register records only role/status and a reviewed non-secret
+evidence reference when authorized later. Never paste keys, email addresses,
+customer rows, raw webhook payloads or recovery codes into Git, chat or reports.
+
+## Readiness checklist and exact remaining gates
+
+All rows below are **pending owner/external evidence**, even when the implementation
+column passes. Tyson/business signs off business facts; the implementer collects
+technical evidence within explicit authorization. A checked box in a private copy
+cannot enable a service. Final capability decisions remain original US-029.
+
+| Gate / accountable owner | Available implementation evidence | Required resolution before capability | Safe current state |
+| --- | --- | --- | --- |
+| Domain and sender — Tyson/business, Cooper assists | Preview isolation and sender configuration guards | Exact domain/registrar, checked initial/annual renewal costs, payer/dates, DNS custody, verified sender and owner approval | Separate preview; no public address or customer sends |
+| Identity and recovery — Tyson and Cooper | Offline signed-token, stable-subject, permission/session/CSRF tests | Actual two identities, correct roles/invites, two-step/passkeys and independent recovery attestation; US-028 role proof | No production administrator access attested |
+| Provider accounts — Tyson/business | Fail-closed adapters and durable operation keys | Business-owned scoped accounts, bank/identity checks, invitations and authorized sandbox scope | Corresponding live provider unavailable |
+| Public content/terms/rates — Tyson/business | Approved rate matrix in code, immutable quotes and draft terms | Explicit live-rate, privacy/booking/cancellation/refund terms review | No live deposit collection; drafts do not imply legal approval |
+| Seasonal and trip details — Tyson | Versioned dates/equipment validation and complete approval forms | Actual seasonal windows, approach/equipment; each approval's hours/meeting/gear/personal-gear permission | Unconfigured seasonal call-only; incomplete approval refused |
+| Story and images — Tyson | Original source register, footer attribution, hidden drafts/empty collections | Personal story/portrait, genuine testimonials, publication rights and each photo/story approval | Unapproved entries hidden; intentional empty/coming-soon states |
+| TPWD and lake access — Tyson/business; implementer checks sources | Existing official links and no invented access promise | Current official TPWD/lake guidance checked at intended launch date; provenance/crop/license review and owner copy approval | Related copy remains review-gated; this preparation makes no new legal assertion |
+| Merchandise — Tyson/business | Approved-reference cache, freshness/expiry and unsellable fallbacks | Real Square published IDs/URLs/photos/variants/stock; Free-plan US50/DC shipping, tax, returns/contact and pickup if enabled; Printful mapping/funding; controlled stocked/supplier/mixed totals/branding/return links | Coming-soon/unpurchasable until verified; layout fixtures are synthetic |
+| Stripe native behavior — implementer with owner sandbox authorization | Offline renewal/payment/refund/race tests | US-028 actual 31-minute/72-hour, day-two/day-three payment, proactive final-window renewal, concurrent/lost-response/expiry/payment races, signed-event matching, refunds and reconciliation | No live charges/refunds; offline events are not provider proof |
+| Google/Resend native proof — implementer with owner authorization | Offline auth and outbox/delivery/retry tests | US-028 actual approved role matrix and controlled verified-domain/test-recipient delivery; no real customers | No production login attestation or real customer mail |
+| Capacity and recovery — implementer; owner reviews limits/custody | Actual local D1/R2/cap tests, bounded snapshots, isolated later deletion/payment replay | US-028 native Worker CPU, account-wide outside use/budgets/overage settings, measured backup/restore and 72-hour/final-window cost fit; owner weekly encrypted off-provider copy and recovery drill/custody | Unknown/stale/capped measurements refuse affected new work; no paid upgrade or zero resets |
+| Original migration — implementer + Tyson/business | Separate production tree; Java and source PRD preserved | **US-026 authorized for private staging**: review the [private migration result](MIGRATION.md), exact inventory/backup/selected isolated import/exclusions/counts, historical unpaid semantics and unknown historical volatile inquiry custody; no production promotion | Available originals privately preserved; selected isolated staging only; no live inbox available, historical inquiry custody unknown |
+| Rollback and final evidence — implementer + owner | [Code/assets rollback](ROLLBACK.md), [isolated recovery](RECOVERY.md), [verification map](VERIFICATION.md) | Actual compatible prior deployment/schema/asset references, current D1/R2 preservation and later event/deletion reconciliation; final revision evidence; US-026/028 accepted and explicit US-029 sign-off | Final cutover blocked; no deployment references invented |
+
+## Repeatable offline evidence report
+
+From the repository root using Node 24/npm 11:
+
+```sh
+npm --prefix production run readiness
+npm --prefix production run readiness:check
+```
+
+`readiness` only hashes allowed public source/assets and the known local receipt/log,
+then prints an explicit safe JSON projection. Capability states are required
+conservative states, not a probe of any running instance/account/environment. It does not inspect environment
+credential values, provider proofs, customer databases/exports, original `.data`,
+R2 objects or account dashboards. It never contacts providers, deploys or imports.
+`readiness:check` first executes exactly `npm --prefix production run check`, captures
+the combined local output privately and binds its result to inputs before/after.
+It does not run the browser or Java suite. It may take several minutes; the private
+log is `.codex/ralph/logs/us029a/check.log`. Receipt and `input-hashes.json` are in
+that ignored directory; keep it private and outside Git. No arbitrary path/proof,
+configuration or launch-enable argument is accepted.
+
+The source fingerprint is SHA-256 of a sorted path-to-byte-hash map covering
+production source, tests, scripts, migrations, public assets, named public
+configuration/lockfile/docs, Java source/resources, root README/pom, `.gitignore`
+and the source PRD. Newly added files in those source directories are included;
+ignored runtime/evidence files and Ralph queue/progress are excluded. Source files
+must be regular files. The report distinguishes `working-tree-candidate` from
+`committed-inputs`; its Git revision is the current baseline HEAD, not a claim that
+uncommitted candidate bytes already exist in that commit.
+
+Missing/malformed/future receipts, missing/changed logs, failed checks or changed
+source bytes cannot pass the implementation evidence status. There is no wall-clock
+expiry for unchanged offline implementation bytes; current owner/provider facts
+must be reverified at launch. After the parent commits identical candidate bytes,
+the report can reuse that check by exact source fingerprint, disclosing both the
+checked revision and current revision as `identical-inputs-at-current-revision`.
+Any included source change needs a new check. A local receipt/hash proves an
+integrity association, not an independently trusted attestation or authenticity.
+
+Exit 0 means only current passing offline check evidence. Exit 1 means evidence is
+missing/invalid/stale/mismatched/failed or reporting failed. **Both outcomes keep
+`finalCutover: blocked`**, with US-026 authorized for private isolated migration review and US-028 requiring further authorization. CI must
+never treat exit 0 as a launch signal. The tool has no activation evaluator and
+cannot change story state. Future external evidence and owner decisions require
+human review under US-028/029, not additional configuration flags here.
+
+US-027 browser/Java evidence may be reused only after comparing its exact source
+hash manifest with relevant unchanged inputs and retaining accepted revision,
+artifact hashes, scope and limitations. Its 250-test check does not cover this new
+tool; the US-029A check must cover the final candidate. The accepted US-027 browser
+run covers 125 receipts/124 visual states and native 200% zoom; Java packaging and
+startup passed, while historical Java regression remains 21 tests: 10 pass, 10 fail,
+1 error. See [VERIFICATION.md](VERIFICATION.md). No UI/runtime changes are made by
+this package, so unchanged browser inputs need no repeat exercise.

@@ -1,5 +1,9 @@
 # Production website implementation
 
+For the October 19 business-account setup and restricted administrator deployment,
+see [ADMIN-SETUP.md](ADMIN-SETUP.md). The local preview and production launch gates
+below remain separate from that account setup.
+
 This TypeScript Cloudflare Worker is a separate local preview of the approved
 [production PRD](../docs/PRODUCTION-WEBSITE-PRD.md). The foundation currently serves
 JSON liveness, safe errors and static assets, plus service/quote rules and a

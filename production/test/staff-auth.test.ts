@@ -10,6 +10,13 @@ import worker from '../src/index.ts';
 import { STAFF_NOW, staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 
 const rejected = (status: number) => (e: unknown) => e instanceof StaffAuthError && e.status === status;
+test('Cloudflare signing-key fetch uses supported manual redirects and rejects redirect responses', async () => {
+  const verify = createGoogleVerifier(async (_input, options) => {
+    if (options?.redirect !== 'manual') throw new TypeError('Invalid redirect value: Cloudflare Workers does not support redirect:error.');
+    return new Response(null, { status: 302, headers: { Location: 'https://untrusted.invalid/keys' } });
+  });
+  await assert.rejects(() => verify('not-a-token', 'fixture.apps.googleusercontent.com', 'nonce'), /Identity keys unavailable/);
+});
 test('offline RSA verification rejects forgery, issuer, audience, nonce, expired, stale/future issue, unrelated subjects and unsigned tokens', async t => {
   const f = await staffFixture(); t.after(f.close);
   const other = await generateKeyPair('RS256');

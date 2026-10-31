@@ -8,7 +8,7 @@ LAUNCH.md and VERIFICATION.md; their validation matrices and private evidence re
 
 ## Current release behavior and exact controls
 
-All Wrangler environments explicitly set `PROVIDER_MODE=disabled`,
+The launch configuration (`wrangler.jsonc`) explicitly sets `PROVIDER_MODE=disabled`,
 `STRIPE_SANDBOX_ENABLED=false`, `RESEND_SANDBOX_ENABLED=false`, and
 `SQUARE_CATALOG_ENABLED=false`. Keep these values at launch. No Printful outbound
 adapter or activation flag exists: supplier checkout stays pending behind the
@@ -22,6 +22,13 @@ configuration. Live Stripe, Resend and Square activation is intentionally not
 implemented. Do not change PROVIDER_MODE to live or weaken test-key guards.
 Production enablement needs a separately reviewed implementation after the
 evidence and authorization below, not merely a flag flip.
+
+The separately published administrator-setup wrapper (`wrangler.admin.jsonc`,
+`src/admin-preview.ts`) intentionally serves a preparation page instead of public
+forms. It is not the Option A launch entry point. An authorized website launch
+must use the full `src/index.ts` entry point with configured D1, current intake
+capacity and INTAKE_SECRET. This story does not deploy or replace that existing
+administrator setup site.
 
 Google administration is independent: `GOOGLE_AUTH_ENABLED=false` by default;
 approved Google client ID, distinct Tyson/Cooper subjects, D1 provisioning and

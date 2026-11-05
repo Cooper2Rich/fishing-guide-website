@@ -2,7 +2,7 @@ import { RECOMMENDATION_LAKES } from './domain/validation.ts';
 import type { FieldErrors } from './domain/services.ts';
 import type { RecommendationReceipt } from './recommendation-store.ts';
 import { escapeHtml as e } from './booking-form.ts';
-import { layout } from './public-pages.ts';
+import { lakePhoto, layout } from './public-pages.ts';
 
 export const RECOMMENDATION_PATH = '/lakes/other-texas';
 export function recommendationForm(inputs: Readonly<Record<string, string>>, errors: FieldErrors, token: string, notice = '', available = true): string {
@@ -10,7 +10,7 @@ export function recommendationForm(inputs: Readonly<Record<string, string>>, err
   const attrs = (key: string) => `id="${key}" name="${key}"${errors[key] ? ` aria-invalid="true" aria-describedby="${key}-error"` : ''}`;
   const input = (key: string, label: string, type: string, max: number, required = false) => `<div class="form-field"><label for="${key}">${label}${required ? ' (required)' : ' (optional)'}</label><input ${attrs(key)} type="${type}" maxlength="${max}" value="${e(inputs[key] ?? '')}"${required ? ' required' : ''}>${error(key)}</div>`;
   const errorList = Object.keys(errors).length ? `<div class="form-notice" role="alert"><h2>Check your recommendation</h2><ul>${Object.entries(errors).map(([key, value]) => `<li><a href="#${key}">${e(value)}</a></li>`).join('')}</ul></div>` : '';
-  return layout(RECOMMENDATION_PATH, 'Recommend an East Texas lake', `<section class="page-heading container"><p class="eyebrow">OTHER EAST TEXAS WATERS</p><h1>A lake in mind?</h1><p class="page-description">Recommend a lake. I’ll discuss whether a bass fishing trip can work.</p></section>
+  return layout(RECOMMENDATION_PATH, 'Recommend an East Texas lake', `<section class="page-heading page-split container"><div class="hero-copy"><p class="eyebrow">OTHER EAST TEXAS WATERS</p><h1>A lake in mind?</h1><p class="page-description">Recommend a lake. I’ll discuss whether a bass fishing trip can work.</p></div>${lakePhoto('other-texas')}</section>
     ${notice || errorList ? `<section class="container">${notice ? `<div class="form-notice" role="status">${e(notice)}</div>` : ''}${errorList}</section>` : ''}
     <section class="container request-layout recommendation-layout"><div><form action="${RECOMMENDATION_PATH}" method="post" novalidate>
     <input type="hidden" name="intent" value="${e(token)}"><h2>Your recommendation</h2>

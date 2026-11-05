@@ -46,7 +46,7 @@ public final class Pages {
         values.put("lakes", lakeCards());
         values.put("phone", text("service.phone")); values.put("phoneLink", text("service.phone-link"));
         var hero = catalog.picture("lake-sunrise");
-        values.put("heroImage", Photos.image(hero).replace("loading=\"lazy\"", "fetchpriority=\"high\""));
+        values.put("heroImage", Photos.hero(hero));
         return template("home", values);
     }
     private HashMap<String, String> tripPrices() {
@@ -58,23 +58,25 @@ public final class Pages {
         values.put("extraOne", catalog.text("party.extra-one")); values.put("extraTwo", catalog.text("party.extra-two"));
         return values;
     }
-    public String lakes() { return template("lakes", Map.of("lakes", lakeCards())); }
-    public String about() { return template("about", Map.of("image", Photos.image(catalog.picture("lake-sunrise")))); }
+    public String lakes() { return template("lakes", Map.of("lakes", lakeCards(), "image", Photos.hero(catalog.picture("lake-cove")))); }
+    public String about() { return template("about", Map.of("image", Photos.hero(catalog.picture("lake-open-water")))); }
     public String seasonal() {
         var values = tripPrices();
-        values.put("familyImage", Photos.image(catalog.picture("family-fishing")));
+        values.put("familyImage", Photos.hero(catalog.picture("family-fishing")));
         values.put("whiteBassPrice", catalog.tripPackage("half-day", "white-bass-hybrids").orElseThrow().price());
         return template("seasonal", values);
     }
     public String book() {
         var values = tripPrices();
         values.put("phone", text("service.phone")); values.put("phoneLink", text("service.phone-link"));
+        values.put("image", Photos.hero(catalog.picture("lake-sunrise")));
         return template("book", values);
     }
     public String faq() {
         var values = tripPrices();
         values.put("license", new TripRequirements(catalog).general());
         values.put("phone", text("service.phone")); values.put("phoneLink", text("service.phone-link"));
+        values.put("image", Photos.hero(catalog.picture("lake-cove")));
         return template("faq", values);
     }
     public String merch() { return new MerchPages(catalog).browse(0); }
@@ -103,7 +105,7 @@ public final class Pages {
         var values = new HashMap<String, String>();
         values.put("type", Catalog.typeLabel(type)); values.put("typeId", type);
         var photo = catalog.picture(type.equals("bass") ? "lake-open-water" : "lake-sunrise");
-        values.put("image", Photos.image(photo));
+        values.put("image", Photos.hero(photo));
         values.put("photoLabel", type.equals("bass") ? "CEDAR CREEK RESERVOIR · TEXAS" : "LAKE ATHENS · TEXAS");
         values.put("description", type.equals("crappie")
             ? "Springtime bites. Shared smiles. Bring the family for crappie fishing on Cedar Creek or Lake Athens."
@@ -124,7 +126,7 @@ public final class Pages {
     public String origin() {
         var photo = catalog.picture("lake-sunrise");
         return template("origin", Map.of("guide", escape(catalog.text("guide.name").replace(" [Placeholder]", "")), "origin", text("guide.origin"),
-            "image", Photos.image(photo)));
+            "image", Photos.hero(photo)));
     }
     public String testimonials() {
         String figures = catalog.trips().stream().map(trip -> {
@@ -143,7 +145,7 @@ public final class Pages {
         String introduction = catalog.data().testimonials().stream().anyMatch(t -> t.published() && t.placeholder())
             ? "Demo entries below show the scrolling layout. They are not client reviews or photographs of my trips."
             : "A few memories from time on the water together.";
-        return template("testimonials", Map.of("introduction", escape(introduction), "gallery", figures.isEmpty()
+        return template("testimonials", Map.of("image", Photos.hero(catalog.picture("lake-sunrise")), "introduction", escape(introduction), "gallery", figures.isEmpty()
             ? "<div class=\"guide-empty\" data-gallery-empty><p class=\"eyebrow\">STORIES TO COME</p><h2>Real stories. Coming soon.</h2><p>Client testimonials and trip photographs will be added when supplied.</p></div>"
             : gallery("Client trip stories", figures)));
     }

@@ -21,7 +21,7 @@ final class LakeRecommendationPage {
         for (String key : List.of("name", "email", "phone", "water", "otherWater", "notes"))
             values.put(key + "Error", errors.containsKey(key) ? " aria-invalid=\"true\" aria-describedby=\"error-" + key + "\"" : "");
         values.put("errors", BookingPage.errors(errors));
-        values.put("image", Photos.image(catalog.picture("family-fishing")));
+        values.put("image", Photos.hero(catalog.picture("family-fishing")));
         values.put("phoneLink", escape(catalog.text("service.phone-link")));
         values.put("phoneNumber", escape(catalog.text("service.phone")));
         return template("other-waters", values);

@@ -10,17 +10,26 @@ final class MerchPages {
     private final Catalog catalog;
     MerchPages(Catalog catalog) { this.catalog = catalog; }
     static String money(long cents) { return "$" + BigDecimal.valueOf(cents, 2).toPlainString(); }
-    private String header(String title, String description, int count) {
+    private String toolbar(int count) {
         return "<section class=\"container shop-page\"><div class=\"shop-toolbar\"><a class=\"text-link\" href=\"/merch\">TYSON RICH OUTDOORS · MERCH</a>"
-            + "<a class=\"cart-link\" href=\"/merch/cart\">Cart <span>" + count + "</span></a></div><header class=\"shop-heading\"><p class=\"eyebrow\">CAST. HOOK. REMEMBER.</p><h1>"
-            + escape(title) + "</h1><p>" + escape(description) + "</p></header>";
+            + "<a class=\"cart-link\" href=\"/merch/cart\">Cart <span>" + count + "</span></a></div>";
+    }
+    private String copy(String title, String description) {
+        return "<p class=\"eyebrow\">CAST. HOOK. REMEMBER.</p><h1>" + escape(title) + "</h1><p>" + escape(description) + "</p>";
+    }
+    private String header(String title, String description, int count) {
+        return toolbar(count) + "<header class=\"shop-heading\">" + copy(title, description) + "</header>";
+    }
+    private String photoHeader(String title, String description, int count) {
+        return toolbar(count) + "<header class=\"shop-heading page-split\"><div class=\"hero-copy\">" + copy(title, description) + "</div><figure class=\"hero-landscape\">"
+            + Photos.hero(catalog.picture("lake-open-water")) + "</figure></header>";
     }
     String browse(int count) {
         String cards = catalog.data().published().stream().map(p -> "<article class=\"merch-card\"><a class=\"merch-card-image\" href=\"/merch/item?id=" + p.id()
             + "\"><img src=\"/merch-images/" + p.image() + "\" alt=\"" + escape(p.name()) + "\" loading=\"lazy\"></a><div><h2><a href=\"/merch/item?id=" + p.id()
             + "\">" + escape(p.name()) + "</a></h2><p class=\"merch-price\">" + p.price() + "</p><p>" + escape(p.description()) + "</p>"
             + "<a class=\"text-link\" href=\"/merch/item?id=" + p.id() + "\">" + (p.colors().isEmpty() && p.sizes().isEmpty() ? "View item" : "Choose options") + " ↗</a></div></article>").collect(Collectors.joining());
-        return header("Made for your next adventure.", "Gear from Tyson Rich Outdoors. Send me an unpaid order and I’ll confirm availability and arrangements with you.", count)
+        return photoHeader("Made for your next adventure.", "Gear from Tyson Rich Outdoors. Send me an unpaid order and I’ll confirm availability and arrangements with you.", count)
             + (cards.isEmpty() ? empty("Something good is on the way.", "New merchandise will appear here when it’s ready.", "/", "Back to Home") : "<div class=\"merch-grid\">" + cards + "</div>") + "</section>";
     }
     String product(SiteData.Product p, ShoppingCart.Session s, int count, Map<String, String> fields, String error) {

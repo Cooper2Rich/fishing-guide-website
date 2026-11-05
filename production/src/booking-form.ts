@@ -1,5 +1,5 @@
 import type { ServiceContext } from './domain/services.ts';
-import { layout } from './public-pages.ts';
+import { lakePhoto, layout } from './public-pages.ts';
 import { bookingTerms } from './booking-policy.ts';
 import type { FieldErrors, ServiceSelection } from './domain/services.ts';
 import type { QuoteBreakdown } from './domain/quotes.ts';
@@ -46,7 +46,7 @@ export function bookingForm(path: string, inputs: Readonly<Record<string, string
     + area('equipmentNotes', 'Personal equipment details (used only for personal gear)');
   const seasonal = inputs.species !== 'bass' && !electronic;
   const details = seasonal ? (context.seasonalWindows ?? []).filter(w => w.species === inputs.species && (inputs.lake === 'discussion' || w.lake === inputs.lake)).map(w => `<div class="content-rule"><h2>Current seasonal arrangements</h2><p>${e(w.lake === 'lake-athens' ? 'Lake Athens' : 'Cedar Creek')}: ${e(w.startsOn)} through ${e(w.endsOn)} (inclusive).</p><p>Approach: ${e(w.approach)}</p><p>Equipment: ${e(w.equipment)}</p></div>`).join('') : '';
-  const body = `<section class="page-heading container"><p class="eyebrow">YOUR NEXT GOOD DAY</p><h1>${electronic ? 'Electronics set-up.' : 'Request a fishing trip.'}</h1><p class="page-description">${electronic ? 'Your boat. Your electronics. A personal Athens-area appointment.' : 'Choose an experience, lake and preferred date. Seasonal dates, conditions, approach and equipment require Tyson’s confirmation; a request does not guarantee availability.'}</p></section>
+  const body = `<section class="page-heading page-split container"><div class="hero-copy"><p class="eyebrow">YOUR NEXT GOOD DAY</p><h1>${electronic ? 'Electronics set-up.' : 'Request a fishing trip.'}</h1><p class="page-description">${electronic ? 'Your boat. Your electronics. A personal Athens-area appointment.' : 'Choose an experience, lake and preferred date. Seasonal dates, conditions, approach and equipment require Tyson’s confirmation; a request does not guarantee availability.'}</p></div>${lakePhoto('cedar-creek')}</section>
     ${notice || errorList ? `<section class="container">${notice ? `<div class="form-notice" role="status">${e(notice)}</div>` : ''}${errorList}</section>` : ''}
     <section class="container request-layout"><div>
     <form action="${e(path)}" method="post" novalidate>${hidden('intent', token)}${hidden('estimate', estimateToken)}${hidden('kind', inputs.kind ?? 'fishing')}

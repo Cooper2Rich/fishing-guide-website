@@ -306,10 +306,10 @@ try {
       await page.locator("[name=email]").fill("synthetic@example.invalid");
       await page.locator("[name=phone]").fill("9035550100");
       await page.locator("[name=date]").fill("2026-12-01");
-      await page.locator("[name=partySize]").selectOption("4");
+      await page.locator("[name=partySize]").selectOption("3");
       await page.getByRole("button", { name: /Update estimate/i }).click();
-      await text(/500/);
-      await responsive("booking-four-anglers");
+      await text(/375/);
+      await responsive("booking-three-anglers");
       await page.locator("[name=phone]").fill("");
       await page
         .getByRole("button", { name: /Send|Submit|Request/i })

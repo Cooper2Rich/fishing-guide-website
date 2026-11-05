@@ -163,3 +163,7 @@ this legacy staging import as rollback or overwrite new production with a legacy
 snapshot. Isolated disaster recovery remains [RECOVERY.md](RECOVERY.md), including
 later payments/deletions and fresh account budgets before any activation. US-028
 native provider proof still needs further authorization; final cutover stays blocked.
+
+## Owner acceptance — November 3, 2026
+
+The owner accepts the previously reported final counts and exclusions: 2 preserved files (483,257 bytes), 6 source default-rate fields represented by 1 isolated price schedule, 2 demo testimonials excluded, and 1 orphan image retained privately and excluded from publication. No genuine client stories/photos or persisted historical order rows were available in that report; historical volatile-inquiry custody remains unknown. This accepts the reported private migration result, not independent re-verification of absent private evidence or authorization to invent missing records. No testimonials are to be published at launch.

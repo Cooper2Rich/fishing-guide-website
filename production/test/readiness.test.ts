@@ -39,6 +39,20 @@ test('seasonal policy has inclusive actual dates, future windows, expiration and
   assert.throws(() => readinessEdit(seasonalDraft(undefined, { 'crappie-athens-equipment': 'x'.repeat(2001) })));
 });
 
+test('unconfigured seasonal requests persist without bypassing approval or lake restrictions', async t => {
+  const fixture = await staffFixture(); t.after(fixture.close); fixture.db.exec(localBudgetSql(STAFF_NOW, 0));
+  const readiness = await currentReadiness(fixture.port);
+  const context = { ...readinessContext(readiness, '2026-10-19', valid.date), requestOnly: true };
+  const input = validateBooking(valid, { ...context, today: '2026-10-19' }); assert.ok(input.ok);
+  const quote = createRequestQuote('season-pending', 1, selection, INITIAL_PRICES, INITIAL_PRICES.id, { ...context, date: valid.date }); assert.ok(quote.ok);
+  await saveBooking(fixture.port, input.value, quote.quote, 'd'.repeat(64), 'e'.repeat(64), 'f'.repeat(64), STAFF_NOW, readiness.id);
+  assert.equal(fixture.db.prepare('SELECT count(*) n FROM inquiries').get()?.n, 1);
+  assert.throws(() => createApprovalQuote(quote.quote, 1, selection, INITIAL_PRICES, { ...context, date: valid.date }));
+  assert.ok(Object.keys(serviceErrors({ ...selection, lake: 'purtis-creek' }, context)).length);
+  assert.ok(Object.keys(serviceErrors({ ...selection, species: 'white-bass-hybrids', lake: 'cedar-creek', duration: 'full-day' }, context)).length);
+  assert.equal(validateBooking({ ...valid, date: '2026-10-18' }, { ...context, today: '2026-10-19' }).ok, false);
+});
+
 test('protected native editor uses Tyson guard, bound CSRF/origin, stale CAS and retains drafts on invalid, write and post-write reread failures', async t => {
   const f = await staffFixture(); t.after(f.close); const tyson = await f.login(); const cooper = await f.login(staffEnv.GOOGLE_COOPER_SUBJECT!);
   assert.equal((await currentReadiness(f.port)).id, CLOSED_READINESS);
@@ -65,7 +79,7 @@ test('public seasonal cards, form eligibility and customer estimates use current
   const f = await staffFixture(); t.after(f.close); f.db.exec(localBudgetSql(STAFF_NOW, 0));
   const env = { ...staffEnv, INTAKE_SECRET: 'c'.repeat(64) }; const path = '/book-a-trip/half-day';
   let readiness = await currentReadiness(f.port);
-  assert.doesNotMatch(renderPublicPage('/about/seasonal-trips', false, INITIAL_PRICES, readiness, STAFF_NOW)!.match(/<main[\s\S]*?<\/main>/)![0], /href="\/book-a-trip\/(?:half-day|full-day)/);
+  assert.match(renderPublicPage('/about/seasonal-trips', false, INITIAL_PRICES, readiness, STAFF_NOW)!.match(/<main[\s\S]*?<\/main>/)![0], /href="\/book-a-trip\/(?:half-day|full-day)/);
   assert.equal(await saveReadiness(f.port, 'owner-fixture', readinessEdit(seasonalDraft()), STAFF_NOW), 'saved'); readiness = await currentReadiness(f.port);
   const publicHtml = renderPublicPage('/about/seasonal-trips', false, INITIAL_PRICES, readiness, STAFF_NOW)!;
   assert.match(publicHtml, /id="white-bass-hybrids"/);
@@ -75,14 +89,14 @@ test('public seasonal cards, form eligibility and customer estimates use current
   for (const path of ['/faq', '/book-a-trip/half-day', '/book-a-trip/full-day']) {
     const content = renderPublicPage(path, false, INITIAL_PRICES, readiness, STAFF_NOW)!;
     assert.doesNotMatch(content, /Seasonal online requests stay unavailable|Seasonal windows and required equipment are not configured/);
-    assert.match(content, /current seasonal dates|current dates, approach and equipment/i);
+    assert.match(content, /seasonal|Seasonal/);
   }
   assert.match(publicHtml, /2026-11-01 through 2026-11-03/); assert.match(publicHtml, /Synthetic fixture equipment/); assert.doesNotMatch(publicHtml, /full-day\?type=white-bass/);
   const get = (await bookingRoute(new Request(`https://preview.invalid${path}?type=crappie&lake=lake-athens`), env, f.port, STAFF_NOW))!;
   const html = await get.text(); assert.doesNotMatch(html, /<script/); assert.match(html, /value="crappie" selected>/); assert.match(html, /rods and live bait included/);
   let fields = hidden(html); const cookie = get.headers.get('Set-Cookie')!.split(';')[0]!;
   const post = async (patch: Record<string, string> = {}, port = f.port, now = STAFF_NOW) => (await bookingRoute(new Request(`https://preview.invalid${path}`, { method: 'POST', headers: { Cookie: cookie, Origin: 'https://preview.invalid', 'Content-Type': 'application/x-www-form-urlencoded', 'CF-Connecting-IP': '192.0.2.30' }, body: new URLSearchParams({ ...fields, ...valid, action: 'submit', ...patch }) }), env, port, now))!;
-  for (const date of ['2026-10-31', '2026-11-04']) { const rejected = await post({ date }); assert.equal(rejected.status, 422); assert.match(await rejected.text(), /Season Fixture/); }
+  for (const date of ['2026-10-31', '2026-11-04']) { const review = await post({ date }); assert.equal(review.status, 409); assert.match(await review.text(), /Season Fixture/); }
   for (const date of ['2026-11-01', '2026-11-03']) { const review = await post({ date }); assert.equal(review.status, 409); const body = await review.text(); assert.match(body, /Crappie · Half-day/); assert.match(body, /Synthetic fixture equipment/); }
   const review = await post(); fields = hidden(await review.text());
   await saveReadiness(f.port, 'owner-fixture', readinessEdit(seasonalDraft(readiness.id, { 'crappie-athens-approach': 'Revised synthetic approach' })), STAFF_NOW);

@@ -35,7 +35,7 @@ const validMatrix: readonly [Species, Lake, 'half-day' | 'full-day', RateKey, nu
 
 test('every approved fishing service/lake/duration and party tier validates and quotes exact cents', () => {
   for (const [species, lake, duration, key, baseCents] of validMatrix) {
-    for (const [partySize, extra] of [[1, 0], [2, 0], [3, 7500], [4, 20000]] as const) {
+    for (const [partySize, extra] of [[1, 0], [2, 0], [3, 7500]] as const) {
       const input = { ...fields, species, lake, duration, partySize: String(partySize) };
       const validated = validateBooking(input, validationContext);
       assert.ok(validated.ok, JSON.stringify({ input, errors: validated.errors }));
@@ -60,7 +60,7 @@ test('discussion/no preference remains compatible for every offered experience a
   }
   const closed = validateBooking({ ...fields, species: 'crappie', lake: 'discussion' }, { today: date });
   assert.ok(!closed.ok);
-  assert.match(closed.errors.species ?? '', /call-only/);
+  assert.match(closed.errors.species ?? '', /Approval requires/);
 });
 
 test('server rejects every disallowed named lake/species/duration matrix entry', () => {
@@ -80,14 +80,14 @@ test('malformed selections, other waters and all party bounds fail before pricin
   for (const [key, value] of [
     ['species', 'trout'], ['duration', 'electronics-setup'], ['duration', ''], ['lake', ''],
     ['lake', 'other-texas'], ['lake', 'Lake Fork'], ['lake', 'anywhere'],
-    ['partySize', '0'], ['partySize', '5'], ['partySize', '-1'], ['partySize', '2.5'],
+    ['partySize', '0'], ['partySize', '4'], ['partySize', '5'], ['partySize', '-1'], ['partySize', '2.5'],
     ['partySize', '1e0'], ['partySize', '01'], ['partySize', 'NaN'], ['partySize', ''], ['kind', 'recommendation'],
   ]) {
     const validated = validateBooking({ ...fields, [key!]: value }, validationContext);
     assert.ok(!validated.ok, `${key}=${value}`);
     assert.ok(validated.errors[key!]);
   }
-  for (const partySize of [0, 5, NaN, Infinity, 1.5, '2']) {
+  for (const partySize of [0, 4, 5, NaN, Infinity, 1.5, '2']) {
     const selection = { ...bass, partySize } as ServiceSelection;
     assert.throws(() => calculateQuote(selection, INITIAL_PRICES));
   }
@@ -256,21 +256,21 @@ test('rate versions reject fractions, negatives, unsafe integers, overflow and e
 test('request and approval snapshots retain exact rates after version changes and runtime input mutation', () => {
   const rates = { base: { ...INITIAL_PRICES.rates.base }, extraOne: 7500, extraTwo: 20000 };
   const v1 = createPriceVersion('v1', rates);
-  const selection = { ...bass, partySize: 4 as const };
+  const selection = { ...bass, partySize: 3 as const };
   const accepted = createRequestQuote('request-1', 1, selection, v1, 'v1', { date });
   assert.ok(accepted.ok);
   const request = accepted.quote;
   rates.base.bassHalf = 99999;
-  rates.extraTwo = 12345;
+  rates.extraOne = 12345;
   Object.assign(selection, { partySize: 1, lake: 'cedar-creek' });
-  assert.equal(request.breakdown.totalCents, 50000);
-  assert.equal(request.breakdown.selection.kind === 'fishing' && request.breakdown.selection.partySize, 4);
+  assert.equal(request.breakdown.totalCents, 37500);
+  assert.equal(request.breakdown.selection.kind === 'fishing' && request.breakdown.selection.partySize, 3);
   assert.equal(request.breakdown.priceVersion.rates.base.bassHalf, 30000);
   const v2 = createPriceVersion('v2', { base: { ...v1.rates.base, bassHalf: 40000 }, extraOne: 8000, extraTwo: 21000 });
   const approval = createApprovalQuote(request, 1, { ...bass, partySize: 3 }, v2, { date: '2028-03-11' });
   assert.equal(approval.breakdown.totalCents, 48000);
   assert.equal(approval.breakdown.surchargeCents, 8000);
-  assert.equal(approval.originalRequest.breakdown.totalCents, 50000);
+  assert.equal(approval.originalRequest.breakdown.totalCents, 37500);
   assert.equal(approval.originalRequest.breakdown.priceVersion.id, 'v1');
   assert.equal(approval.breakdown.priceVersion.id, 'v2');
   assert.notEqual(approval.originalRequest, request);

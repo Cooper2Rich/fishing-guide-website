@@ -384,3 +384,7 @@ The approved production PRD is a separate document preserving the design baselin
 - It replaces D-019–D-022's local unpaid shop/order management with Square/Printful and the approved photo-led website showcase under DF-01.
 - It replaces D-024's temporary demo records with durable history, archive/export, protected deletion and approved backup/recovery defaults.
 - It maps all D-001–D-025 requirements and interview decisions, preserves the source design PRD, and lists owner-supplied launch inputs and feasible future verification without running implementation tests.
+
+## November 3, 2026 — Phase 3 owner sign-off
+
+Owner approves rates with call-to-book, uniform booking/cancellation/refund terms, calls and unconfirmed requests for seasonal trips, existing license/lake wording and credited photos, coming-soon biography/portrait, no launch testimonials, and pending/coming-soon merchandise. Owner accepts the reported migration counts/exclusions without promoting testimonials. Provider gates remain unchanged. Requests never reserve dates; seasonal approvals still require configured dates/equipment. Launch phone fallback remains necessary until genuine fresh capacity and intake-secret prerequisites are operational. See production/LAUNCH.md and production/MIGRATION.md.

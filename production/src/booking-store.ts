@@ -1,11 +1,12 @@
 import { INITIAL_PRICES } from './domain/quotes.ts';
 import type { RequestQuote } from './domain/quotes.ts';
 import type { BookingInput } from './domain/validation.ts';
-import { Capacity, DAY, SubmissionQuota } from './storage/capacity.ts';
+import { Capacity, capacityStatus, DAY, SubmissionQuota } from './storage/capacity.ts';
 import { Outbox } from './storage/outbox.ts';
 import type { AtomicDatabase, PreparedDatabase, SqlValue } from './storage/repositories.ts';
 import { CLOSED_READINESS, currentServicePolicy } from './readiness.ts';
 export { currentPrices } from './prices.ts';
+import type { BudgetRow } from './storage/records.ts';
 
 /** Worst-case local intake costs, including bounded SQL overhead and mail retries.
  * Mail stays reserved for the later sender; intake costs are conservatively settled.
@@ -16,6 +17,13 @@ export const INTAKE_COSTS = [
   { budgetId: 'intake-cpu', units: 100 },
   { budgetId: 'intake-mail-day', units: 30 }, { budgetId: 'intake-mail-month', units: 30 },
 ] as const;
+
+export async function intakeCapacityAvailable(db: PreparedDatabase, now: number): Promise<boolean> {
+  try {
+    const { results } = await db.prepare('SELECT * FROM usage_budgets WHERE id IN (' + INTAKE_COSTS.map(() => '?').join(',') + ')').bind(...INTAKE_COSTS.map(cost => cost.budgetId)).all<BudgetRow>();
+    return INTAKE_COSTS.every(cost => ['ready', 'warning'].includes(capacityStatus(results.find(row => row.id === cost.budgetId) ?? null, now, cost.units).level));
+  } catch { return false; }
+}
 
 export type SafeReceipt = { reference: string; quote: RequestQuote; receivedAt: number };
 export async function acceptedReceipt(db: PreparedDatabase, intentHash: string): Promise<SafeReceipt | null> {
@@ -43,7 +51,7 @@ export async function saveBooking(db: AtomicDatabase, input: BookingInput, quote
   const seasonal = input.selection.kind === 'fishing' && input.selection.species !== 'bass';
   let seasonalSnapshot: unknown;
   if (seasonal) {
-    const policy = await currentServicePolicy(db, input.selection, input.preferredDate, now);
+    const policy = await currentServicePolicy(db, input.selection, input.preferredDate, now, true);
     if (!readinessVersion || policy.version !== readinessVersion || Object.keys(policy.errors).length) throw new Error('Service readiness changed.');
     seasonalSnapshot = { version: policy.version, windows: policy.context.seasonalWindows?.filter(w => w.species === (input.selection.kind === 'fishing' ? input.selection.species : '') && (input.selection.kind === 'fishing' && (input.selection.lake === 'discussion' || input.selection.lake === w.lake)) && w.startsOn <= input.preferredDate && input.preferredDate <= w.endsOn) };
   }

@@ -8,7 +8,7 @@ import { STRIPE_CONFIG, STRIPE_NOW } from './stripe-fixture.ts';
 export const APPROVAL_NOW=STRIPE_NOW;
 export const APPROVAL_SECRET='d'.repeat(64);
 export function approvalInput(patch:Partial<ApprovalInput>={}):ApprovalInput {
- return {operation:crypto.randomUUID(),version:1,selection:{kind:'fishing',species:'bass',lake:'cedar-creek',duration:'half-day',partySize:4},
+ return {operation:crypto.randomUUID(),version:1,selection:{kind:'fishing',species:'bass',lake:'cedar-creek',duration:'half-day',partySize:3},
    start:APPROVAL_NOW+4*86400000,end:APPROVAL_NOW+4*86400000+3600000,deadline:APPROVAL_NOW+72*3600000,
    meeting:'Cedar Creek ramp · call at arrival',gear:'Guide supplies tackle; personal rods allowed',personalGear:true,
    priceVersion:INITIAL_PRICES.id,readinessVersion:'unconfigured',...patch};

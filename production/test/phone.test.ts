@@ -19,12 +19,12 @@ test('both admins draft complete frozen quotes, only enabled Tyson confirms; ful
   const fields=phoneFields();const id=await savePhoneDraft(f.port,actor,fields,NOW);
   assert.equal(await savePhoneDraft(f.port,actor,fields,NOW+1000),id);
   await assert.rejects(()=>savePhoneDraft(f.port,actor,{...fields,name:'different'},NOW),/different phone/);
-  assert.equal(f.db.prepare('SELECT total_cents FROM quotes WHERE inquiry_id=?').get(id)!.total_cents,50000);
+  assert.equal(f.db.prepare('SELECT total_cents FROM quotes WHERE inquiry_id=?').get(id)!.total_cents,37500);
   assert.equal(f.db.prepare('SELECT count(*) n FROM calendar_allocations').get()!.n,actor==='owner-fixture'?0:1);
   const input=approvalInput({deadline:0,start:NOW+(actor==='owner-fixture'?4:5)*86400000,end:NOW+(actor==='owner-fixture'?4:5)*86400000+3600000});
   await assert.rejects(()=>confirmPhone(f.port,id,'admin-fixture',input,NOW),e=>(e as {status:number}).status===403);
   await confirmPhone(f.port,id,'owner-fixture',input,NOW);await confirmPhone(f.port,id,'owner-fixture',input,NOW+1000);
-  const summary=(await balanceSummary(f.port,id))!;assert.equal(summary.balance_cents,50000);assert.equal(summary.deposit_paid,0);assert.match(paymentSummary(summary),/phone arrangement/);assert.doesNotMatch(paymentSummary(summary),/verified \$75 deposit credited/);
+  const summary=(await balanceSummary(f.port,id))!;assert.equal(summary.balance_cents,37500);assert.equal(summary.deposit_paid,0);assert.match(paymentSummary(summary),/phone arrangement/);assert.doesNotMatch(paymentSummary(summary),/verified \$75 deposit credited/);
   const collection={approval:summary.approval_id,operation:crypto.randomUUID(),amount:10000,method:'cash',collected:NOW};
   assert.equal(await recordBalance(f.port,id,'admin-fixture',collection,NOW),'saved');assert.equal(await recordBalance(f.port,id,'admin-fixture',collection,NOW),'saved');
   assert.equal((await balanceSummary(f.port,id))!.collected,10000);
@@ -81,7 +81,7 @@ test('validation, seasonal readiness and financial hold cannot be bypassed; part
  const id=await savePhoneDraft(f.port,'admin-fixture',phoneFields(),NOW);await confirmPhone(f.port,id,'owner-fixture',approvalInput({deadline:0}),NOW);
  const approval=(await balanceSummary(f.port,id))!.approval_id;
  const results=await Promise.all([20000,40000].map(amount=>recordBalance(f.port,id,'admin-fixture',{approval,operation:crypto.randomUUID(),amount,method:'check',collected:NOW},NOW)));
- assert.equal(results.filter(r=>r==='saved').length,1);assert.ok((await balanceSummary(f.port,id))!.collected<=50000);
+ assert.equal(results.filter(r=>r==='saved').length,1);assert.ok((await balanceSummary(f.port,id))!.collected<=37500);
  const online=fixture();t.after(online.close);const s=await setupCheckout(online.port);await assert.rejects(()=>confirmPhone(online.port,'REQUEST-A','owner-fixture',approvalInput({deadline:0,version:3}),NOW));assert.equal(online.db.prepare("SELECT business_state FROM inquiries WHERE id='REQUEST-A'").get()!.business_state,'awaiting-deposit');assert.equal(s.provider.sessions.size,1);
 });
 
@@ -91,7 +91,7 @@ test('phone full-record reissue/exchange shows zero credit and full total with t
  await assert.rejects(()=>issueCustomerLink(f.port,APPROVAL_SECRET,id,'payment-only',crypto.randomUUID(),NOW,'admin-fixture'));
  const access=await approvedAccess(f.port,id);assert.ok(access);const exchanged=await exchangeCustomerLink(f.port,path.split('#')[1]!,id,'full-record',NOW);assert.ok(exchanged);
  const html=await customerRecord('full-record',id,{...access,expires:NOW+86400000},'csrf',false,await balanceSummary(f.port,id)).text();
- assert.match(html,/Phone arrangement total before recorded collections<\/dt><dd>\$500\.00/);assert.match(html,/Verified deposit credit<\/dt><dd>\$0\.00/);assert.doesNotMatch(html,/verified \$75 deposit credited|Deposit verification pending/);
+ assert.match(html,/Phone arrangement total before recorded collections<\/dt><dd>\$375\.00/);assert.match(html,/Verified deposit credit<\/dt><dd>\$0\.00/);assert.doesNotMatch(html,/verified \$75 deposit credited|Deposit verification pending/);
 });
 
 test('electronics phone draft preserves appointment notes, exact duration and full offline amount without deposit or payment access',async t=>{

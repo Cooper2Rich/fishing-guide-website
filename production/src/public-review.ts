@@ -1,5 +1,6 @@
 import { secureResponse } from './http.ts';
 import { publicPaths, renderPublicPage } from './public-pages.ts';
+import { INITIAL_PRICES } from './domain/quotes.ts';
 
 /** Only approved public files are packaged or exposed, including photo attribution. */
 export const publicReviewAssets = [
@@ -33,7 +34,7 @@ export default {
         // Never forward query flags, cookies or request headers to the asset service.
         response = await env.ASSETS.fetch(new Request(`${url.origin}${path}`, { method: request.method }));
       } else if (pages.has(path)) {
-        response = new Response(renderPublicPage(path, false, null, undefined, undefined, true), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        response = new Response(renderPublicPage(path, false, INITIAL_PRICES, undefined, undefined, true), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       } else {
         const destination = redirects[path] ?? (path.endsWith('/') && pages.has(path.slice(0, -1)) ? path.slice(0, -1) : undefined);
         response = destination ? new Response(null, { status: 308, headers: { Location: destination } }) : new Response('Not found.', { status: 404 });

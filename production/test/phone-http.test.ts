@@ -15,8 +15,8 @@ test('native forms enforce Cooper draft/403 direct confirmation, Tyson exact fin
  const detail=await workspaceRoute(new Request(origin+path,{headers:{Cookie:cooper.cookie}}),staffEnv,f.deps);assert.doesNotMatch(await detail!.text(),/Review phone confirmation<\/a>/);
  assert.equal((await workspaceRoute(new Request(origin+path+'/phone-confirm',{headers:{Cookie:cooper.cookie}}),staffEnv,f.deps))!.status,403);
  const editor=await workspaceRoute(new Request(origin+path+'/phone-confirm',{headers:{Cookie:tyson.cookie}}),staffEnv,f.deps);const form=hidden(await editor!.text());
- const input={...form,action:'review',species:'bass',lake:'cedar-creek',duration:'half-day',partySize:'4',start:'2026-10-23T08:00',end:'2026-10-23T10:15',startOffset:'',endOffset:'',meeting:'Call at ramp',gear:'Guide provides gear',personalGear:'no'};
- const reviewed=await workspaceRoute(post(path+'/phone-confirm',tyson.cookie,input),staffEnv,f.deps);const html=await reviewed!.text();assert.match(html,/\$500\.00 due directly/);assert.match(html,/No verified deposit credit/);assert.doesNotMatch(html,/\$75 deposit .* balance/);
+ const input={...form,action:'review',species:'bass',lake:'cedar-creek',duration:'half-day',partySize:'3',start:'2026-10-23T08:00',end:'2026-10-23T10:15',startOffset:'',endOffset:'',meeting:'Call at ramp',gear:'Guide provides gear',personalGear:'no'};
+ const reviewed=await workspaceRoute(post(path+'/phone-confirm',tyson.cookie,input),staffEnv,f.deps);const html=await reviewed!.text();assert.match(html,/\$375\.00 due directly/);assert.match(html,/No verified deposit credit/);assert.doesNotMatch(html,/\$75 deposit .* balance/);
  assert.equal((await workspaceRoute(post(path+'/phone-confirm',cooper.cookie,{...input,csrf:cooper.csrf,action:'confirm',reviewHash:hidden(html).reviewHash!}),staffEnv,f.deps))!.status,403);
  const confirm={...input,...hidden(html),action:'confirm'};
  const forged=await workspaceRoute(post(path+'/phone-confirm',tyson.cookie,{...confirm,meeting:'Tampered'}),staffEnv,f.deps);assert.equal(forged!.status,409);
@@ -28,7 +28,7 @@ test('native forms enforce Cooper draft/403 direct confirmation, Tyson exact fin
  const nextEditor=await workspaceRoute(new Request(origin+next+'/phone-confirm',{headers:{Cookie:tyson.cookie}}),staffEnv,f.deps);
  const nextInput={...input,...hidden(await nextEditor!.text()),action:'review'};const nextReview=await workspaceRoute(post(next+'/phone-confirm',tyson.cookie,nextInput),staffEnv,f.deps);
  const rejected=await workspaceRoute(post(next+'/phone-confirm',tyson.cookie,{...nextInput,...hidden(await nextReview!.text()),action:'confirm'}),staffEnv,f.deps);assert.equal(rejected!.status,409);assert.match(await rejected!.text(),/overlaps/);
- const trip=await workspaceRoute(new Request(origin+path,{headers:{Cookie:cooper.cookie}}),staffEnv,f.deps);const saved=await trip!.text();assert.match(saved,/phone arrangement/);assert.match(saved,/\$500\.00/);assert.doesNotMatch(saved,/verified \$75 deposit credited/);
+ const trip=await workspaceRoute(new Request(origin+path,{headers:{Cookie:cooper.cookie}}),staffEnv,f.deps);const saved=await trip!.text();assert.match(saved,/phone arrangement/);assert.match(saved,/\$375\.00/);assert.doesNotMatch(saved,/verified \$75 deposit credited/);
  assert.equal(f.db.prepare('SELECT count(*) n FROM approvals').get()!.n,1);assert.equal(f.db.prepare("SELECT count(*) n FROM outbox WHERE template='customer-phone-confirmed'").get()!.n,1);
 });
 test('phone draft save and recovery read failures preserve contact, service and retry operation',async t=>{

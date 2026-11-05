@@ -3,7 +3,7 @@ export type Species = 'bass' | 'crappie' | 'white-bass-hybrids';
 export type Lake = 'lake-athens' | 'purtis-creek' | 'cedar-creek';
 export type FishingSelection = Readonly<{
   kind: 'fishing'; species: Species; lake: Lake | 'discussion';
-  duration: 'half-day' | 'full-day'; partySize: 1 | 2 | 3 | 4;
+  duration: 'half-day' | 'full-day'; partySize: 1 | 2 | 3;
 }>;
 export type ElectronicsSelection = Readonly<{ kind: 'electronics'; location: 'athens-area' }>;
 export type ServiceSelection = FishingSelection | ElectronicsSelection;
@@ -12,7 +12,7 @@ export type SeasonalWindow = Readonly<{
   species: Exclude<Species, 'bass'>; lake: Lake;
   startsOn: string; endsOn: string; approach: string; equipment: string;
 }>;
-export type ServiceContext = Readonly<{ date?: string; today?: string; seasonalWindows?: readonly SeasonalWindow[] }>;
+export type ServiceContext = Readonly<{ date?: string; today?: string; seasonalWindows?: readonly SeasonalWindow[]; requestOnly?: boolean }>;
 
 export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -43,14 +43,14 @@ export function serviceErrors(selection: ServiceSelection, context: ServiceConte
   if (selection.kind !== 'fishing') return { kind: 'Choose fishing or electronics.' };
   if (!['bass', 'crappie', 'white-bass-hybrids'].includes(selection.species)) errors.species = 'Choose an offered experience.';
   if (!['half-day', 'full-day'].includes(selection.duration)) errors.duration = 'Choose half day or full day.';
-  if (![1, 2, 3, 4].includes(selection.partySize)) errors.partySize = 'Choose 1 to 4 anglers.';
+  if (![1, 2, 3].includes(selection.partySize)) errors.partySize = 'Choose 1 to 3 anglers.';
   if (!['lake-athens', 'purtis-creek', 'cedar-creek', 'discussion'].includes(selection.lake)) {
     errors.lake = 'Choose an offered lake or discussion/no preference. Other waters require a recommendation and feasibility review first.';
   }
   if (Object.keys(errors).length) return errors;
   if (selection.species === 'white-bass-hybrids' && selection.duration !== 'half-day') errors.duration = 'White Bass / Hybrids is half day only.';
   if (selection.lake !== 'discussion' && !compatible(selection.species, selection.lake)) errors.lake = 'This experience is not offered on this lake.';
-  if (selection.species !== 'bass' && !errors.lake && !errors.duration) {
+  if (selection.species !== 'bass' && !errors.lake && !errors.duration && !context.requestOnly) {
     const date = context.date;
     const ready = date !== undefined && isCalendarDate(date)
       && context.seasonalWindows?.some(window => window.species === selection.species
@@ -61,7 +61,7 @@ export function serviceErrors(selection: ServiceSelection, context: ServiceConte
         && window.startsOn <= window.endsOn && (!context.today || window.endsOn >= context.today) && window.startsOn <= date && date <= window.endsOn
         && typeof window.approach === 'string' && window.approach.trim().length > 0 && window.approach.length <= 2000
         && typeof window.equipment === 'string' && window.equipment.trim().length > 0 && window.equipment.length <= 2000);
-    if (!ready) errors.species = 'This seasonal service is call-only until Tyson configures dates, approach and equipment for this lake.';
+    if (!ready) errors.species = 'Approval requires Tyson to configure dates, approach and equipment for this lake. You may call or send an unconfirmed request.';
   }
   return errors;
 }

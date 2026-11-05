@@ -26,6 +26,6 @@ test('actual isolated D1 phone overlap race, atomic late audit rollback, duplica
  await db.prepare('DROP TRIGGER fixture_late_phone').run();await confirmPhone(port,loser,'owner-fixture',adjacent,NOW);
  const summary=(await balanceSummary(port,winner))!;
  const results=await Promise.all([30000,40000].map((amount,n)=>recordBalance(port,winner,n?'admin-fixture':'owner-fixture',{approval:summary.approval_id,operation:crypto.randomUUID(),amount,method:'cash',collected:NOW},NOW)));
- assert.equal(results.filter(r=>r==='saved').length,1);assert.ok((await balanceSummary(port,winner))!.collected<=50000);
+ assert.equal(results.filter(r=>r==='saved').length,1);assert.ok((await balanceSummary(port,winner))!.collected<=37500);
  assert.equal((await db.prepare('SELECT count(*) n FROM deposit_confirmations').first<{n:number}>())!.n,0);assert.equal((await db.prepare("SELECT count(*) n FROM outbox WHERE template='customer-phone-confirmed'").first<{n:number}>())!.n,2);assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[]);
 });

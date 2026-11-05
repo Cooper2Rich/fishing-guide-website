@@ -23,7 +23,7 @@ test('the full page map renders substantive HTML with ordered active direct tabs
     else assert.doesNotMatch(html, /<form/);
     const nav = html.match(/<nav[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? '';
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(m => m[1]), ['/', '/lakes', '/about', '/testimonials', '/book-a-trip', '/merch', '/faq']);
-    assert.equal([...nav.matchAll(/aria-current=/g)].length, 1, path);
+    assert.equal([...nav.matchAll(/aria-current=/g)].length, ['/booking-terms', '/privacy'].includes(path) ? 0 : 1, path);
     assert.match(html, /tel:\+19032863878/);
     assert.match(html, /Guide workspace/);
     assert.match(html, /Photo credits &amp; licenses/);
@@ -50,22 +50,23 @@ test('saved crappie, commerce, electronics and attribution links have deliberate
   assert.equal((await worker.fetch(request('/merch/checkout', 'POST'), env)).status, 404);
 });
 
-test('seasonal content is call-only; exact rates and honest booking stages are server rendered', () => {
+test('seasonal content supports calls and unconfirmed requests; exact rates and honest booking stages are server rendered', () => {
   const seasonal = renderPublicPage('/about/seasonal-trips')!;
   const body = seasonal.match(/<main[\s\S]*?<\/main>/)?.[0] ?? '';
-  assert.doesNotMatch(body, /href="\/book-a-trip\/(half-day|full-day)/);
+  assert.match(body, /href="\/book-a-trip\/(half-day|full-day)/);
   assert.equal([...body.matchAll(/Call Tyson/g)].length, 3);
   assert.match(body, /No full-day White Bass \/ Hybrids or seasonal trips on Purtis Creek/);
   for (const path of ['/book-a-trip', '/book-a-trip/half-day', '/book-a-trip/full-day']) {
     const html = renderPublicPage(path)!;
-    for (const rate of ['$300', '$375', '$500', '$650', '$725', '$850', '$200']) assert.ok(html.includes(rate), `${path}: ${rate}`);
-    for (const stage of ['Request received', 'Tyson approves', 'Approved — deposit due', 'Reservation confirmed', '$75 deposit']) assert.ok(html.includes(stage));
+    for (const rate of ['$300', '$375', '$650', '$725', '$200']) assert.ok(html.includes(rate), `${path}: ${rate}`);
+    assert.doesNotMatch(html, /4 anglers|$500|$850/);
+    for (const stage of ['Request received', 'Tyson reviews', 'Payment arrangements', 'Reservation confirmed', '$75 deposit']) assert.ok(html.includes(stage));
   }
   const faq = renderPublicPage('/faq')!;
-  assert.match(faq, /<details><summary>How much is the deposit/);
+  assert.match(faq, /<details><summary>How do booking and payment work/);
   assert.match(faq, /gallon-sized Ziploc/);
   assert.match(faq, /freshwater endorsement/);
-  assert.match(faq, /review-gated/);
+  assert.match(faq, /Online payments and automated email are unavailable at launch/);
   assert.match(renderPublicPage('/book-a-trip/electronics-setup')!, /No additional-angler surcharge/);
 });
 

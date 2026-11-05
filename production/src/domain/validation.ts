@@ -99,9 +99,9 @@ export function validateBooking(fields: Fields, context: ServiceContext & { toda
     inputs.equipment = gear;
     if (gear !== 'provided' && gear !== 'personal') errors.equipment = 'Choose provided gear or request personal equipment.';
     equipment = gear === 'personal' ? 'personal' : 'provided';
-    selection = Object.freeze({ kind: 'fishing', species, duration, lake, partySize: /^[1-4]$/.test(party) ? Number(party) : 0 }) as FishingSelection;
+    selection = Object.freeze({ kind: 'fishing', species, duration, lake, partySize: /^[1-3]$/.test(party) ? Number(party) : 0 }) as FishingSelection;
   }
-  Object.assign(errors, serviceErrors(selection, { date: preferredDate, today: context.today, seasonalWindows: context.seasonalWindows ?? [] }));
+  Object.assign(errors, serviceErrors(selection, { date: preferredDate, today: context.today, seasonalWindows: context.seasonalWindows ?? [], requestOnly: context.requestOnly === true }));
   return result(inputs, errors, { contact: details, selection, preferredDate, equipment,
     equipmentNotes: equipment === 'personal' ? equipmentNotes : '', appointmentNotes });
 }

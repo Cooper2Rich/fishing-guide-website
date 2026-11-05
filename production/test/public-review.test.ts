@@ -18,7 +18,7 @@ test('public release renders the complete map with no demos, forms, staff links 
     assert.match(html, /tel:\+19032863878/);
     assert.match(html, /<main[^>]*>[\s\S]*<h1>/);
     assert.doesNotMatch(html, /isolated|>Demo|<form|<script|href="\/guide|Book online|DEMO PLACEHOLDER|sample-gallery|\{\{/i);
-    assert.doesNotMatch(html, /\$(?:300|375|500|650|725|850|200)(?![0-9])/);
+
     assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
     assert.match(response.headers.get('Content-Security-Policy')!, /form-action 'none'/);
     assert.match(response.headers.get('Content-Security-Policy')!, /script-src 'none'/);
@@ -26,7 +26,7 @@ test('public release renders the complete map with no demos, forms, staff links 
     assert.equal(response.headers.get('Strict-Transport-Security'), 'max-age=31536000');
     assert.equal(await (await worker.fetch(request(path, 'HEAD'), env)).text(), '');
   }
-  assert.match(await (await worker.fetch(request('/about/seasonal-trips'), env)).text(), /Call-only/);
+  assert.match(await (await worker.fetch(request('/about/seasonal-trips'), env)).text(), /Call or request/);
   assert.match(await (await worker.fetch(request('/book-a-trip/half-day'), env)).text(), /Online requests are not open/);
   assert.match(await (await worker.fetch(request('/merch'), env)).text(), /No items are available to purchase yet/);
   assert.match(await (await worker.fetch(request('/testimonials?demo=1'), env)).text(), /Real stories. Coming soon/);

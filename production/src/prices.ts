@@ -8,7 +8,7 @@ export const PRICE_FIELDS = [
   ['bassHalf', 'Bass · half day'], ['bassFull', 'Bass · full day'],
   ['crappieHalf', 'Crappie · half day'], ['crappieFull', 'Crappie · full day'],
   ['hybridsHalf', 'White bass / hybrids · half day'], ['electronics', 'Electronics set-up'],
-  ['extraOne', 'One additional fishing angler'], ['extraTwo', 'Two additional fishing anglers · total'],
+  ['extraOne', 'Third fishing angler'],
 ] as const;
 export type PriceEdit = { version: string; operation: string; prices: PriceVersion };
 
@@ -32,7 +32,7 @@ export function usdCents(raw: string): number {
 }
 export function priceEdit(fields: Record<string, string>): PriceEdit {
   const keys: readonly string[] = PRICE_FIELDS.map(([key]) => key);
-  if (Object.keys(fields).some(key => !['csrf', 'version', 'operation', ...keys].includes(key))
+  if (Object.keys(fields).some(key => !['csrf', 'version', 'operation', 'extraTwo', ...keys].includes(key))
     || !fields.version || fields.version.length > 100 || !/^[a-f0-9-]{36}$/.test(fields.operation ?? '')) throw new RangeError('Reload and review the price form.');
   const base = Object.fromEntries(PRICE_FIELDS.slice(0, 6).map(([key]) => [key, usdCents(fields[key] ?? '')])) as Record<RateKey, number>;
   return { version: fields.version, operation: fields.operation!, prices: createPriceVersion(`rates-${fields.operation}`, {

@@ -57,7 +57,7 @@ test('both exact approved roles browse native workspace, quotes/linkage/areas an
       const req = staffRequest(path, s.cookie); const response = secureResponse((await workspaceRoute(req, staffEnv, f.deps))!, req);
       assert.equal(response.status, 200); assert.equal(response.headers.get('Cache-Control'), 'private, no-store'); assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
       const html = await response.text(); assert.match(html, /Sign out/); assert.doesNotMatch(html, /<script/); assert.match(html, /workspace.css/); assert.match(html, /Archive and follow-up never confirm a slot/);
-      if (path.endsWith('TRIP-SAMPLE')) { assert.match(html, /\$500\.00/); assert.match(html, /REC-SAMPLE/); assert.match(html, /&lt;script&gt;unsafe/); assert.doesNotMatch(html, /<script>unsafe/); }
+      if (path.endsWith('TRIP-SAMPLE')) { assert.match(html, /\$375\.00/); assert.match(html, /REC-SAMPLE/); assert.match(html, /&lt;script&gt;unsafe/); assert.doesNotMatch(html, /<script>unsafe/); }
     }
   }
   const s = await f.login();

@@ -21,7 +21,7 @@ test('actual isolated D1 intake commits one concurrent winner and rolls back lat
     await db.batch(splitSqlQuery(readFileSync(new URL(name, directory), 'utf8')).map(sql => db.prepare(sql)));
   }
   await db.batch(splitSqlQuery(localBudgetSql(NOW, 0)).map(sql => db.prepare(sql)));
-  const validated = validateBooking({ kind: 'fishing', species: 'bass', lake: 'lake-athens', duration: 'half-day', partySize: '4',
+  const validated = validateBooking({ kind: 'fishing', species: 'bass', lake: 'lake-athens', duration: 'half-day', partySize: '3',
     date: '2026-11-01', name: 'D1 fixture', email: 'd1@example.invalid', phone: '9035550123', equipment: 'provided' }, { today: '2026-10-19' });
   assert.ok(validated.ok);
   const make = (id: string) => {
@@ -31,7 +31,7 @@ test('actual isolated D1 intake commits one concurrent winner and rolls back lat
   const results = await Promise.all(Array.from({ length: 3 }, (_, index) => saveBooking(port, validated.value, make(`D1-${index}`),
     'a'.repeat(64), 'b'.repeat(64), String(index).repeat(64), NOW)));
   assert.equal(new Set(results.map(result => result.reference)).size, 1);
-  assert.ok(results.every(result => result.quote.breakdown.totalCents === 50000));
+  assert.ok(results.every(result => result.quote.breakdown.totalCents === 37500));
   const counts = async () => {
     const values = await Promise.all(['inquiries', 'quotes', 'outbox', 'submission_receipts', 'budget_reservations', 'private_access'].map(async table =>
       (await db.prepare(`SELECT count(*) n FROM ${table}`).first<{ n: number }>())?.n));

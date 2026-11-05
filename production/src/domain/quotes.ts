@@ -70,7 +70,7 @@ export function calculateQuote(selection: ServiceSelection, prices: PriceVersion
     additionalAnglers = Math.max(0, selection.partySize - 2);
   }
   const baseCents = priceVersion.rates.base[key];
-  const surchargeCents = additionalAnglers === 2 ? priceVersion.rates.extraTwo : additionalAnglers === 1 ? priceVersion.rates.extraOne : 0;
+  const surchargeCents = additionalAnglers === 1 ? priceVersion.rates.extraOne : 0;
   const totalCents = baseCents + surchargeCents;
   cents(totalCents, DEPOSIT_CENTS);
   return immutable({ currency: 'USD', priceVersion, selection, baseRateKey: key, baseCents, additionalAnglers,
@@ -103,5 +103,5 @@ export function createApprovalQuote(originalRequest: RequestQuote, revision: num
   revisionNumber(revision);
   assertQuoteDate(context.date);
   return immutable({ stage: 'approval', revision, approvedDate: context.date, originalRequest,
-    breakdown: calculateQuote(selection, prices, context) });
+    breakdown: calculateQuote(selection, prices, { ...context, requestOnly: false }) });
 }

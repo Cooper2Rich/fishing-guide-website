@@ -52,8 +52,8 @@ test('dry-run maps source overrides/defaults to production cents, reconciles sto
   const f=fixture(t);const before=inventory(f.source);const plan=await dryRun(f.destination,selection);
   assert.deepEqual(plan.counts,{sourcePriceFields:6,selectedPriceFields:6,sourceStories:2,selectedStories:1,sourceOrders:1,selectedHistoricalOrders:1,sourceUploads:2,selectedPhotos:1});
   const prices=plan.records.find(r=>r.kind==='prices')!;
-  const quote=calculateQuote({kind:'fishing',species:'bass',lake:'lake-athens',duration:'half-day',partySize:4},prices.data as PriceVersion);
-  assert.equal(quote.totalCents,52500);assert.equal(quote.balanceCents,45000);
+  const quote=calculateQuote({kind:'fishing',species:'bass',lake:'lake-athens',duration:'half-day',partySize:3},prices.data as PriceVersion);
+  assert.equal(quote.totalCents,40000);assert.equal(quote.balanceCents,32500);
   assert.equal(prices.sourceRefs.filter(ref=>ref.startsWith('data/site.properties')).length,1);
   const legacy=plan.records.find(r=>r.kind==='historical-unpaid-order')!.data as {sourceStatus:string;financialState:string;fulfillment:string;messages:string;totalCents:number};
   assert.deepEqual([legacy.sourceStatus,legacy.financialState,legacy.fulfillment,legacy.messages,legacy.totalCents],['Completed','unpaid-unconfirmed','historical-only','suppressed',2468]);

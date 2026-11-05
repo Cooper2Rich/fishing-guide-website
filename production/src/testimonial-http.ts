@@ -17,6 +17,7 @@ export async function testimonialRoute(request: Request, env: RuntimeEnv, deps: 
   try {
     const environment = env.APP_ENV; if (environment !== 'preview' && environment !== 'live') return unavailable(503);
     const privatePath = path.startsWith('/guide/');
+    if (!privatePath && env.TESTIMONIALS_ENABLED === 'false') return unavailable(404);
     // Authenticate the cookie and Origin before reading a potentially large body.
     // The form's independent CSRF field is checked after bounded parsing.
     const actor = privatePath ? await requireAdmin(request,env,readStaffCookie(request,CSRF_COOKIE),deps) : null;

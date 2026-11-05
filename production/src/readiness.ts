@@ -28,9 +28,9 @@ export async function currentReadiness(db: PreparedDatabase): Promise<Readiness>
 }
 /** Shared current policy for requests and the later approval transaction. The returned
  * version must also guard the write in the same transaction as any acceptance. */
-export async function currentServicePolicy(db: PreparedDatabase, selection: ServiceSelection, date: string, now: number) {
+export async function currentServicePolicy(db: PreparedDatabase, selection: ServiceSelection, date: string, now: number, requestOnly = false) {
   const readiness = await currentReadiness(db);
-  const context = readinessContext(readiness, chicagoDate(now), date);
+  const context = { ...readinessContext(readiness, chicagoDate(now), date), requestOnly };
   return { readiness, context, errors: serviceErrors(selection, context), version: readiness.id };
 }
 export function readinessEdit(fields: Record<string, string>): ReadinessEdit {

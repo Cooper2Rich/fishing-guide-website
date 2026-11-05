@@ -15,7 +15,7 @@ function inquiry(id = 'request-1', overrides: Partial<InquiryRow> = {}): Inquiry
 }
 function requestQuote(id = 'request-1') {
   const result = createRequestQuote(id, 1, { kind: 'fishing', species: 'bass', lake: 'cedar-creek',
-    duration: 'half-day', partySize: 4 }, INITIAL_PRICES, INITIAL_PRICES.id, { date: '2026-10-25' });
+    duration: 'half-day', partySize: 3 }, INITIAL_PRICES, INITIAL_PRICES.id, { date: '2026-10-25' });
   assert.equal(result.ok, true);
   if (!result.ok) throw new Error('Fixture price mismatch.');
   return result.quote;
@@ -117,7 +117,7 @@ test('immutable request/approval quotes retain the original breakdown after live
   const nextQuote = createApprovalQuote(requestQuote(), 2, requestQuote().breakdown.selection, revised, { date: '2026-10-25' });
   await r.insertQuote('quote-revised', 'request-1', nextQuote, 'quote-request', NOW + HOUR);
   assert.equal((await r.records('quotes').get({ id: 'quote-request' }))?.snapshot_json, before.snapshot_json);
-  assert.equal((await r.records('quotes').get({ id: 'quote-revised' }))?.total_cents, 60000);
+  assert.equal((await r.records('quotes').get({ id: 'quote-revised' }))?.total_cents, 47500);
   assert.throws(() => f.db.prepare('UPDATE quotes SET total_cents = 60000 WHERE id = ?').run('quote-request'), /immutable/);
   assert.throws(() => f.db.prepare('UPDATE price_versions SET rates_json = ? WHERE id = ?').run('{}', INITIAL_PRICES.id), /immutable/);
   assert.throws(() => f.db.prepare('DELETE FROM quotes WHERE id = ?').run('quote-request'), /retained/);

@@ -1,0 +1,52 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tyson-admin-setup",
+  "main": "src/index.ts",
+  "account_id": "068b1cf184da90e822fbf9273882f8fe",
+  "compatibility_date": "2026-10-18",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "observability": {
+    "enabled": false
+  },
+  "routes": [
+    {
+      "pattern": "tysonrichoutdoors.com",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "none"
+  },
+  "vars": {
+    "APP_ENV": "live",
+    "PROVIDER_MODE": "disabled",
+    "GOOGLE_AUTH_ENABLED": "true",
+    "GOOGLE_CLIENT_ID": "710610305296-91202t8u88l0ak4896gi9cfp1k61f6hg.apps.googleusercontent.com",
+    "GOOGLE_TYSON_SUBJECT": "112063169808069772870",
+    "GOOGLE_COOPER_SUBJECT": "102976086492064357396",
+    "TESTIMONIALS_ENABLED": "false",
+    "MANAGED_INTAKE_ENABLED": "true",
+    "STRIPE_SANDBOX_ENABLED": "false",
+    "RESEND_SANDBOX_ENABLED": "false",
+    "SQUARE_CATALOG_ENABLED": "false"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tyson-admin-setup",
+      "database_id": "b2488c73-c3d8-4c84-90be-7b42beb8ef7c",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "tyson-admin-media"
+    }
+  ]
+}

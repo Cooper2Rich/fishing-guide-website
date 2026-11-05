@@ -8,12 +8,12 @@ export async function seedWorkspace(db: AtomicDatabase, now: number) {
   const r = new Repositories(db);
   const row = (id: string, patch: Partial<InquiryRow> = {}): InquiryRow => ({ id, reference: id, intent_key: `intent-${id}`, kind: 'fishing',
     name: 'Sample Angler', email: 'angler@example.invalid', phone: '903-555-0100', notes: 'Bring personal rods <script>unsafe</script>',
-    details_json: JSON.stringify({ selection: { kind: 'fishing', species: 'bass', lake: 'cedar-creek', duration: 'half-day', partySize: 4 }, preferredDate: '2026-10-25', equipment: 'personal' }),
+    details_json: JSON.stringify({ selection: { kind: 'fishing', species: 'bass', lake: 'cedar-creek', duration: 'half-day', partySize: 3 }, preferredDate: '2026-10-25', equipment: 'personal' }),
     source_recommendation_id: null, business_state: 'requested', archived: 0, follow_up: '', created_at: now, received_at: now, updated_at: now, version: 1, ...patch });
   await r.records('inquiries').insert(row('REC-SAMPLE', { kind: 'recommendation', phone: null, name: 'Recommendation Sample', details_json: '{"water":"lake-fork","otherWater":""}', notes: 'Original recommendation meaning retained' }));
   await r.records('inquiries').insert(row('TRIP-SAMPLE', { source_recommendation_id: 'REC-SAMPLE', business_state: 'confirmed' }));
   await r.insertPriceVersion(INITIAL_PRICES, now, null);
-  const quote = createRequestQuote('TRIP-SAMPLE', 1, { kind: 'fishing', species: 'bass', lake: 'cedar-creek', duration: 'half-day', partySize: 4 }, INITIAL_PRICES, INITIAL_PRICES.id, { date: '2026-10-25' });
+  const quote = createRequestQuote('TRIP-SAMPLE', 1, { kind: 'fishing', species: 'bass', lake: 'cedar-creek', duration: 'half-day', partySize: 3 }, INITIAL_PRICES, INITIAL_PRICES.id, { date: '2026-10-25' });
   if (!quote.ok) throw new Error('Invalid synthetic fixture.');
   await r.insertQuote('sample-quote', 'TRIP-SAMPLE', quote.quote, null, now);
   const approved = createApprovalQuote(quote.quote, 1, quote.quote.breakdown.selection, INITIAL_PRICES, { date: '2026-10-25' });

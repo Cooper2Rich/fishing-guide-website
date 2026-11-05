@@ -126,7 +126,7 @@ test('separate full/payment cookies, deadline boundaries, reissue and state revo
   await assert.rejects(() => issue('payment-only', STAFF_NOW + 3 * FULL_AGE));
   const env = { ...staffEnv, CUSTOMER_ACCESS_SECRET: CUSTOMER_SECRET };
   const paymentPage = await customerRoute(new Request('https://preview.invalid/private/payment/PAY-SAMPLE', { headers: { Cookie: `${customerCookieName('payment-only')}=${ps.token}` } }), env, f.port, STAFF_NOW + FULL_AGE + 2);
-  const html = await paymentPage!.text(); assert.match(html, /Your deposit summary/); assert.match(html, /\$500.00/);
+  const html = await paymentPage!.text(); assert.match(html, /Your deposit summary/); assert.match(html, /\$375.00/);
   for (const hidden of ['private-contact', 'CUSTOMER-NOTES', 'STAFF-ONLY', 'NOT-FOR-GUEST', 'Sample Angler', '903-555', 'sample-payment', 'pay-request']) assert.ok(!html.includes(hidden), hidden);
   for (const state of ['confirmed', 'cancelled', 'expired-unpaid', 'requested', 'preparing-approval']) {
     await f.port.prepare('UPDATE inquiries SET business_state = ? WHERE id = ?').bind(state, 'PAY-SAMPLE').run();

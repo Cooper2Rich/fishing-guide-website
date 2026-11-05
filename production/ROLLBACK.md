@@ -1,5 +1,9 @@
 # Operational code and assets rollback
 
+## November 3, 2026 recorded launch target
+
+The full public Worker launch version is `8158489e-2551-4672-9c50-488021d4eb41`. The exact pre-launch preparation-wrapper version is `91fb4921-d493-4e56-9a30-9a605993d8c3` (deployment `85c937c2-c49e-4cd7-8909-86d386450d5a`). Version metadata was retained privately before publication. A code-only rollback returns the preparation wrapper, not an older database: preserve the current D1/R2 bindings and migrations 0020/0021. No rollback or data restoration was executed. Recheck compatibility and intervening work before using this target. Historical preparation text below predates the recorded deployment.
+
 This runbook prepares a decision; it authorizes no deployment, provider action,
 import, data restoration or destructive command. There is no attested current
 production deployment or compatible previous target in this checkout. Record

@@ -42,7 +42,7 @@ test('actual D1 readiness CAS, direct role denial, immutable versions, late roll
     await saveReadiness(port, 'owner-fixture', readinessEdit(seasonalDraft(winner.readiness.id, { 'crappie-athens-open': 'closed' })), STAFF_NOW);
     return port.batch(queries);
   } };
-  const rejected = await post(race); assert.equal(rejected.status, 409); const html = await rejected.text(); assert.match(html, /Seasonal readiness changed/); assert.match(html, /D1 Season Fixture/); assert.match(html, /Preserved D1 note/); assert.match(html, /value="2026-11-01"/); assert.match(html, /value="submit" disabled/);
+  const rejected = await post(race); assert.equal(rejected.status, 409); const html = await rejected.text(); assert.match(html, /Seasonal readiness changed/); assert.match(html, /D1 Season Fixture/); assert.match(html, /Preserved D1 note/); assert.match(html, /value="2026-11-01"/); assert.doesNotMatch(html, /value="submit" disabled/);
   for (const table of ['inquiries', 'quotes', 'submission_receipts', 'submission_counters', 'outbox', 'budget_reservations', 'private_access']) assert.equal((await db.prepare(`SELECT count(*) n FROM ${table}`).first<{ n: number }>())?.n, 0, table);
   const current = await currentReadiness(port); await saveReadiness(port, 'owner-fixture', readinessEdit(seasonalDraft(current.id)), STAFF_NOW);
   const newReview = await post(); assert.equal(newReview.status, 409); fields = hidden(await newReview.text()); assert.equal((await post()).status, 303);

@@ -1,8 +1,10 @@
 /** Public, non-secret switches. Missing or unexpected values fail closed. */
 export interface RuntimeEnv {
   APP_ENV?: string;
+  TESTIMONIALS_ENABLED?: string;
   PROVIDER_MODE?: string;
   INTAKE_SECRET?: string;
+  MANAGED_INTAKE_ENABLED?: string;
   CUSTOMER_ACCESS_SECRET?: string;
   GOOGLE_AUTH_ENABLED?: string;
   GOOGLE_CLIENT_ID?: string;

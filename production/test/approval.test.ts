@@ -18,8 +18,8 @@ test('Tyson-only final eligible current quote preserves original and rejects uns
  const f=fixture();t.after(f.close);await seedApproval(f.port); const s=syntheticApprovalStripe();const flow=new Approvals(f.port,s.stripe,APPROVAL_SECRET,()=>NOW);
  await assert.rejects(()=>flow.approve('REQUEST-A','admin-fixture',approvalInput()),{status:403});
  const input=approvalInput();const review=await reviewApproval(f.port,'REQUEST-A',input,NOW);
- assert.equal(review.quote.breakdown.totalCents,50000);assert.equal(review.quote.originalRequest.requestId,'REQUEST-A');
- await assert.rejects(()=>reviewApproval(f.port,'REQUEST-A',{...input,selection:{...input.selection,kind:'fishing',species:'white-bass-hybrids',lake:'purtis-creek',duration:'full-day',partySize:4}},NOW));
+ assert.equal(review.quote.breakdown.totalCents,37500);assert.equal(review.quote.originalRequest.requestId,'REQUEST-A');
+ await assert.rejects(()=>reviewApproval(f.port,'REQUEST-A',{...input,selection:{...input.selection,kind:'fishing',species:'white-bass-hybrids',lake:'purtis-creek',duration:'full-day',partySize:3}},NOW));
  await assert.rejects(()=>reviewApproval(f.port,'REQUEST-A',{...input,priceVersion:'stale'},NOW));
  await assert.rejects(()=>new Approvals(f.port,new Stripe(null),APPROVAL_SECRET,()=>NOW).approve('REQUEST-A','owner-fixture',input));
  f.db.prepare("UPDATE usage_budgets SET state='unknown'").run();await assert.rejects(()=>flow.approve('REQUEST-A','owner-fixture',input));

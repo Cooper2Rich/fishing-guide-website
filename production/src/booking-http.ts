@@ -1,3 +1,4 @@
+import { managedIntakeSecret } from './intake-security.ts';
 import { CLOSED_READINESS, chicagoDate, currentReadiness, readinessContext } from './readiness.ts';
 import type { Readiness } from './readiness.ts';
 import type { RuntimeEnv } from './env.ts';
@@ -8,7 +9,7 @@ import { validateBooking } from './domain/validation.ts';
 import { atomicDatabaseForD1 } from './storage/repositories.ts';
 import type { AtomicDatabase } from './storage/repositories.ts';
 import { privateIpHourDigest } from './storage/capacity.ts';
-import { acceptedReceipt, currentPrices, privateReceipt, saveBooking } from './booking-store.ts';
+import { acceptedReceipt, currentPrices, intakeCapacityAvailable, privateReceipt, saveBooking } from './booking-store.ts';
 import { bookingForm, receiptPage, selectionFromInputs } from './booking-form.ts';
 import { layout, renderPublicPage } from './public-pages.ts';
 
@@ -25,7 +26,10 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
   const url = new URL(request.url); const path = url.pathname;
   if (!PATHS.includes(path) && path !== '/request-received') return null;
   if (!['GET', 'HEAD', 'POST'].includes(request.method) || path === '/request-received' && request.method === 'POST') return html('Method unavailable.', 405, { Allow: 'GET, HEAD' });
-  const secret = env.INTAKE_SECRET;
+  let secret = env.INTAKE_SECRET;
+  if (!secret && env.MANAGED_INTAKE_ENABLED === 'true' && (dbPort || env.DB)) {
+    try { secret = await managedIntakeSecret(dbPort ?? atomicDatabaseForD1(env.DB!), env.APP_ENV ?? '', now); } catch { secret = undefined; }
+  }
   if (!secret || !/^[a-f0-9]{64,128}$/.test(secret) || !dbPort && !env.DB) {
     let prices: PriceVersion | null = null;
     try { if (dbPort || env.DB) prices = await currentPrices(dbPort ?? atomicDatabaseForD1(env.DB!)); } catch { /* Keep static information readable without unverified rates. */ }
@@ -39,9 +43,14 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
     const receipt = await privateReceipt(db, ref, await access(ref), now);
     return receipt ? html(receiptPage(receipt)) : unavailable(404, 'This private receipt is unavailable in this browser. Call Tyson with your saved reference.');
   }
+  if (env.MANAGED_INTAKE_ENABLED === 'true' && request.method !== 'POST' && !await intakeCapacityAvailable(db, now)) {
+    let prices: PriceVersion | null;
+    try { prices = await currentPrices(db); } catch { prices = null; }
+    return html(renderPublicPage(path, false, prices)!);
+  }
   let readiness: Readiness = { id: CLOSED_READINESS, entries: [] };
   try { readiness = await currentReadiness(db); } catch { /* Seasonal fails closed; bass and electronics remain available. */ }
-  const context = (date?: string) => readinessContext(readiness, chicagoDate(now), date);
+  const context = (date?: string) => ({ ...readinessContext(readiness, chicagoDate(now), date), requestOnly: true });
   const initial = { kind: path.endsWith('electronics-setup') ? 'electronics' : 'fishing', species: 'bass', lake: 'discussion',
     duration: path.endsWith('full-day') ? 'full-day' : 'half-day', partySize: '2', equipment: 'provided' };
   let inputs: Record<string, string> = initial; let token: string; let fields: Record<string, string>;

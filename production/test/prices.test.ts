@@ -59,7 +59,7 @@ test('current pointer ignores timestamp order and orphan versions; public rates 
   await f.repositories.insertPriceVersion(INITIAL_PRICES, STAFF_NOW + 99999, null);
   assert.equal((await currentPrices(f.port)).id, edit.prices.id);
   const html = renderPublicPage('/faq', false, await currentPrices(f.port))!;
-  for (const amount of ['$321.45', '$401.57', '$531.79', '$678.90', '$345.67', '$789.01', '$456.78', '$234.56']) assert.ok(html.includes(amount), amount);
+  for (const amount of ['$321.45', '$401.57', '$678.90', '$345.67', '$789.01', '$456.78', '$234.56']) assert.ok(html.includes(amount), amount);
   const seasonal = renderPublicPage('/about/seasonal-trips', false, edit.prices)!; assert.match(seasonal, /<td>\$345.67<\/td>/); assert.match(seasonal, /<td>\$789.01<\/td>/);
   for (const path of publicPaths) {
     const unavailable = renderPublicPage(path, false, null)!;

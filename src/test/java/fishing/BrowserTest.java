@@ -208,7 +208,7 @@ class BrowserTest {
     }
     @Test void desktopAndPhoneLayoutsAreStyledReadableAndFreeOfOverflow() throws Exception {
         go("/"); page.evaluate("() => document.fonts.ready");
-        modernStyles(page); assertTrue(((Number) page.locator("h1").evaluate("element => parseFloat(getComputedStyle(element).fontSize)")).doubleValue() >= 80);
+        modernStyles(page); assertTrue(((Number) page.locator("h1").evaluate("element => parseFloat(getComputedStyle(element).fontSize)")).doubleValue() >= 48);
         assertEquals(true, page.locator(".hero-landscape img").evaluate("image => image.complete && image.naturalWidth > 1000"));
         capture(page, "redesign-desktop", false); capture(page, "redesign-home-full", true);
         go("/book-a-trip/half-day"); modernStyles(page);

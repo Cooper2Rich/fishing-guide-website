@@ -1,3 +1,5 @@
+import { intakeCapacityAvailable } from './booking-store.ts';
+import { managedIntakeSecret } from './intake-security.ts';
 import type { RuntimeEnv } from './env.ts';
 import type { AtomicDatabase } from './storage/repositories.ts';
 import { atomicDatabaseForD1 } from './storage/repositories.ts';
@@ -19,7 +21,10 @@ export async function recommendationRoute(request: Request, env: RuntimeEnv, dbP
   const url = new URL(request.url); const path = url.pathname;
   if (path !== RECOMMENDATION_PATH && path !== RECEIPT) return null;
   if (!['GET', 'HEAD', 'POST'].includes(request.method) || path === RECEIPT && request.method === 'POST') return html('Method unavailable.', 405, { Allow: path === RECEIPT ? 'GET, HEAD' : 'GET, HEAD, POST' });
-  const secret = env.INTAKE_SECRET;
+  let secret = env.INTAKE_SECRET;
+  if (!secret && env.MANAGED_INTAKE_ENABLED === 'true' && (dbPort || env.DB)) {
+    try { secret = await managedIntakeSecret(dbPort ?? atomicDatabaseForD1(env.DB!), env.APP_ENV ?? '', now); } catch { secret = undefined; }
+  }
   if (!secret || !/^[a-f0-9]{64,128}$/.test(secret) || !dbPort && !env.DB) return path === RECEIPT
     ? fallback('This private receipt is unavailable in this browser. Call Tyson with your saved reference.', 404)
     : html(recommendationForm({}, {}, '', 'Online recommendations are unavailable. Please call Tyson at (903) 286-3878.', false), request.method === 'POST' ? 503 : 200);
@@ -34,6 +39,7 @@ export async function recommendationRoute(request: Request, env: RuntimeEnv, dbP
       return receipt ? html(recommendationReceiptPage(receipt)) : denied();
     } catch { return fallback('This private receipt is temporarily unavailable. Call Tyson with your saved reference.', 503); }
   }
+  if (env.MANAGED_INTAKE_ENABLED === 'true' && request.method !== 'POST' && !await intakeCapacityAvailable(db, now)) return fallback('Online recommendations are temporarily unavailable. Please call Tyson at (903) 286-3878.', 200);
   if (request.method !== 'POST') return html(recommendationForm({}, {}, await browser.token(now)), 200, browser.cookieHeader);
   if (!browser.verifiedOrigin) return fallback('The recommendation could not be verified. Reload the form and try again.', 403);
   let fields: Record<string, string>;

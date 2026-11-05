@@ -12,7 +12,7 @@ export async function seedCustomerAccess(db: AtomicDatabase, now: number) {
   const inquiry: InquiryRow = { ...template, id: 'PAY-SAMPLE', reference: 'PAY-SAMPLE', intent_key: 'pay-sample', business_state: 'awaiting-deposit',
     follow_up: 'STAFF-ONLY-SECRET', notes: 'CUSTOMER-NOTES-SECRET', email: 'private-contact@example.invalid' };
   await r.records('inquiries').insert(inquiry);
-  const request = createRequestQuote(inquiry.id, 1, { kind: 'fishing', species: 'bass', lake: 'cedar-creek', duration: 'half-day', partySize: 4 }, INITIAL_PRICES, INITIAL_PRICES.id, { date: '2026-11-02' });
+  const request = createRequestQuote(inquiry.id, 1, { kind: 'fishing', species: 'bass', lake: 'cedar-creek', duration: 'half-day', partySize: 3 }, INITIAL_PRICES, INITIAL_PRICES.id, { date: '2026-11-02' });
   if (!request.ok) throw new Error('Fixture quote invalid.');
   await r.insertQuote('pay-request', inquiry.id, request.quote, null, now);
   await r.insertQuote('pay-quote', inquiry.id, createApprovalQuote(request.quote, 1, request.quote.breakdown.selection, INITIAL_PRICES, { date: '2026-11-02' }), 'pay-request', now + 1);

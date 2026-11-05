@@ -39,9 +39,9 @@ test('no-script forms preserve service links, gear, preparation and exact server
   assert.doesNotMatch(electronicHtml, /name="partySize"/);
 });
 
-test('validation preserves escaped corrections and rejects seasonal, incompatible and oversized fields on the server', async t => {
+test('validation preserves escaped corrections and rejects incompatible and oversized fields on the server', async t => {
   const f = bookingFixture(); t.after(f.close); const form = await open(f.port);
-  for (const patch of [{ phone: '' }, { species: 'crappie' }, { lake: 'lake-fork' }, { partySize: '5' }, { name: 'x'.repeat(101) }, { date: '2026-02-30' }, { kind: 'electronics' }]) {
+  for (const patch of [{ phone: '' }, { species: 'crappie', lake: 'purtis-creek' }, { lake: 'lake-fork' }, { partySize: '5' }, { name: 'x'.repeat(101) }, { date: '2026-02-30' }, { kind: 'electronics' }]) {
     const response = await post(f.port, form, patch); assert.equal(response.status, 422);
     const html = await response.text(); assert.match(html, /Check your request/); assert.match(html, /Fixture Angler|x{101}/);
     assert.match(html, /&lt;script&gt;private note/); assert.doesNotMatch(html, /<script>private/);
@@ -64,7 +64,7 @@ test('acceptance atomically saves immutable quote, details, Tyson-only alert, pr
   const before = f.db.prepare('SELECT snapshot_json FROM quotes').get()?.snapshot_json;
   const budget = f.db.prepare('SELECT sum(used) used, sum(reserved) reserved FROM usage_budgets').get();
   f.revise();
-  const duplicate = await post(f.port, form, { phone: '', partySize: '4', name: 'Replacement' }, NOW + 3 * 3600000);
+  const duplicate = await post(f.port, form, { phone: '', partySize: '3', name: 'Replacement' }, NOW + 3 * 3600000);
   assert.equal(duplicate.status, 303); assert.equal(duplicate.headers.get('Location'), location);
   assert.equal(f.count('quotes'), 1); assert.equal(f.count('outbox'), 1);
   assert.equal(f.db.prepare('SELECT snapshot_json FROM quotes').get()?.snapshot_json, before);

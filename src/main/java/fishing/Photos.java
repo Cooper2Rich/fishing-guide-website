@@ -9,6 +9,7 @@ final class Photos {
         return "<img src=\"" + escape(photo.source()) + "\" alt=\"" + escape(photo.alt()) + "\" width=\"" + photo.width()
             + "\" height=\"" + photo.height() + "\" loading=\"lazy\">";
     }
+    static String hero(Catalog.Picture photo) { return image(photo).replace("loading=\"lazy\"", "fetchpriority=\"high\""); }
     static String footer(Catalog catalog) {
         StringBuilder credits = new StringBuilder("<details id=\"photo-credits\" class=\"footer-photo-credits container\"><summary>Photo credits</summary><ul>");
         catalog.lakes().forEach(lake -> lake.images().forEach(id -> {

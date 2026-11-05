@@ -31,3 +31,9 @@ html:not(.js) .header-inner{height:108px;align-items:center;padding-block:0;flex
 
 .seasonal-readiness,.request-layout .content-rule{overflow-wrap:anywhere;min-width:0}
 .sample-controls[hidden]{display:none}.sample-controls .button{min-height:44px;min-width:44px}.sample-track p{overflow-wrap:anywhere;white-space:pre-wrap}.sample-track:focus-visible{outline:3px solid var(--ink);outline-offset:5px}.sample-gallery .sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.sample-track img{object-fit:contain;background:var(--soft)}
+
+
+/* Production pages ship without app.js, so the no-script rule in site.css disables every transition. Keep the lake card pan. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.js) .lake-card img { transition: transform 1.2s cubic-bezier(.4,0,.2,1) !important; }
+}

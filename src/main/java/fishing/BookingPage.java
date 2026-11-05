@@ -19,6 +19,7 @@ final class BookingPage {
         values.put("selectedType", Catalog.typeLabel(selectedType)); values.put("price", Integer.toString(selected.dollars()));
         values.put("hours", escape(selected.hours()));
         var photo = catalog.picture(selectedType.equals("white-bass-hybrids") ? "lake-open-water" : "lake-sunrise");
+        values.put("image", Photos.hero(catalog.picture("lake-open-water")));
         values.put("summaryPhoto", Photos.image(photo));
         values.put("summaryPhotoPlace", selectedType.equals("white-bass-hybrids") ? "Cedar Creek, Texas" : "Lake Athens, Texas");
         values.put("extraOne", Integer.toString(selected.extraOne())); values.put("extraTwo", Integer.toString(selected.extraTwo()));

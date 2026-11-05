@@ -96,7 +96,7 @@ test('customer GET/HEAD are read-only; only same-origin scoped session+CSRF POST
  const response=(await call('POST','/pay',{csrf}))!;assert.equal(response.status,303);assert.match(response.headers.get('Location')!,/^https:\/\/checkout.stripe.com\//);
  assert.ok(await customerSession(f.port,session.token,'REQUEST-A','payment-only',NOW));
  const disabled=await customerRoute(new Request(path,{headers:{Cookie:cookie}}),env,f.port,NOW,new Stripe(null),()=>NOW);
- assert.match(await disabled!.text(),/Online payment is not available/);
+ assert.match(await disabled!.text(),/Online payment is unavailable/);
 });
 test('cancellation during provider creation expires the orphan and never returns its URL',async t=>{
  const f=fixture();t.after(f.close);const s=await setupCheckout(f.port);await s.move(NOW+25*HOUR);

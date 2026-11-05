@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync,readdirSync,writeFileSync } from 'node:fs';
+import { mkdirSync,readFileSync,readdirSync,writeFileSync } from 'node:fs';
 import { fileURLToPath,URL } from 'node:url';
 import worker from '../src/index.ts';
 import { getPlatformProxy,unstable_splitSqlQuery as split } from 'wrangler';
@@ -65,5 +65,6 @@ test('actual isolated D1 and R2: private snapshot, new database restore, later a
  for(const path of ['/book-a-trip/half-day','/api/stripe/webhook','/api/resend/webhook'])assert.equal((await worker.fetch(new Request('https://preview.invalid'+path,{method:'POST'}),isolatedEnv)).status,503,path);
  assert.equal((await worker.fetch(new Request('https://preview.invalid/'),isolatedEnv)).status,200);
  const report={scope:'isolated local workerd D1/R2; synthetic provider authority; host-process CPU includes emulator/IPC, not provider Worker billed CPU',bytes:status.success!.bytes,records:status.success!.record_count,backupMs,backupCpuMicros:backupCpu,restoreMs:performance.now()-restoreStart,restoreCpuMicros:restoreCpu,backupD1StatementsIncludingOuterGate:queryCount+1,r2SnapshotPuts:1,r2SnapshotGets:1,manifest:status.success,providerCalls:0};
+ mkdirSync(new URL('../../.codex/ralph/logs/us024/',import.meta.url),{recursive:true});
  writeFileSync(new URL('../../.codex/ralph/logs/us024/measured-isolated-report.json',import.meta.url),JSON.stringify(report,null,2));
 });

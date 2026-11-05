@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { URL } from 'node:url';
 import { assessEvidence, readinessReport, sha256, sourceSnapshot } from '../scripts/launch-readiness.ts';
+import { canSymlink } from './platform.ts';
 
 const revision = 'a'.repeat(40);
 const snapshot = { revision, inputSha256: sha256('inputs'), files: { 'production/src/worker.ts': sha256('worker') }, sourceState: 'working-tree-candidate' as const };
@@ -87,6 +88,7 @@ test('source binding includes new tool/tests/assets but never reads env, custome
   const added = await sourceSnapshot(root); assert.notEqual(added.inputSha256, first.inputSha256); assert.equal(added.sourceState, 'working-tree-candidate');
   await writeFile(join(root, 'production/src/worker.ts'), 'changed');
   assert.notEqual((await sourceSnapshot(root)).inputSha256, added.inputSha256);
+  if (!canSymlink) return;
   await symlink(join(root, 'production/.dev.vars.preview'), join(root, 'production/scripts/leak.ts'));
   await assert.rejects(() => sourceSnapshot(root), /allowed regular file/);
   await rm(join(root, 'production/scripts/leak.ts'));
@@ -125,6 +127,7 @@ test('CLI reads only fixed receipt paths and emits a safe blocked report for mis
   await writeFile(join(directory, 'check.log'), log); await writeFile(join(root, 'production/scripts/new.ts'), 'new candidate');
   const stale = invoke(); assert.equal(stale.exit, 1); assert.equal(stale.report.implementation.status, 'stale');
   assert.throws(() => execFileSync(process.execPath, [script, '/private/customer.csv'], { stdio: 'pipe' }));
+  if (!canSymlink) return;
   const target = join(root, 'private-synthetic-target'); await writeFile(target, 'PRIVATE_SENTINEL');
   for (const name of ['check.log', 'check-receipt.json', 'input-hashes.json']) {
     await rm(join(directory, name), { force: true }); await symlink(target, join(directory, name));

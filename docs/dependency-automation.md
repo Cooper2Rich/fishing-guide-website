@@ -154,8 +154,27 @@ GitHub security alerts. No alerts were dismissed.
   application checks so vulnerable development tooling cannot silently pass.
 
 Local evidence is retained in ignored repository-root
-`.codex-security-clean-install.log`, `.codex-security-audit-before.json`,
-`.codex-security-audit-after.json`, `.codex-security-production-check.log`, and
-`.codex-security-java-build.log`. Hosted workflow execution and GitHub alert
-closure must be confirmed against the pushed commit, not inferred from this
-local receipt.
+`.codex-security-clean-install.log`, `.codex-security-production-check.log`, and
+`.codex-security-java-build.log`. The before/after audit JSON files are under
+ignored `.build/security/audit-before.json` and `.build/security/audit-after.json`.
+Hosted workflow execution and GitHub alert closure must be confirmed against the
+pushed commit, not inferred from this local receipt.
+
+## Published remediation receipt
+
+The security fixes and automation were pushed directly to `main` as authorized:
+[`6258a9298b8f383a2e60b5a9a285c5ca534d9afb`](https://github.com/Cooper2Rich/fishing-guide-website/commit/6258a9298b8f383a2e60b5a9a285c5ca534d9afb).
+GitHub marked all nine existing alerts (numbers 1 through 9) fixed at
+2026-11-08 04:18 UTC; the open-alert API returned zero, with no dismissals.
+The [hosted main CI run](https://github.com/Cooper2Rich/fishing-guide-website/actions/runs/42446248947)
+passed all three jobs: configuration validation, production audit/typecheck/lint/
+310 tests/both dry-run builds, and Java build-only verification.
+
+The initial native update jobs all completed successfully:
+[npm](https://github.com/Cooper2Rich/fishing-guide-website/actions/runs/42446251909),
+[Maven](https://github.com/Cooper2Rich/fishing-guide-website/actions/runs/42446252316),
+and [GitHub Actions](https://github.com/Cooper2Rich/fishing-guide-website/actions/runs/42446252568).
+Dependabot generated version-update PRs, establishing that scheduled-update
+configuration, updater execution, and PR creation work on this repository.
+Those newly generated version upgrades are separate from the resolved security
+alerts and are not automatically merged, especially major compiler/type changes.

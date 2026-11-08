@@ -18,7 +18,7 @@
         <environmentVariables><PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD>1</PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD></environmentVariables>
       </configuration>
     </plugin>
-    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>3.4.2</version>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>3.5.1</version>
       <configuration><archive><manifest><mainClass>fishing.Main</mainClass></manifest></archive></configuration>
     </plugin>
   </plugins></build>

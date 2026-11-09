@@ -33,7 +33,7 @@ dispatch. There are no author or path filters that would skip Dependabot PRs.
 | Check | Verification |
 | --- | --- |
 | Automation configuration | Python 3.13; pinned check-jsonschema validates both YAML files against its bundled schemas. |
-| Production typecheck, lint, tests and build | Node 24 / npm 11; clean `npm ci`; the existing `npm run check` runs typecheck, lint, all Node tests and both Wrangler dry-run builds, including the Python 3 archive builder supplied by the Ubuntu runner. No deployment occurs. |
+| Production typecheck, lint, tests and build | Node 24 / npm 11; clean `npm ci`; `npm audit --audit-level=moderate` checks runtime and development dependencies; the existing `npm run check` runs typecheck, lint, all Node tests and both Wrangler dry-run builds, including the Python 3 archive builder supplied by the Ubuntu runner. No deployment occurs. |
 | Java demo build (legacy tests excluded) | Temurin JDK 21; Maven `-DskipTests verify` compiles application and test sources and packages the demo. It does not execute the known-failing legacy regression tests. |
 
 Actions are pinned to full commit SHAs: checkout v7.0.1, setup-node v7.1.0,
@@ -59,6 +59,7 @@ check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml
 check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/*.yml
 actionlint .github/workflows/ci.yml
 npm --prefix production ci --no-audit --no-fund
+npm --prefix production audit --audit-level=moderate
 npm --prefix production run check
 mvn --batch-mode --no-transfer-progress -DskipTests verify
 ```
@@ -69,17 +70,28 @@ legacy suite; invoke `.tools/maven/bin/mvn.cmd` directly with `-DskipTests verif
 to reproduce the build-only CI job. The production archive builder needs `python3`
 on `PATH` (not just the Windows Store execution alias).
 
-## Existing security-update blockers
+## Security-update remediation
 
 Before this configuration was added, security-update runs 42427425679 (undici)
 and 42427426235 (minimatch) on 2026-11-07 started successfully on hosted runners
 but failed dependency resolution. The logs identify miniflare/wrangler pinned to
 undici 7.29.1 while the patch requires 7.30.1, and ESLint dependency ranges requiring
 minimatch 10 while the patch requires 11.0.1. Dependabot rejected downgrade paths.
-These are dependency compatibility problems, not disabled Actions or missing
-write permissions. Scheduled version updates do not themselves prove those
-security fixes are available or compatible; review the resulting upstream updates
-and rerun the checks. No incompatible transitive overrides are introduced here.
+These were dependency compatibility problems, not disabled Actions or missing
+write permissions. There were no open Dependabot PRs when remediation started.
+The security patch upgrades wrangler to 4.158.0, miniflare to 5.20261104.0-beta,
+and matching workers-types to 5.20261104.1. This moves undici to patched 7.30.1
+without overriding Cloudflare's pinned dependency.
+
+Current ESLint releases and typescript-eslint still require minimatch v10.
+The root npm override deliberately selects patched minimatch 11.0.1 for all
+consumers to address GHSA-g3hv-75wg-m249. This crosses the upstream declared major
+range, so retaining the override requires successful real ESLint runs over this
+repository, typechecking, the full application tests, and both builds. Review
+and remove it once all upstream consumers declare a patched version; do not
+remove it merely to silence npm's override information. The CI audit gate checks
+development dependencies as well as runtime dependencies and rejects moderate
+or higher advisories without dismissing GitHub alerts.
 
 ## Hosted acceptance checklist
 
@@ -120,3 +132,49 @@ Ignored local evidence files at the repository root:
 `.codex-dependency-clean-install.log`, `.codex-dependency-production-check.log`,
 `.codex-dependency-java-build.log`, `.codex-dependency-policy-validation.log`,
 `.codex-dependabot-undici.log`, and `.codex-dependabot-minimatch.log`.
+
+## Security patch verification receipt (2026-11-07)
+
+Prepared from a separate clean checkout of remote `main` at
+`d431b13a01c63c2403b78569dd4a83248a9a994e`; unrelated photo-review changes were
+not included. At inspection there were no open Dependabot PRs and nine open
+GitHub security alerts. No alerts were dismissed.
+
+- Patched dependency graph: every installed/locked minimatch is 11.0.1 and
+  undici is 7.30.1. npm reports minimatch as intentionally overridden for ESLint,
+  config-array, and typescript-estree.
+- A fresh `npm ci` installed 134 packages successfully.
+- `npm audit --json` returned success and zero vulnerabilities at every severity,
+  including development dependencies.
+- The patched application's `npm run check` passed typechecking, real ESLint
+  execution, all 310 tests with zero skipped, both dry-run builds, and ZIP creation.
+- Both automation schemas and actionlint passed; JDK 21 Maven build-only
+  verification also passed. Existing legacy Java regressions were not executed.
+- The production CI job now runs `npm audit --audit-level=moderate` before the
+  application checks so vulnerable development tooling cannot silently pass.
+
+Local evidence is retained in ignored repository-root
+`.codex-security-clean-install.log`, `.codex-security-production-check.log`, and
+`.codex-security-java-build.log`. The before/after audit JSON files are under
+ignored `.build/security/audit-before.json` and `.build/security/audit-after.json`.
+Hosted workflow execution and GitHub alert closure must be confirmed against the
+pushed commit, not inferred from this local receipt.
+
+## Published remediation receipt
+
+The security fixes and automation were pushed directly to `main` as authorized:
+[`6258a9298b8f383a2e60b5a9a285c5ca534d9afb`](https://github.com/Cooper2Rich/fishing-guide-website/commit/6258a9298b8f383a2e60b5a9a285c5ca534d9afb).
+GitHub marked all nine existing alerts (numbers 1 through 9) fixed at
+2026-11-08 04:18 UTC; the open-alert API returned zero, with no dismissals.
+The [hosted main CI run](https://github.com/Cooper2Rich/fishing-guide-website/actions/runs/42446248947)
+passed all three jobs: configuration validation, production audit/typecheck/lint/
+310 tests/both dry-run builds, and Java build-only verification.
+
+The initial native update jobs all completed successfully:
+[npm](https://github.com/Cooper2Rich/fishing-guide-website/actions/runs/42446251909),
+[Maven](https://github.com/Cooper2Rich/fishing-guide-website/actions/runs/42446252316),
+and [GitHub Actions](https://github.com/Cooper2Rich/fishing-guide-website/actions/runs/42446252568).
+Dependabot generated version-update PRs, establishing that scheduled-update
+configuration, updater execution, and PR creation work on this repository.
+Those newly generated version upgrades are separate from the resolved security
+alerts and are not automatically merged, especially major compiler/type changes.

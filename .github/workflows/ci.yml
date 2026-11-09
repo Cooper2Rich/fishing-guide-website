@@ -54,6 +54,8 @@ jobs:
           cache-dependency-path: production/package-lock.json
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+      - name: Reject moderate and higher dependency vulnerabilities
+        run: npm audit --audit-level=moderate
       - name: Verify production application without deployment
         run: npm run check
 

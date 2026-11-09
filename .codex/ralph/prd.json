@@ -21,8 +21,8 @@
       ],
       "priority": 1,
       "dependsOn": [],
-      "passes": false,
-      "notes": "Local implementation exists uncommitted; verify and finish, do not rebuild."
+      "passes": true,
+      "notes": "Accepted 69ffd6513aa46de9c4d56571b6860e66149116b1. Evidence: PHOTO-14-result.json; PHOTO-14-check-receipt.json exit0/325 tests/both packages/271 unchanged inputs; PHOTO-14-browser-receipt.json desktop+narrow+noJS/both roles/recovery"
     },
     {
       "id": "PHOTO-15",
@@ -42,8 +42,8 @@
       "dependsOn": [
         "PHOTO-14"
       ],
-      "passes": false,
-      "notes": "Local implementation exists uncommitted; verify and finish, do not rebuild."
+      "passes": true,
+      "notes": "Accepted b4a2e2571c2e5bfa74e57657c94995c4593dfff8. Evidence: PHOTO-15-result.json; full check333 tests/272 inputs unchanged/both packages; browser exact crop/public pixels+alpha desktop+narrow/noJS and failures"
     },
     {
       "id": "PHOTO-16",
@@ -64,8 +64,8 @@
       "dependsOn": [
         "PHOTO-14"
       ],
-      "passes": false,
-      "notes": "Local implementation exists uncommitted; verify and finish, do not rebuild."
+      "passes": true,
+      "notes": "Accepted c8c6cdb3304db17b509f620cf3e68e5f05213403. Evidence: PHOTO-16-result.json; full check337 tests/both packages/273 inputs zero drift; manifest-bound browser all19 publicpaths/both roles/desktop+narrow/noJS/transparent branding/restore"
     },
     {
       "id": "PHOTO-17",
@@ -88,8 +88,8 @@
         "PHOTO-15",
         "PHOTO-16"
       ],
-      "passes": false,
-      "notes": "Local implementation exists uncommitted; verify and finish, do not rebuild."
+      "passes": true,
+      "notes": "Accepted 57065bdd0d3dfc4b76148df55b285559ee646842. Evidence: PHOTO-17-result.json; durable script full check338 tests/275 current hashes+four artifacts audited by parent/zero drift;143 unchanged runtime inputs bind desktop+narrow/both roles/noJS browser receipts"
     }
   ]
 }

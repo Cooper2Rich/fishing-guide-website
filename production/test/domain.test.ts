@@ -184,22 +184,22 @@ test('US and international callbacks normalize; unusable and missing phones fail
 });
 
 test('contact and note boundaries accept exact limits and reject limit+1 retaining corrections', () => {
-  const limits = [
+  const limits: Array<[string, string]> = [
     ['name', 'N'.repeat(100)], ['email', 'e'.repeat(242) + '@example.com'],
     ['phone', '+44' + ' '.repeat(27) + '2079460958'], ['notes', 'n'.repeat(2000)],
     ['equipmentNotes', 'e'.repeat(2000)], ['appointmentNotes', 'a'.repeat(2000)],
   ];
   for (const [key, value] of limits) {
-    const valid = validateBooking({ ...fields, equipment: 'personal', [key!]: value }, validationContext);
+    const valid = validateBooking({ ...fields, equipment: 'personal', [key]: value }, validationContext);
     assert.ok(valid.ok, `${key}: ${JSON.stringify(valid.errors)}`);
-    const invalid = validateBooking({ ...fields, equipment: 'personal', [key!]: value + 'x' }, validationContext);
+    const invalid = validateBooking({ ...fields, equipment: 'personal', [key]: value + 'x' }, validationContext);
     assert.ok(!invalid.ok, key);
-    assert.ok(invalid.errors[key!]);
-    assert.equal(invalid.inputs[key!], value + 'x');
-    const padded = validateBooking({ ...fields, equipment: 'personal', [key!]: ` ${value} ` }, validationContext);
+    assert.ok(invalid.errors[key]);
+    assert.equal(invalid.inputs[key], value + 'x');
+    const padded = validateBooking({ ...fields, equipment: 'personal', [key]: ` ${value} ` }, validationContext);
     assert.ok(!padded.ok, `raw ${key} bound`);
-    assert.ok(padded.errors[key!]);
-    assert.equal(padded.inputs[key!], key === 'phone' ? '+442079460958' : value);
+    assert.ok(padded.errors[key]);
+    assert.equal(padded.inputs[key], key === 'phone' ? '+442079460958' : value);
   }
   for (const [key, value] of [['name', ''], ['email', 'bad@'], ['name', ['duplicate']], ['phone', 9035550123], ['notes', {}]]) {
     const invalid = validateBooking({ ...fields, [String(key)]: value }, validationContext);

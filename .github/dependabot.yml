@@ -9,6 +9,15 @@ updates:
       timezone: America/Chicago
     open-pull-requests-limit: 10
     versioning-strategy: increase
+    ignore:
+      # TypeScript 7 (the native port) ships no compiler API, and typescript-eslint
+      # still requires typescript <6.1. Remove once typescript-eslint supports TS 7.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Node is pinned to 24 (package.json engines, CI). Keep @types/node on the
+      # matching major; bump it together with the runtime.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       eslint:
         patterns:

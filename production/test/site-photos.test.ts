@@ -4,8 +4,11 @@ import { applySitePhotos, mapPhotoSlots, photoSlots, savedPhotos, sitePhotoId } 
 import { publicPaths, renderPublicPage } from '../src/public-pages.ts';
 import { sitePhotoRoute } from '../src/site-photo-http.ts';
 import { staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
-import { jpegPhoto, memoryMedia, photoBudgets, pngPhoto } from './testimonial-fixture.ts';
-import { testimonial } from '../src/testimonials.ts';
+import { jpegPhoto, memoryMedia, photoBudgets, pngPhoto, STORY_ID, storyFields } from './testimonial-fixture.ts';
+import { saveTestimonial, stagePhoto, testimonial, testimonialEdit } from '../src/testimonials.ts';
+import { inspectPhoto } from '../src/testimonial-images.ts';
+import { refreshFeature, saveFeature } from '../src/merchandise.ts';
+import { merchFields, merchPolicy, MERCH_ID, squarePayload } from './merchandise-fixture.ts';
 import worker from '../src/index.ts';
 import type { MediaBucket } from '../src/testimonials.ts';
 import { secureResponse } from '../src/http.ts';
@@ -130,6 +133,28 @@ test('page photo HTTP rejects unauthorized, forged, invalid and capacity-blocked
   assert.equal(m.puts(),0);assert.equal(f.db.prepare('SELECT count(*) n FROM testimonial_uploads').get()?.n,0);
 });
 
+test('production booking forms and populated testimonial/merchandise pages retain independent image editors',async t=>{
+  const now=Date.now();const f=await staffFixture(now);t.after(f.close);f.db.exec(photoBudgets(now));const m=memoryMedia();const login=await f.login();
+  const env={...staffEnv,DB:f.port as unknown as D1Database,MEDIA:m.bucket as R2Bucket,INTAKE_SECRET:'c'.repeat(64),SQUARE_STORE_ORIGIN:merchPolicy.origin,SQUARE_ONLINE_CHANNEL:merchPolicy.channel,SQUARE_CATALOG_ENABLED:'true',SQUARE_ACCESS_TOKEN:'synthetic-offline-fixture-only'};
+  const story={...storyFields(),visibility:'published',permission:'1'};
+  const storyAsset=await stagePhoto(f.port,m.bucket,'owner-fixture',STORY_ID,'preview',story.operation,await inspectPhoto(pngPhoto()),now);
+  await saveTestimonial(f.port,'owner-fixture',STORY_ID,'preview',testimonialEdit(story,'preview'),storyAsset,now);
+  await saveFeature(f.port,'owner-fixture',MERCH_ID,merchFields(),merchPolicy,now);
+  assert.equal(await refreshFeature(f.port,'owner-fixture',MERCH_ID,1,crypto.randomUUID(),merchPolicy,{enabled:true,retrieve:async()=>squarePayload()},now),'refreshed');
+  const imageTags=async(path:string)=>(await (await worker.fetch(staffRequest(path),env)).text()).match(/<img\b[^>]*>/g);
+  const gallery=await imageTags('/testimonials'),merch=await imageTags('/merch');
+  assert.ok(gallery?.some(tag=>tag.includes(`/media/testimonials/${STORY_ID}/photo/${storyAsset}`)));
+  assert.ok(merch?.some(tag=>tag.includes('offline-actual-photo')));
+  const path='/book-a-trip/half-day';const slot=photoSlots.find(s=>s.path===path)!;
+  const editor=`/guide/photos/${slot.key}`;const fields={csrf:login.csrf,operation:crypto.randomUUID(),version:'0',action:'save',alt:'Booking form only',permission:'1'};
+  assert.equal((await worker.fetch(post(editor,login.cookie,fields,pngPhoto()),env)).status,303);
+  const html=await (await worker.fetch(staffRequest(path),env)).text();assert.match(html,/<form[^>]*method="post"/);assert.match(html,/alt="Booking form only"/);
+  assert.deepEqual(await imageTags('/testimonials'),gallery);assert.deepEqual(await imageTags('/merch'),merch);
+  assert.equal((await worker.fetch(staffRequest('/guide/testimonials',login.cookie),env)).status,200);
+  assert.equal((await worker.fetch(staffRequest('/guide/featured',login.cookie),env)).status,200);
+  assert.ok(!photoSlots.some(s=>s.path==='/merch'),'merchandise placeholders are not public page image locations');
+});
+
 test('concurrent administrators cannot overwrite a page image; losing upload remains recoverable',async t=>{
   const f=await staffFixture();t.after(f.close);f.db.exec(photoBudgets());const m=memoryMedia();
   const env={...staffEnv,MEDIA:m.bucket as R2Bucket};const a=await f.login();const b=await f.login(staffEnv.GOOGLE_COOPER_SUBJECT!);
@@ -184,8 +209,12 @@ test('crop editor prepares the selected region as a PNG and submits through the 
   class PreviewImage { naturalWidth=400;naturalHeight=200;src='';decode(){return Promise.resolve();} }
   runInNewContext(readFileSync(new URL('../public/assets/site-photos.js',import.meta.url),'utf8'),{document:{querySelector:()=>form,createElement:()=>canvas},URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},Image:PreviewImage,DataTransfer:Transfer,File});
   const file=element('[type=file]');file.files=[new File([pngPhoto()],'source.png',{type:'image/png'})];
-  const event={preventDefault(){},submitter:{}};
+  let prevented=0;const event={preventDefault(){prevented++;},submitter:{}};
   await file.listeners.change!(event);
+  await form.listeners.submit!(event);
+  assert.equal(prevented,0,'an unchanged ready file uses the original native submit event');
+  assert.equal(requested,0,'never reenter requestSubmit synchronously for an unchanged file');
+  assert.equal(file.files[0]!.name,'source.png');
   element('[data-crop-shape]').value='1';element('[data-crop-zoom]').value='2';element('[data-crop-x]').value='1';
   element('[data-crop-y]').value='0.5';
   await form.listeners.submit!(event);

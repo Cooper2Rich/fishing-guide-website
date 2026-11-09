@@ -42,11 +42,13 @@
   let submitting = false;
   form.addEventListener('submit', async event => {
     if (submitting || !file.files.length) return;
-    event.preventDefault();
-    if (!ready || !image) { status.textContent = 'Wait for the image preview before saving.'; return; }
+    if (!ready || !image) { event.preventDefault(); status.textContent = 'Wait for the image preview before saving.'; return; }
     const submitter = event.submitter; const turn = generation;
     const edited = shape.value !== 'original' || Number(zoom.value) !== 1;
-    if (!edited) { submitting = true; form.requestSubmit(submitter); return; }
+    // Let this native event submit the unchanged file. A synchronous requestSubmit
+    // inside a canceled submit event is suppressed by the browser's reentry guard.
+    if (!edited) return;
+    event.preventDefault();
     const c = crop(); const output = document.createElement('canvas'); output.width = Math.max(1,Math.round(c.width)); output.height = Math.max(1,Math.round(c.height));
     output.getContext('2d').drawImage(image,c.left,c.top,c.width,c.height,0,0,output.width,output.height);
     status.textContent = 'Preparing cropped image…';

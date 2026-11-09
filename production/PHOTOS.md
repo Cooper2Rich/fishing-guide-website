@@ -16,6 +16,8 @@ The photo editor detects concurrent saves before uploading and uses a version ch
 
 Photo credits distinguish custom images from bundled original provenance. Each page/source/occurrence has a stable location key; changing static image assignments or ordering duplicate uses requires reviewing those keys and existing replacements. New bundled images are discovered from the public page templates automatically. Public HTML reads fail back to bundled originals if image settings cannot be loaded.
 
+The public merchandise route owns its product imagery, so the unused merchandise template's placeholder photo is excluded from Photos. Its product photographs remain in Featured merchandise. Static photos surrounding a testimonial gallery remain page images; each testimonial's uploaded photograph remains in Testimonials.
+
 ## Validation
 
 `node --test test/site-photos.test.ts test/testimonials.test.ts` covers inventory, authentication/CSRF, permission, independent page replacements, branding/favicon, environment separation, public media, stale edits, replacement revocation, restoration, revisions, and retained-upload recovery, alongside existing media admission/recovery tests. Run `npm run check` for the full application checks.

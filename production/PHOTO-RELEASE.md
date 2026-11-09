@@ -159,3 +159,46 @@ restore follows [RECOVERY.md](RECOVERY.md), including referenced bytes, later
 deletion/payment replay, revoked sessions and unknown budgets; it never auto-resumes.
 The read-only preview has its own publication/rollback boundary in
 [PUBLIC-REVIEW.md](PUBLIC-REVIEW.md).
+
+## Publication verification — November 9, 2026
+
+The owner subsequently authorized pushing to remote `main` and Cloudflare
+publication. Photo changes and remote security fixes were integrated at
+`5421b97d5dbb6f1e8484df88b298747329d25543` and pushed to `main` without force.
+Concurrent PR #19 then advanced `main` to `5cbc8dd`; its changes affect only
+Dependabot configuration and a test, leaving deployed application inputs unchanged.
+
+The clean merged dependency installation passed the moderate-or-higher security
+audit with zero vulnerabilities. Typecheck, lint, all 338 tests, both offline
+packages and a live-configuration dry run passed. The live deployment uses the
+existing `wrangler.launch.jsonc`, administrator identities, D1, private R2 and
+custom domain; no migration was pending or applied.
+
+- Live Worker: `ef602bb7-a8b3-4fe8-b769-34b8b2b01396` on
+  `https://tysonrichoutdoors.com`, tagged `photos-5421b97`. Previous code/assets
+  rollback version: `2ff0018f-2c8f-409e-ab7e-b43aae9d866d`. A private D1 backup
+  was preserved before publication.
+- Public readback: all 19 pages returned 200; 11 referenced assets, including
+  `site-photos.js` and `site-photos.css`, matched source SHA-256. Health reports
+  live mode with Google configured. Sign-in returned 200, protected photo routes
+  returned 401 without a session, and an unauthenticated write was rejected.
+- Separate bundled Pages preview: deployment
+  `fb61c449-fb8d-49eb-a8d3-02387bd08189`, canonical
+  `https://tyson-public-review.pages.dev`. All 19 pages and eight referenced
+  assets passed readback/hash checks. Private routes remain 404 and writes 405.
+
+**Photo saves are not operational yet.** Remote D1 contains zero trusted
+`usage_budgets` rows. Both administrators are enabled and the media bucket exists,
+but upload/content/media-read admission requires fresh trusted account-wide usage
+measurements. No production measurement ingestion was configured by this release.
+A server-side usage integration must supply and refresh real observations within
+the existing five-minute freshness window, preserving reservations and backup
+headroom. Do not seed fixture/guessed counters or extend freshness to claim that
+saving works. No authenticated live photo replacement or restore was performed;
+their functional evidence remains the source-bound offline browser verification.
+The deployment is verified, but complete live photo-editing readiness is blocked
+on that operational integration.
+
+Ignored private check, deployment and readback receipts are under
+`.build/photo-main-release/`. No customer submissions, charges, outbound mail,
+new administrator sessions, photo uploads or database resets were performed.

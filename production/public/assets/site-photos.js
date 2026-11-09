@@ -1,0 +1,62 @@
+/* global document, URL, Image, DataTransfer, File */
+/* Crop locally; the native form still supplies the authenticated CSRF boundary.
+ * Without JS, the server accepts the original image with no crop. */
+(() => {
+  const form = document.querySelector('[data-site-photo-editor]');
+  if (!form) return;
+  const file = form.querySelector('[type=file]');
+  const canvas = form.querySelector('[data-crop-preview]');
+  const controls = form.querySelector('[data-crop-controls]');
+  const status = form.querySelector('[data-photo-status]');
+  const shape = form.querySelector('[data-crop-shape]');
+  const zoom = form.querySelector('[data-crop-zoom]');
+  const x = form.querySelector('[data-crop-x]');
+  const y = form.querySelector('[data-crop-y]');
+  let image = null, sourceUrl = null, generation = 0, ready = false;
+  function crop() {
+    const aspect = shape.value === 'original' ? image.naturalWidth / image.naturalHeight : Number(shape.value);
+    let width = image.naturalWidth / Number(zoom.value), height = width / aspect;
+    if (height > image.naturalHeight / Number(zoom.value)) { height = image.naturalHeight / Number(zoom.value); width = height * aspect; }
+    return { width, height, left: (image.naturalWidth - width) * Number(x.value), top: (image.naturalHeight - height) * Number(y.value) };
+  }
+  function draw() {
+    if (!image) return;
+    const c = crop(); const scale = Math.min(1, 720 / c.width, 400 / c.height);
+    canvas.width = Math.max(1, Math.round(c.width * scale)); canvas.height = Math.max(1, Math.round(c.height * scale));
+    canvas.getContext('2d').drawImage(image,c.left,c.top,c.width,c.height,0,0,canvas.width,canvas.height);
+  }
+  file.addEventListener('change', async () => {
+    const turn = ++generation; ready = false; image = null; controls.hidden = true;
+    if (sourceUrl) { URL.revokeObjectURL(sourceUrl); sourceUrl = null; }
+    const selected = file.files[0]; if (!selected) { status.textContent = ''; return; }
+    if (!['image/jpeg','image/png'].includes(selected.type) || selected.size > 8 * 1024 * 1024) { status.textContent = 'Choose a JPEG or PNG up to 8 MB.'; file.value = ''; return; }
+    status.textContent = 'Loading preview…';
+    const candidate = new Image(); sourceUrl = URL.createObjectURL(selected); candidate.src = sourceUrl;
+    try {
+      await candidate.decode(); if (turn !== generation) return;
+      if (candidate.naturalWidth * candidate.naturalHeight > 20000000) throw new Error('size');
+      image = candidate; ready = true; zoom.value = '1'; x.value = y.value = '0.5'; shape.value = 'original'; controls.hidden = false; draw(); status.textContent = 'Preview ready. Adjust the crop or save the original proportions.';
+    } catch { if (turn === generation) { file.value = ''; status.textContent = 'Choose a readable JPEG or PNG up to 20 megapixels.'; } }
+  });
+  for (const input of [shape,zoom,x,y]) input.addEventListener('input', draw);
+  let submitting = false;
+  form.addEventListener('submit', async event => {
+    if (submitting || !file.files.length) return;
+    event.preventDefault();
+    if (!ready || !image) { status.textContent = 'Wait for the image preview before saving.'; return; }
+    const submitter = event.submitter; const turn = generation;
+    const edited = shape.value !== 'original' || Number(zoom.value) !== 1;
+    if (!edited) { submitting = true; form.requestSubmit(submitter); return; }
+    const c = crop(); const output = document.createElement('canvas'); output.width = Math.max(1,Math.round(c.width)); output.height = Math.max(1,Math.round(c.height));
+    output.getContext('2d').drawImage(image,c.left,c.top,c.width,c.height,0,0,output.width,output.height);
+    status.textContent = 'Preparing cropped image…';
+    try {
+      const type = file.files[0].type;
+      const blob = await new Promise(resolve => output.toBlob(resolve,type,0.92));
+      if (turn !== generation) return;
+      if (!blob || blob.size > 8 * 1024 * 1024) throw new Error('size');
+      const transfer = new DataTransfer(); transfer.items.add(new File([blob],type === 'image/png' ? 'photo.png' : 'photo.jpg',{type})); file.files = transfer.files;
+      submitting = true; form.requestSubmit(submitter);
+    } catch { status.textContent = 'The crop could not be prepared within 8 MB. Choose a smaller image and retry.'; }
+  });
+})();

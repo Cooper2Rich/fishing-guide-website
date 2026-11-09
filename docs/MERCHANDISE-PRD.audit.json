@@ -1,0 +1,129 @@
+{
+  "prd": "docs/MERCHANDISE-PRD.md",
+  "date": "2026-11-08",
+  "status": "Blocked",
+  "passed": false,
+  "product_scope_confirmed": true,
+  "summary": {
+    "requirements": 22,
+    "draft_tasks": 12,
+    "blocking_findings": 4
+  },
+  "prescribed_audit": {
+    "tool": "prd_tools.py",
+    "attempted": true,
+    "completed": false,
+    "exit_code": 9009,
+    "reason": "Windows python alias reported Python was not found. No Python runtime was installed.",
+    "command": "python C:/Users/CooperRich/.codex/skills/prd/scripts/prd_tools.py audit docs/MERCHANDISE-PRD.md --json-out docs/MERCHANDISE-PRD.audit.json"
+  },
+  "structural_cross_check": {
+    "tool": "read-only Node structural cross-check; not prd_tools.py",
+    "passed": true,
+    "requirements": 22,
+    "tasks": 12,
+    "checks": [
+      "required sections",
+      "unique IDs",
+      "required fields",
+      "acceptance checkboxes",
+      "valid acyclic requirement dependencies",
+      "completion traceability",
+      "task traceability",
+      "local links excluding pending audit report",
+      "trailing whitespace"
+    ],
+    "findings": []
+  },
+  "existing_baseline": {
+    "command": "node --test production/test/merchandise.test.ts production/test/stripe.test.ts production/test/customer-access.test.ts production/test/capabilities.test.ts production/test/mail.test.ts",
+    "exit_code": 0,
+    "tests": 50,
+    "passed": 50,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "proves_new_merchandise_flow": false
+  },
+  "future_acceptance_baseline": {
+    "focused_command_groups_attempted": 9,
+    "groups_reaching_new_required_behavior": 0,
+    "missing_files": [
+      "production/test/merch-catalog-cart.test.ts",
+      "production/test/merch-quote-checkout.test.ts",
+      "production/test/merch-order-lifecycle.test.ts",
+      "production/test/merch-printful.test.ts",
+      "production/test/merch-customer-access.test.ts",
+      "production/test/merch-mail.test.ts",
+      "production/test/merch-commerce-d1.test.ts",
+      "production/test/merch-commerce-browser.test.ts",
+      "production/test/merch-commerce-gates.test.ts"
+    ],
+    "mandatory_file_preflight_exit_code": 1,
+    "groups_exiting_nonzero_for_missing_tests": 8,
+    "existing_only_group": {
+      "command": "node --test production/test/merch-commerce-gates.test.ts production/test/capabilities.test.ts",
+      "exit_code": 0,
+      "existing_tests_passed": 5,
+      "proves_REQ_222": false,
+      "reason": "Node executed existing capability tests despite missing new gate tests; file-presence preflight and named case coverage are mandatory."
+    }
+  },
+  "verification_not_run": [
+    "npm --prefix production run check",
+    "actual isolated D1 suites",
+    "browser suites",
+    "real-provider verification"
+  ],
+  "findings": [
+    {
+      "severity": "blocker",
+      "code": "prescribed-auditor-unavailable",
+      "location": "audit tooling",
+      "message": "Run the prescribed Python audit when a usable interpreter is available; Node structural checks are not a substitute claim."
+    },
+    {
+      "severity": "blocker",
+      "code": "no-behavior-reaching-new-contract-tests",
+      "location": "REQ-201 through REQ-222",
+      "message": "Nine planned acceptance files are missing. Missing-file failures or existing-only green output are not red-capable evidence."
+    },
+    {
+      "severity": "blocker",
+      "code": "provider-boundaries-unproven",
+      "location": "M-00",
+      "message": "Verify supplier-enforceable cost ceiling, Checkout quote/address/expiry handling, provider event trust, and cancellation/submission recovery before dependent implementation."
+    },
+    {
+      "severity": "blocker",
+      "code": "finite-engineering-contracts-unfixed",
+      "location": "M-00",
+      "message": "Fix exact technical limits, calendar convention, token/retry/capacity envelopes, and cost-change/failure timing; return changes to customer promises or spending policy to Tyson."
+    }
+  ],
+  "release_inputs": {
+    "excluded_from_offline_implementation": true,
+    "items": [
+      "actual 2-4 products, designs, prices and media",
+      "tax and retention obligations",
+      "Printful billing and working capital",
+      "real-provider and account capacity evidence",
+      "explicit controlled spending, activation and deployment authorization"
+    ]
+  },
+  "authorization": {
+    "documentation_only": true,
+    "implementation_started": false,
+    "issues_published": false,
+    "provider_activity": false,
+    "deployment": false
+  },
+  "evidence": "docs/MERCHANDISE-READINESS.md",
+  "planning_revision": {
+    "date": "2026-11-09",
+    "status": "Seams and breakdown approved by user; implementation and publication not authorized",
+    "draft_tasks": 14,
+    "historical_audit_only": true,
+    "note": "Original audit fields describe November 8 documents and runs. Missing future acceptance suites block completion, not starting one authorized unblocked TDD slice. No runtime tests or prescribed audit rerun."
+  }
+}

@@ -967,3 +967,7 @@ already stopped. Acceptance review, US-028 authorization/proof and final US-029
 launch approval remain separate.
 
 Public read-only owner review release: see [PUBLIC-REVIEW.md](PUBLIC-REVIEW.md) for the separate provider-disabled entry, remote ZIP build, validation and Pages publication/rollback boundary.
+
+## Website photos
+
+The guide workspace includes **Photos** for replacing page images and shared logo/favicon branding. See [Website image management](PHOTOS.md) for cropping, restoration, storage, and recovery.

@@ -8,6 +8,8 @@
     "npm": ">=11 <12"
   },
   "scripts": {
+    "photo:dev": "node scripts/photo-review.ts",
+    "photo:export": "node scripts/photo-export.ts",
     "dev": "node scripts/wrangler.mjs dev",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",

@@ -9,7 +9,7 @@ import { formatUsd as money } from './domain/money.ts';
 export const escapeWorkspace = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const e = escapeWorkspace;
 export const recordPath = (id: string) => `/guide/requests/${encodeURIComponent(id)}`;
-const areaLinks = [['/guide/requests', 'Requests'], ['/guide/phone', 'Phone booking'], ['/guide/calendar', 'Calendar'], ['/guide/prices', 'Trip prices'], ['/guide/testimonials', 'Testimonials'], ['/guide/featured', 'Featured merchandise'], ['/guide/history', 'History/Exports'], ['/guide/services', 'Seasonal readiness'], ['/guide/status', 'Service status'], ['/guide/backups', 'Backups and recovery']] as const;
+const areaLinks = [['/guide/requests', 'Requests'], ['/guide/phone', 'Phone booking'], ['/guide/calendar', 'Calendar'], ['/guide/prices', 'Trip prices'], ['/guide/photos', 'Photos'], ['/guide/testimonials', 'Testimonials'], ['/guide/featured', 'Featured merchandise'], ['/guide/history', 'History/Exports'], ['/guide/services', 'Seasonal readiness'], ['/guide/status', 'Service status'], ['/guide/backups', 'Backups and recovery']] as const;
 const providers = [['SQUARE_DASHBOARD_URL', 'Square'], ['PRINTFUL_DASHBOARD_URL', 'Printful'], ['STRIPE_DASHBOARD_URL', 'Stripe']] as const;
 export function configuredDashboards(env: RuntimeEnv): string {
   return providers.map(([key, label]) => {

@@ -57,7 +57,7 @@ export async function testimonialRoute(request: Request, env: RuntimeEnv, deps: 
       const before = url.searchParams.get('before'); if (before && !/^\d{1,16}$/.test(before)) throw new RangeError('Invalid page.');
       const cursorId = url.searchParams.get('id'); if (cursorId) testimonialId(cursorId);
       const rows = await testimonials(db,environment,false,before ? Number(before) : undefined,cursorId ?? undefined);
-      const recovery = (await db.prepare("SELECT operation,state,bytes,content_id,actor_id FROM testimonial_uploads WHERE state IN ('reserved','stored') AND environment=? ORDER BY created_at,operation LIMIT 25").bind(environment).all<{operation:string;state:string;bytes:number;content_id:string;actor_id:string}>()).results;
+      const recovery = (await db.prepare("SELECT operation,state,bytes,content_id,actor_id FROM testimonial_uploads WHERE state IN ('reserved','stored') AND environment=? AND object_key LIKE 'testimonials/%' ORDER BY created_at,operation LIMIT 25").bind(environment).all<{operation:string;state:string;bytes:number;content_id:string;actor_id:string}>()).results;
       return page(testimonialList(rows,recovery,actor.csrf,actor.id));
     }
     const match = /^\/guide\/testimonials\/([^/]+)$/.exec(path); if (!match) return unavailable(404);

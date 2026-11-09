@@ -276,6 +276,8 @@ The approved production PRD is a separate document preserving the design baselin
 
 ### U-003a — Linked Square and Printful merchandise store (question 10 of 20)
 
+**November 7–8, 2026 amendment:** The owner selected Stripe instead of Square for merchandise payments, with a website-managed catalog/cart and Stripe-hosted guest Checkout. Launch is limited to 2–4 products, all made and shipped by Printful; specific items are deliberately deferred and Tyson-stocked products are excluded initially. Only Tyson authorizes production/spending; the confirmed review, cancellation/refund, notification, and claim policies are recorded in [ADR-0001](adr/0001-stripe-merchandise-payments.md) and the [Merchandise PRD](MERCHANDISE-PRD.md). The Square choice below is historical. Product scope and the documentation handoff are confirmed; integration verification, implementation, issue publication, provider activity, and launch require separate work/authorization. Existing code and provider gates are unchanged.
+
 **Client answer:** “Let’s use Square Free and Printful Free, with the Merch tab opening the linked store,” October 18, 2026.
 
 **Confirmed rule:** Use Square Free as the provider-hosted merchandise storefront, catalog, cart, checkout, and order management system. The website's Merch tab opens its configured store link. Use Printful Free for the print-on-demand supplier connection, designs, and supplier fulfillment; Tyson / the business handles stocked merchandise. Merchandise products/orders are managed in provider dashboards, replacing the demo's custom shop/cart and merchandise editor. Continue to manage trip requests, trip prices, testimonials, and website operations in the Google-protected guide workspace.

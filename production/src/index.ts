@@ -29,6 +29,8 @@ import { testimonials } from './testimonials.ts';
 import { testimonialGallery } from './testimonial-view.ts';
 import { merchandiseRoute } from './merchandise-http.ts';
 import { searchDiscovery } from './search-discovery.ts';
+import { sitePhotoRoute } from './site-photo-http.ts';
+import { applySitePhotos, savedPhotos } from './site-photos.ts';
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
@@ -43,6 +45,8 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   // Legacy public links carry no record data and retain their safe destinations.
   const legacy = ['GET', 'HEAD'].includes(request.method) ? publicRedirect(path) : undefined;
   if (legacy) return new Response(null, { status: 308, headers: { Location: legacy } });
+  const sitePhoto = await sitePhotoRoute(request, env);
+  if (sitePhoto) return sitePhoto;
   const merchandise=await merchandiseRoute(request,env);
   if(merchandise)return merchandise;
   const customer = await customerRoute(request, env);
@@ -125,8 +129,18 @@ export default {
         : json({ error: 'internal_error', message: 'Something went wrong. Please try again or call Tyson at (903) 286-3878.' }, 500);
       // Never log the request, exception, credentials or private URL contents.
     }
+    const publicPath = new URL(request.url).pathname;
+    if (env.DB && publicPaths.includes(publicPath) && response.headers.get('Content-Type')?.startsWith('text/html')) {
+      // Apply to every public HTML response, including booking forms and dynamic
+      // testimonials/merchandise, without changing their dedicated image editors.
+      try {
+        const rows = await savedPhotos(atomicDatabaseForD1(env.DB), env.APP_ENV ?? '');
+        const html = await response.clone().text();
+        response = new Response(applySitePhotos(html,publicPath,rows),{status:response.status,headers:response.headers});
+      } catch { /* Bundled originals remain readable during a storage outage. */ }
+    }
     const secured = secureResponse(response, request, { googleSignIn: new URL(request.url).pathname === '/guide/login' && response.status === 200,
-      nativeForm: (isBookingFormPath(new URL(request.url).pathname) || isRecommendationFormPath(new URL(request.url).pathname))
+      nativeForm: (isBookingFormPath(new URL(request.url).pathname) || isRecommendationFormPath(new URL(request.url).pathname) || new URL(request.url).pathname.startsWith('/guide/photos/'))
       && response.headers.get('Content-Type')?.startsWith('text/html') === true });
     const path = new URL(request.url).pathname;
     if (env.APP_ENV === 'live' && publicPaths.includes(path) && !isBookingFormPath(path) && !isRecommendationFormPath(path) && ['GET', 'HEAD'].includes(request.method) && secured.status === 200 && secured.headers.get('Content-Type')?.startsWith('text/html')) secured.headers.set('X-Robots-Tag', 'index, follow');

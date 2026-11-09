@@ -26,8 +26,8 @@ export function testimonialEdit(fields: Record<string,string>, environment: stri
   return { operation: fields.operation!, version: Number(version), title: text('title',80), body: text('body',500), alt: text('alt',160), credit: text('credit',200), visibility: visibility as TestimonialEdit['visibility'], permission: fields.permission === '1' ? 1 : 0, demo: fields.demo === '1' ? 1 : 0 };
 }
 function story(row: ContentRow): Testimonial { const settings = JSON.parse(row.settings_json) as { alt?: string; credit?: string }; return { ...row, photo_alt: settings.alt ?? 'Photograph accompanying this trip story', credit: settings.credit ?? '' }; }
-export async function testimonial(db: PreparedDatabase, id: string, environment: string): Promise<Testimonial | null> {
-  const row = await db.prepare("SELECT * FROM content WHERE id=? AND kind='testimonial' AND environment=?").bind(testimonialId(id),environment).first<ContentRow>();
+export async function testimonial(db: PreparedDatabase, id: string, environment: string, kind: 'testimonial' | 'page' = 'testimonial'): Promise<Testimonial | null> {
+  const row = await db.prepare('SELECT * FROM content WHERE id=? AND kind=? AND environment=?').bind(testimonialId(id),kind,environment).first<ContentRow>();
   return row ? story(row) : null;
 }
 export async function testimonials(db: PreparedDatabase, environment: string, published = false, before = Number.MAX_SAFE_INTEGER, beforeId = '~'): Promise<Testimonial[]> {
@@ -43,7 +43,7 @@ function finishUploadStatements(db: AtomicDatabase, operation: string, bytes: nu
   const capacity = new Capacity(db);
   return [
     db.prepare(`INSERT INTO assets(id,object_key,environment,mime_type,bytes,width,height,checksum,source,license_credit,visibility,created_by,created_at)
-      SELECT asset_id,object_key,environment,mime_type,bytes,width,height,checksum,'Business supplied; permission recorded on linked story','See story attribution','private',actor_id,created_at FROM testimonial_uploads WHERE operation=? AND state='reserved' ON CONFLICT(id) DO NOTHING`).bind(operation),
+      SELECT asset_id,object_key,environment,mime_type,bytes,width,height,checksum,'Business supplied; permission recorded on linked content','See linked content attribution','private',actor_id,created_at FROM testimonial_uploads WHERE operation=? AND state='reserved' ON CONFLICT(id) DO NOTHING`).bind(operation),
     db.prepare("UPDATE testimonial_uploads SET state='stored',updated_at=? WHERE operation=? AND state='reserved'").bind(now,operation),
     ...uploadCosts(bytes).map(c => capacity.finishStatement(`photo:${operation}`,c.budgetId,'settled')),
   ];
@@ -51,7 +51,7 @@ function finishUploadStatements(db: AtomicDatabase, operation: string, bytes: nu
 /** Reserve before the external write. Unknown puts retain the key, bytes and
  * operation reservation forever until reviewed recovery, never automatic expiry.
  * A request can dispatch only once; retries reuse its stored result. */
-export async function stagePhoto(db: AtomicDatabase, bucket: MediaBucket, actor: string, id: string, environment: string, operation: string, photo: Photo, now: number, deadline = 10_000): Promise<string> {
+export async function stagePhoto(db: AtomicDatabase, bucket: MediaBucket, actor: string, id: string, environment: string, operation: string, photo: Photo, now: number, deadline = 10_000, collection: 'testimonials' | 'site-photos' = 'testimonials'): Promise<string> {
   testimonialId(id); testimonialId(operation);
   const prior = await uploadReceipt(db,operation);
   if (prior) {
@@ -59,7 +59,7 @@ export async function stagePhoto(db: AtomicDatabase, bucket: MediaBucket, actor:
     if (prior.state === 'reserved') throw new RangeError('The previous upload outcome needs recovery review. Its capacity and photo key remain reserved; contact Tyson before a new upload.');
     return prior.asset_id;
   }
-  const assetId = crypto.randomUUID(); const objectKey = `testimonials/${environment}/${crypto.randomUUID()}`;
+  const assetId = crypto.randomUUID(); const objectKey = `${collection}/${environment}/${crypto.randomUUID()}`;
   const key = `photo:${operation}`; const capacity = new Capacity(db);
   const costs = uploadCosts(photo.bytes.length);
   try {
@@ -111,8 +111,12 @@ export async function recoverPhoto(db: AtomicDatabase,bucket: MediaBucket,actor:
 /** Immutable revision snapshots retain replaced photos for recovery/backup.
  * Accepted operation receipts never reapply an old publication state. */
 export async function saveTestimonial(db: AtomicDatabase, actor: string, id: string, environment: string, edit: TestimonialEdit, assetId: string, now: number): Promise<'saved' | 'stale' | 'conflict'> {
+  return savePhotoContent(db,actor,id,environment,edit,assetId,now,'testimonial');
+}
+export async function savePhotoContent(db: AtomicDatabase, actor: string, id: string, environment: string, edit: TestimonialEdit, assetId: string, now: number, kind: 'testimonial' | 'page'): Promise<'saved' | 'stale' | 'conflict'> {
   testimonialId(id); testimonialId(assetId);
-  const key = `testimonial:${edit.operation}`; const fingerprint = await hashToken(JSON.stringify({ actor,id,environment,edit,assetId }));
+  const action = kind === 'page' ? 'site-photo.save' : 'testimonial.save';
+  const key = `${kind === 'page' ? 'site-photo' : 'testimonial'}:${edit.operation}`; const fingerprint = await hashToken(JSON.stringify(kind === 'page' ? {actor,id,environment,edit,assetId,kind} : {actor,id,environment,edit,assetId}));
   const accepted = () => db.prepare('SELECT actor_id,detail_json FROM audit_entries WHERE operation_key=?').bind(key).first<{ actor_id:string; detail_json:string }>();
   const prior = await accepted(); if (prior) return prior.actor_id === actor && JSON.parse(prior.detail_json).fingerprint === fingerprint ? 'saved' : 'conflict';
   const settings = JSON.stringify({ alt:edit.alt,credit:edit.credit,operation:edit.operation }); const capacity = new Capacity(db);
@@ -121,23 +125,23 @@ export async function saveTestimonial(db: AtomicDatabase, actor: string, id: str
   await db.batch([
     ...capacity.reserveStatements(key,'existing-work',CONTENT_COSTS,now,now+DAY),
     db.prepare(`INSERT INTO content(id,kind,environment,title,body,settings_json,asset_id,visibility,permission_to_publish,is_demo,updated_by,created_at,updated_at)
-      SELECT ?,'testimonial',?,?,?,?,?,?,?,?,?,?,? WHERE ?=0 AND ${eligible}
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ?=0 AND ${eligible}
       AND NOT EXISTS(SELECT 1 FROM content WHERE id=?) AND NOT EXISTS(SELECT 1 FROM audit_entries WHERE operation_key=?)`)
-      .bind(id,environment,edit.title,edit.body,settings,assetId,edit.visibility,edit.permission,edit.demo,actor,now,now,edit.version,...eligibility,id,key),
+      .bind(id,kind,environment,edit.title,edit.body,settings,assetId,edit.visibility,edit.permission,edit.demo,actor,now,now,edit.version,...eligibility,id,key),
     db.prepare(`UPDATE content SET title=?,body=?,settings_json=?,asset_id=?,visibility=?,permission_to_publish=?,is_demo=?,updated_by=?,updated_at=?,version=version+1
-      WHERE id=? AND environment=? AND kind='testimonial' AND version=? AND ${eligible} AND NOT EXISTS(SELECT 1 FROM audit_entries WHERE operation_key=?)`)
-      .bind(edit.title,edit.body,settings,assetId,edit.visibility,edit.permission,edit.demo,actor,now,id,environment,edit.version,...eligibility,key),
+      WHERE id=? AND environment=? AND kind=? AND version=? AND ${eligible} AND NOT EXISTS(SELECT 1 FROM audit_entries WHERE operation_key=?)`)
+      .bind(edit.title,edit.body,settings,assetId,edit.visibility,edit.permission,edit.demo,actor,now,id,environment,kind,edit.version,...eligibility,key),
     db.prepare(`INSERT INTO audit_entries(id,actor_id,actor_kind,action,operation_key,detail_json,created_at)
-      SELECT ?,?,'administrator','testimonial.save',?,?,? WHERE EXISTS(SELECT 1 FROM content WHERE id=? AND version=? AND updated_by=? AND updated_at=? AND asset_id=? AND json_extract(settings_json,'$.operation')=?)
+      SELECT ?,?,'administrator',?,?,?,? WHERE EXISTS(SELECT 1 FROM content WHERE id=? AND version=? AND updated_by=? AND updated_at=? AND asset_id=? AND json_extract(settings_json,'$.operation')=?)
       AND NOT EXISTS(SELECT 1 FROM audit_entries WHERE operation_key=?)`)
-      .bind(crypto.randomUUID(),actor,key,JSON.stringify({ fingerprint,id,assetId,version:edit.version+1 }),now,id,edit.version+1,actor,now,assetId,edit.operation,key),
+      .bind(crypto.randomUUID(),actor,action,key,JSON.stringify({ fingerprint,id,assetId,version:edit.version+1 }),now,id,edit.version+1,actor,now,assetId,edit.operation,key),
     // Abort and roll back reservations if the CAS or enabled actor check lost.
     db.prepare(`INSERT INTO testimonial_revisions(content_id,version,asset_id,snapshot_json,actor_id,created_at)
       SELECT CASE WHEN EXISTS(SELECT 1 FROM audit_entries WHERE operation_key=? AND actor_id=? AND json_extract(detail_json,'$.fingerprint')=?) THEN ? ELSE NULL END,?,?,?,?,?`)
       .bind(key,actor,fingerprint,id,edit.version+1,assetId,JSON.stringify(edit),actor,now),
     db.prepare("UPDATE testimonial_uploads SET state='linked',updated_at=? WHERE asset_id=? AND actor_id=? AND content_id=?").bind(now,assetId,actor,id),
     ...CONTENT_COSTS.map(c => capacity.finishStatement(key,c.budgetId,'settled')),
-  ]).catch(async error => { const winner = await accepted(); if (winner) return; const current = await testimonial(db,id,environment); if ((current?.version ?? 0) !== edit.version) return; throw error; });
+  ]).catch(async error => { const winner = await accepted(); if (winner) return; const current = await testimonial(db,id,environment,kind); if ((current?.version ?? 0) !== edit.version) return; throw error; });
   const receipt = await accepted(); return !receipt ? 'stale' : receipt.actor_id === actor && JSON.parse(receipt.detail_json).fingerprint === fingerprint ? 'saved' : 'conflict';
 }
 export async function stagedAsset(db: PreparedDatabase, actor: string, id: string, environment: string, operation: string, staged: string): Promise<string | null> {

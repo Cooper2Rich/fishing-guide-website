@@ -77,13 +77,18 @@ test('price read outage retains customer corrections without accepting or advert
   assert.equal(response.status, 503); assert.match(await response.text(), /Preserved Angler/); assert.equal(f.count('inquiries'), 0);
 });
 
-test('Worker never reads D1 for assets, unknown paths or unaffected static pages; price outage retains public content', async () => {
+test('Worker never reads D1 for assets or unknown paths; photo and price outages retain public content', async () => {
   let reads = 0;
   const db = { prepare: () => { reads++; throw new Error('synthetic storage outage'); } } as unknown as D1Database;
   const env = { ...staffEnv, DB: db, ASSETS: { fetch: async () => new Response(null, { status: 404 }) } };
-  for (const path of ['/assets/public.css', '/assets/lake-athens.jpg', '/unknown-path', '/about', '/lakes']) await worker.fetch(new Request(`https://preview.invalid${path}`), env);
+  for (const path of ['/assets/public.css', '/assets/lake-athens.jpg', '/unknown-path']) await worker.fetch(new Request(`https://preview.invalid${path}`), env);
   assert.equal(reads, 0);
+  for (const path of ['/about', '/lakes']) {
+    const page = await worker.fetch(new Request(`https://preview.invalid${path}`),env);
+    assert.equal(page.status,200); assert.match(await page.text(),/src="\/assets\//);
+  }
+  assert.equal(reads,2); reads=0;
   const response = await worker.fetch(new Request('https://preview.invalid/book-a-trip'), env); assert.equal(response.status, 200);
-  const html = await response.text(); assert.equal(reads, 2); assert.match(html, /Current trip rates are unavailable/); assert.match(html, /Choose your trip/); assert.doesNotMatch(html, /\$300/);
-  const merch=await worker.fetch(new Request('https://preview.invalid/merch'),env);assert.equal(merch.status,200);assert.equal(reads,3);assert.match(await merch.text(),/MERCH COMING SOON/);
+  const html = await response.text(); assert.equal(reads, 3); assert.match(html, /Current trip rates are unavailable/); assert.match(html, /Choose your trip/); assert.doesNotMatch(html, /\$300/);
+  const merch=await worker.fetch(new Request('https://preview.invalid/merch'),env);assert.equal(merch.status,200);assert.equal(reads,5);assert.match(await merch.text(),/MERCH COMING SOON/);
 });

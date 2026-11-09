@@ -2,6 +2,8 @@
 
 For current design/content planning of the live website, use the new [Website Design PRD](WEBSITE-DESIGN-PRD.md). This earlier document retains its requirement IDs and technical implementation history.
 
+For the November 2026 Stripe/Printful merchandise replacement, use the focused [Merchandise PRD](MERCHANDISE-PRD.md) and [task breakdown](MERCHANDISE-TASKS.md). Its REQ-201–REQ-222 supplement does not rewrite the demo requirements below or authorize implementation/provider activation.
+
 - **Status:** Modern demo with client identity, Texas destinations, rates, and personal electronics trips implemented; automated verification not rerun for this update
 - **Source:** “Plan fishing guide website” task; current conversation, including the detailed navigation/page request and approval of JavaScript for interactions
 - **Last updated:** 2026-10-18

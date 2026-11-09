@@ -971,3 +971,5 @@ Public read-only owner review release: see [PUBLIC-REVIEW.md](PUBLIC-REVIEW.md) 
 ## Website photos
 
 The guide workspace includes **Photos** for replacing page images and shared logo/favicon branding. See [Website image management](PHOTOS.md) for cropping, restoration, storage, and recovery.
+See the [photo release and rollback handoff](PHOTO-RELEASE.md) for integrated
+verification and the safe Windows packaging command when existing output is locked.

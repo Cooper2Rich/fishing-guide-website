@@ -20,4 +20,7 @@ The public merchandise route owns its product imagery, so the unused merchandise
 
 ## Validation
 
+See [release and rollback handoff](PHOTO-RELEASE.md) for the integrated evidence,
+safe Windows packaging command, backup limits and remaining account prerequisites.
+
 `node --test test/site-photos.test.ts test/testimonials.test.ts` covers inventory, authentication/CSRF, permission, independent page replacements, branding/favicon, environment separation, public media, stale edits, replacement revocation, restoration, revisions, and retained-upload recovery, alongside existing media admission/recovery tests. Run `npm run check` for the full application checks.

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import { fixture } from './sqlite-fixture.ts';
 import { emptyDatabase, schemaOf, backupBucket } from './backup-fixture.ts';
-import { snapshotData, dailyBackup, backupStatus, recoveryPaused, MAX_TABLE_ROWS } from '../src/backups.ts';
+import { snapshotData, dailyBackup, expireBackups, backupStatus, recoveryPaused, MAX_TABLE_ROWS } from '../src/backups.ts';
 import { restoreSnapshot, journalSignature, reconcileRestore } from '../src/recovery.ts';
 import type { RecoveryJournal } from '../src/recovery.ts';
 import { photoBudgets, PHOTO_NOW as NOW } from './testimonial-fixture.ts';
@@ -10,6 +11,49 @@ import { setupCheckout } from './checkout-fixture.ts';
 import { completion } from './deposit-fixture.ts';
 import { digest } from '../src/stripe.ts';
 import { DAY, HOUR } from '../src/storage/capacity.ts';
+import { staffFixture } from './staff-fixture.ts';
+import { memoryMedia, pngPhoto } from './testimonial-fixture.ts';
+import { inspectPhoto } from '../src/testimonial-images.ts';
+import { photoSlots, sitePhotoId } from '../src/site-photos.ts';
+import { savePhotoContent, stagePhoto } from '../src/testimonials.ts';
+
+test('page and brand replacements retain historical uploads, credits and revisions through private backup, isolated restore and snapshot expiry',async t=>{
+ const f=await staffFixture();t.after(f.close);f.db.exec(photoBudgets());const media=memoryMedia();const assets:string[]=[];
+ for(const slot of [photoSlots.find(s=>s.path==='/')!,photoSlots.find(s=>s.key==='site-brand')!]){
+  const id=await sitePhotoId(slot.key,'preview');let latest='';
+  for(let version=0;version<2;version++){
+   const operation=crypto.randomUUID();latest=await stagePhoto(f.port,media.bucket,'owner-fixture',id,'preview',operation,await inspectPhoto(pngPhoto()),NOW,10000,'site-photos');assets.push(latest);
+   assert.equal(await savePhotoContent(f.port,'owner-fixture',id,'preview',{operation,version,title:`site-photo:${slot.key}`,body:'',alt:`Replacement ${version}`,credit:`Owner permission ${version}`,visibility:'published',permission:1,demo:0},latest,NOW,'page'),'saved');
+  }
+  assert.equal(await savePhotoContent(f.port,'owner-fixture',id,'preview',{operation:crypto.randomUUID(),version:2,title:`site-photo:${slot.key}`,body:'',alt:slot.alt,credit:'',visibility:'unpublished',permission:0,demo:0},latest,NOW,'page'),'saved');
+ }
+ // An admitted, stored but unpublished upload also belongs in recovery, even
+ // though no current content or revision points to it yet.
+ const staged=await stagePhoto(f.port,media.bucket,'owner-fixture',await sitePhotoId('site-brand','preview'),'preview',crypto.randomUUID(),await inspectPhoto(pngPhoto()),NOW,10000,'site-photos');assets.push(staged);
+ const backup=backupBucket();await dailyBackup(f.port,backup.bucket,NOW);const status=await backupStatus(f.port,NOW);assert.equal(status.success?.state,'complete');
+ assert.deepEqual(f.db.prepare('SELECT asset_id FROM backup_asset_references ORDER BY asset_id').all().map(r=>r.asset_id),[...assets].sort());
+ const text=backup.objects.get(status.success!.object_key)!;const target=emptyDatabase();t.after(target.close);
+ await restoreSnapshot(target.port,text,status.success!.checksum!,schemaOf(f.db),NOW);
+ for(const table of ['assets','content','testimonial_uploads','testimonial_revisions','media_usage']){
+  assert.deepEqual(target.db.prepare(`SELECT * FROM ${table} ORDER BY 1,2`).all(),f.db.prepare(`SELECT * FROM ${table} ORDER BY 1,2`).all(),table);
+ }
+ assert.equal(target.db.prepare('SELECT count(*) n FROM testimonial_revisions').get()!.n,6);
+ assert.equal(target.db.prepare("SELECT count(*) n FROM content WHERE kind='page' AND visibility='unpublished'").get()!.n,2);
+ const historical=target.db.prepare("SELECT snapshot_json FROM testimonial_revisions WHERE version=1").all();assert.equal(historical.length,2);
+ for(const row of historical)assert.equal(JSON.parse(String(row.snapshot_json)).credit,'Owner permission 0');
+ for(const row of target.db.prepare('SELECT object_key,checksum,bytes FROM assets').all()){
+  const bytes=media.objects.get(String(row.object_key));assert.ok(bytes);assert.equal(bytes.length,row.bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),row.checksum);
+ }
+ assert.equal(await recoveryPaused(target.port),true);assert.deepEqual(target.db.prepare('PRAGMA foreign_key_check').all(),[]);
+ const later=NOW+7*DAY;f.db.prepare("UPDATE usage_budgets SET window_start_at=?-CASE WHEN id='intake-mail-month' THEN 1 ELSE 0 END,window_end_at=?,measured_at=?,fresh_until_at=?").run(later-1,later+DAY,later,later+300000);
+ await assert.rejects(()=>expireBackups(f.port,{async delete(){throw new Error('Synthetic retention outage');}},later));
+ assert.equal(f.db.prepare('SELECT count(*) n FROM backup_asset_references').get()!.n,5);
+ await expireBackups(f.port,backup.bucket,later);
+ assert.equal(f.db.prepare('SELECT count(*) n FROM backup_asset_references').get()!.n,0);
+ assert.equal(f.db.prepare('SELECT count(*) n FROM assets').get()!.n,5);assert.equal(media.objects.size,5);assert.equal(media.puts(),5);
+ assert.equal(f.db.prepare('SELECT count(*) n FROM testimonial_revisions').get()!.n,6);
+});
 
 test('daily private snapshots: one atomic bounded copy, idempotency, stale alert, seven-day expiry and unknown outcome reservation retention',async t=>{
  const f=fixture();t.after(f.close);f.db.exec(photoBudgets());const b=backupBucket();

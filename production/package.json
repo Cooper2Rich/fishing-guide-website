@@ -36,7 +36,7 @@
     "wrangler": "4.158.0"
   },
   "dependencies": {
-    "jose": "6.2.12"
+    "jose": "6.2.18"
   },
   "overrides": {
     "minimatch": "11.0.1"

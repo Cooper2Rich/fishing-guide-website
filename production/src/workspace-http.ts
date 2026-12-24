@@ -4,7 +4,7 @@ import type { RuntimeEnv } from './env.ts';
 import type { AuthDependencies } from './staff-auth.ts';
 import { requireAdmin, requireTyson, staffSetup, StaffAuthError } from './staff-auth.ts';
 import { boundedFields } from './intake-http.ts';
-import { Repositories } from './storage/repositories.ts';
+import { quoteHistory } from './storage/repositories.ts';
 import type { InquiryRow } from './storage/records.ts';
 import { detailBody, listBody, recordPath, workspacePage } from './workspace-view.ts';
 import { saveWorkspaceEdit, workspaceEdit, workspaceFilter, workspaceList, workspaceRecord } from './workspace-store.ts';
@@ -26,7 +26,6 @@ import { resumeMail } from './mail-status.ts';
 import { deletionJob } from './record-privacy.ts';
 import { privacyRoute, privacyControls, exportForm } from './privacy-http.ts';
 
-const areas: Record<string, string> = { '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
 export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}): Promise<Response | null> {
   const url = new URL(request.url); const path = url.pathname;
   if (path !== '/guide' && !path.startsWith('/guide/')) return null;
@@ -122,7 +121,6 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
       }
       return page('Trip prices', priceBody(prices, actor.csrf, fields, error), status);
     }
-    if (areas[path]) return page(areas[path]!, '<p><a href="/guide/services">Seasonal readiness</a></p><p>This workspace area is not available yet. No changes can be made here.</p><p><a href="/guide/requests">Return to Requests</a></p>');
     if (path === '/guide/requests' || path === '/guide/history') {
       const filter = workspaceFilter(url.searchParams, path === '/guide/history');
       return page(path === '/guide/history' ? 'History/Exports' : 'Requests', listBody(await workspaceList(db, filter), filter, path)+(path==='/guide/history'?exportForm(actor.csrf):''));
@@ -132,7 +130,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if (!id || id.length > 100) throw new RangeError('Invalid reference.');
     let row = await workspaceRecord(db, id); if (!row) return page('Record unavailable', '<p>Return to Requests or search History.</p>', 404);
     const cursor = workspaceFilter(url.searchParams).cursor;
-    const quotes = await new Repositories(db).quoteHistory(id, 25, cursor);
+    const quotes = await quoteHistory(db, id, 25, cursor);
     const linked = await db.prepare('SELECT * FROM inquiries WHERE source_recommendation_id = ? ORDER BY created_at DESC, id DESC LIMIT 26').bind(id).all<InquiryRow>();
     let error = ''; let status = 200;
     if (request.method === 'POST') {

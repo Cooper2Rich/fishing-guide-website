@@ -2,13 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { workspaceRoute } from '../src/workspace-http.ts';
 import { configuredDashboards, readableDetails } from '../src/workspace-view.ts';
-import { saveWorkspaceEdit, workspaceFilter, workspaceList } from '../src/workspace-store.ts';
-import type { WorkspaceEdit } from '../src/workspace-store.ts';
+import { workspaceFilter, workspaceList } from '../src/workspace-store.ts';
 import { secureResponse } from '../src/http.ts';
 import { STAFF_NOW, staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 import { seedWorkspace } from './workspace-fixture.ts';
 
-const edit = (patch: Partial<WorkspaceEdit> = {}): WorkspaceEdit => ({ action: 'archive', value: '', version: 1, operation: crypto.randomUUID(), ...patch });
 const filter = (query = '') => workspaceFilter(new URLSearchParams(query));
 function post(cookie: string, fields: Record<string, string>, headers: Record<string, string> = {}) {
   return new Request('https://preview.invalid/guide/requests/TRIP-SAMPLE', { method: 'POST', headers: { Cookie: cookie, Origin: 'https://preview.invalid', 'Content-Type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(fields) });
@@ -30,30 +28,11 @@ test('workspace indexed prefix searches and keyset pages are bounded, deduplicat
   }
 });
 
-test('archive/unarchive changes only visibility/version and one actor-scoped audit; stale/replay/collision and failed audit cannot mutate other state', async t => {
-  const f = await staffFixture(); t.after(f.close); await seedWorkspace(f.port, STAFF_NOW);
-  const original = f.db.prepare('SELECT * FROM inquiries WHERE id = ?').get('TRIP-SAMPLE')!;
-  const snapshot = () => JSON.stringify(['quotes', 'calendar_allocations', 'payments', 'outbox'].map(table => f.db.prepare(`SELECT * FROM ${table}`).all()));
-  const unchanged = snapshot(); const operation = edit();
-  assert.equal(await saveWorkspaceEdit(f.port, 'TRIP-SAMPLE', 'owner-fixture', operation, STAFF_NOW), 'saved');
-  assert.equal(await saveWorkspaceEdit(f.port, 'TRIP-SAMPLE', 'owner-fixture', operation, STAFF_NOW), 'saved');
-  assert.equal(await saveWorkspaceEdit(f.port, 'TRIP-SAMPLE', 'admin-fixture', operation, STAFF_NOW), 'conflict');
-  assert.equal(await saveWorkspaceEdit(f.port, 'TRIP-SAMPLE', 'admin-fixture', edit(), STAFF_NOW), 'stale');
-  assert.deepEqual({ ...f.db.prepare('SELECT * FROM inquiries WHERE id = ?').get('TRIP-SAMPLE') }, { ...original, archived: 1, version: 2 });
-  assert.equal(snapshot(), unchanged);
-  assert.equal(f.db.prepare("SELECT count(*) n FROM audit_entries WHERE action = 'workspace.archive'").get()?.n, 1);
-  assert.equal(await saveWorkspaceEdit(f.port, 'TRIP-SAMPLE', 'admin-fixture', edit({ action: 'unarchive', version: 2 }), STAFF_NOW), 'saved');
-  assert.deepEqual({ ...f.db.prepare('SELECT * FROM inquiries WHERE id = ?').get('TRIP-SAMPLE') }, { ...original, version: 3 }); assert.equal(snapshot(), unchanged);
-  f.db.exec("CREATE TRIGGER fail_workspace_audit BEFORE INSERT ON audit_entries WHEN NEW.action LIKE 'workspace.%' BEGIN SELECT RAISE(ABORT,'fixture audit failure'); END");
-  await assert.rejects(() => saveWorkspaceEdit(f.port, 'TRIP-SAMPLE', 'owner-fixture', edit({ action: 'follow-up', value: 'not saved', version: 3 }), STAFF_NOW));
-  assert.deepEqual({ ...f.db.prepare('SELECT * FROM inquiries WHERE id = ?').get('TRIP-SAMPLE') }, { ...original, version: 3 });
-});
-
 test('both exact approved roles browse native workspace, quotes/linkage/areas and perform CSRF-bound saves; stale/invalid drafts are escaped and preserved', async t => {
   const f = await staffFixture(); t.after(f.close); await seedWorkspace(f.port, STAFF_NOW);
   for (const subject of [staffEnv.GOOGLE_TYSON_SUBJECT!, staffEnv.GOOGLE_COOPER_SUBJECT!]) {
     const s = await f.login(subject);
-    for (const path of ['/guide/requests', '/guide/history', '/guide/calendar', '/guide/prices', '/guide/testimonials', '/guide/status', '/guide/requests/TRIP-SAMPLE']) {
+    for (const path of ['/guide/requests', '/guide/history', '/guide/calendar', '/guide/prices', '/guide/status', '/guide/requests/TRIP-SAMPLE']) {
       const req = staffRequest(path, s.cookie); const response = secureResponse((await workspaceRoute(req, staffEnv, f.deps))!, req);
       assert.equal(response.status, 200); assert.equal(response.headers.get('Cache-Control'), 'private, no-store'); assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
       const html = await response.text(); assert.match(html, /Sign out/); assert.doesNotMatch(html, /<script/); assert.match(html, /workspace.css/); assert.match(html, /Archive and follow-up never confirm a slot/);

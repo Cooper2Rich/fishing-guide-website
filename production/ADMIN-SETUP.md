@@ -1,5 +1,7 @@
 # Administrator setup — October 19, 2026
 
+This is the initial setup record. The preparation-only Worker and its configuration are preserved at commit `c555706`; the current production entry point is `wrangler.launch.jsonc`.
+
 The business domain now serves an administrator-only deployment. Open
 https://tysonrichoutdoors.com/guide/login and use one of the two owner-approved
 Google accounts. Both actual Google subjects have been verified and separately

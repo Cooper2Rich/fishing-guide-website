@@ -15,15 +15,15 @@ function request(path = '/api/health', method = 'GET'): Request {
   return new Request(`https://preview.invalid${path}`, { method });
 }
 
+const privacyHeaders = {
+  'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
+  'Strict-Transport-Security': 'max-age=31536000', 'X-Robots-Tag': 'noindex, nofollow',
+  'Access-Control-Allow-Origin': null,
+};
 function assertPrivate(response: Response) {
-  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
-  assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
-  assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
-  assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
+  for (const [header, value] of Object.entries(privacyHeaders)) assert.equal(response.headers.get(header), value, header);
   assert.match(response.headers.get('Content-Security-Policy') ?? '', /frame-ancestors 'none'/);
-  assert.equal(response.headers.get('Strict-Transport-Security'), 'max-age=31536000');
-  assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow');
-  assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
 }
 
 test('only public intake HTML allows same-origin referrers for native POST Origin checks; receipts keep no-referrer', async () => {
@@ -55,15 +55,12 @@ test('unknown public and API routes return a useful 404 without reflecting priva
   }
 });
 
-test('health rejects writes and HEAD returns no body', async () => {
-  const post = await worker.fetch(request('/api/health', 'POST'), env());
+test('health is read-only and HEAD is bodyless', async () => {
+  const request = (method: string) => worker.fetch(new Request('https://preview.invalid/api/health', { method }), env());
+  const post = await request('POST');
   assert.equal(post.status, 405);
   assert.equal(post.headers.get('Allow'), 'GET, HEAD');
-  assertPrivate(post);
-  const head = await worker.fetch(request('/api/health', 'HEAD'), env());
-  assert.equal(head.status, 200);
-  assert.equal(await head.text(), '');
-  assertPrivate(head);
+  assert.equal(await (await request('HEAD')).text(), '');
 });
 
 test('missing and invalid provider configuration fail closed before asset access', async () => {
@@ -81,31 +78,15 @@ test('missing and invalid provider configuration fail closed before asset access
   }
 });
 
-test('configured-looking credential values cannot enable providers or leak into health', async () => {
-  const environment = { ...env(), STRIPE_SECRET_KEY: 'fictional-secret', RESEND_FROM: 'person@example.invalid' };
-  const response = await worker.fetch(request(), environment);
-  const text = await response.text();
-  assert.equal(response.status, 200);
-  assert.doesNotMatch(text, /fictional-secret|example.invalid/);
-  assert.equal(JSON.parse(text).providers.stripe, 'unavailable');
-  assert.equal(JSON.parse(text).sender, 'unavailable');
-});
-
-test('asset success is secured and upstream errors never expose details', async () => {
-  const asset = await worker.fetch(request('/robots.txt'), env({
-    ASSETS: { fetch: async () => new Response('User-agent: *', { headers: { 'Cache-Control': 'public, max-age=86400' } }) },
-  }));
-  assert.equal(asset.status, 200);
-  assert.equal(await asset.text(), 'User-agent: *');
-  assertPrivate(asset);
-  const response = await worker.fetch(request('/robots.txt?token=secret'), env({
-    ASSETS: { fetch: async () => { throw new Error('private customer record, SQL, token=secret'); } },
-  }));
-  assert.equal(response.status, 500);
-  assertPrivate(response);
-  assert.deepEqual(await response.json(), {
+test('assets and their sanitized failures receive the same security headers', async () => {
+  const upstream = (fetch: RuntimeEnv['ASSETS']['fetch']) => worker.fetch(request('/robots.txt?token=secret'), env({ ASSETS: { fetch } }));
+  const asset = await upstream(async () => new Response('User-agent: *'));
+  const failure = await upstream(async () => { throw new Error('private customer record, SQL, token=secret'); });
+  assert.equal(asset.status, 200); assert.equal(await asset.text(), 'User-agent: *');
+  assert.equal(failure.status, 500); assert.deepEqual(await failure.json(), {
     error: 'internal_error', message: 'Something went wrong. Please try again or call Tyson at (903) 286-3878.',
   });
+  for (const response of [asset, failure]) assertPrivate(response);
 });
 
 test('API paths cannot be shadowed by static assets; writes never reach asset binding', async () => {

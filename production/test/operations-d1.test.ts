@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { localD1 } from './d1-fixture.ts';
 import { Capacity, DAY, HOUR, reserveCapacity, SubmissionQuota } from '../src/storage/capacity.ts';
 import { Outbox } from '../src/storage/outbox.ts';
-import { atomicDatabaseForD1, Repositories } from '../src/storage/repositories.ts';
+import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
+import { FixtureRecords } from './record-fixture.ts';
 
 test('actual isolated local D1 batch preserves capacity, finish CAS and quota/outbox atomicity under concurrency', async t => {
   process.env.WRANGLER_SEND_METRICS = 'false';
@@ -11,7 +12,7 @@ test('actual isolated local D1 batch preserves capacity, finish CAS and quota/ou
   const platform = await localD1(t);
   const db = platform.env.DB;
 
-  const port = atomicDatabaseForD1(db); const records = new Repositories(port); const capacity = new Capacity(port);
+  const port = atomicDatabaseForD1(db); const records = new FixtureRecords(port); const capacity = new Capacity(port);
   const now = Date.UTC(2026, 9, 19, 12);
   await records.records('usage_budgets').insert({ id: 'requests', resource: 'requests', used: 63, reserved: 0,
     limit_units: 100, backup_headroom: 0, window_start_at: now, window_end_at: now + DAY,

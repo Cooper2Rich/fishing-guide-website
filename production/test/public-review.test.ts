@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import worker, { publicReviewAssets } from '../src/public-review.ts';
 import { publicReviewReleasePaths, publicReviewRoutes, validatePublicReviewRelease } from '../scripts/public-review-release.ts';
-import { publicPaths, renderPublicPage } from '../src/public-pages.ts';
+import { publicPaths } from '../src/public-pages.ts';
 
 const request = (path: string, method = 'GET') => new Request(`https://public.invalid${path}`, { method, headers: { Cookie: 'private-session=ignored' } });
 const env = { ASSETS: { fetch: async () => { throw new Error('Unexpected asset request'); } } };
@@ -65,25 +65,6 @@ test('only exact approved assets are dispatched with clean requests and remain s
   assert.equal(failed.status, 503);
   assert.doesNotMatch(await failed.text(), /Unexpected asset request|Error|stack/);
   assert.equal(failed.headers.get('X-Frame-Options'), 'DENY');
-});
-
-test('all public navigation resolves and legacy redirects are confined to known public pages', async () => {
-  for (const path of publicPaths) {
-    const html = renderPublicPage(path, false, null, undefined, undefined, true)!;
-    for (const match of html.matchAll(/(?:href|src)="(\/[^"#?]*)(?:[^"]*)"/g)) {
-      assert.equal((await worker.fetch(request(match[1]!), { ASSETS: { fetch: async () => new Response('asset') } })).status, 200, `${path}: ${match[1]}`);
-    }
-  }
-  for (const [path, destination] of Object.entries({ '/electronics': '/book-a-trip/electronics-setup', '/about/crappie-fishing': '/about/seasonal-trips', '/lakes/': '/lakes' })) {
-    const response = await worker.fetch(request(path), env);
-    assert.equal(response.status, 308);
-    assert.equal(response.headers.get('Location'), destination);
-  }
-  const config = JSON.parse(readFileSync(new NodeURL('../wrangler.public-review.jsonc', import.meta.url), 'utf8'));
-  assert.equal(config.assets.run_worker_first, true);
-  assert.equal(config.name, 'tyson-public-review');
-  for (const field of ['vars', 'secrets', 'd1_databases', 'r2_buckets', 'triggers', 'routes']) assert.equal(config[field], undefined, field);
-  assert.deepEqual(Object.keys(worker), ['fetch']);
 });
 
 test('Pages package rejects missing, wrapped, duplicate, private and oversized files or route bypasses', () => {

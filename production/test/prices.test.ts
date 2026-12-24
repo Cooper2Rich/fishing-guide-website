@@ -58,11 +58,11 @@ test('current pointer ignores timestamp order and orphan versions; public rates 
   assert.equal(await savePrices(f.port, 'admin-fixture', edit, STAFF_NOW), 'saved');
   await f.repositories.insertPriceVersion(INITIAL_PRICES, STAFF_NOW + 99999, null);
   assert.equal((await currentPrices(f.port)).id, edit.prices.id);
-  const html = renderPublicPage('/faq', false, await currentPrices(f.port))!;
+  const html = renderPublicPage('/faq', await currentPrices(f.port))!;
   for (const amount of ['$321.45', '$401.57', '$678.90', '$345.67', '$789.01', '$456.78', '$234.56']) assert.ok(html.includes(amount), amount);
-  const seasonal = renderPublicPage('/about/seasonal-trips', false, edit.prices)!; assert.match(seasonal, /<td>\$345.67<\/td>/); assert.match(seasonal, /<td>\$789.01<\/td>/);
+  const seasonal = renderPublicPage('/about/seasonal-trips', edit.prices)!; assert.match(seasonal, /<td>\$345.67<\/td>/); assert.match(seasonal, /<td>\$789.01<\/td>/);
   for (const path of publicPaths) {
-    const unavailable = renderPublicPage(path, false, null)!;
+    const unavailable = renderPublicPage(path, null)!;
     assert.doesNotMatch(unavailable, /\$(?:200|300|375|500|650|725|850)(?!\d)/, path);
     assert.match(unavailable, /903.*286-3878/);
   }
@@ -90,5 +90,5 @@ test('Worker never reads D1 for assets or unknown paths; photo and price outages
   assert.equal(reads,2); reads=0;
   const response = await worker.fetch(new Request('https://preview.invalid/book-a-trip'), env); assert.equal(response.status, 200);
   const html = await response.text(); assert.equal(reads, 3); assert.match(html, /Current trip rates are unavailable/); assert.match(html, /Choose your trip/); assert.doesNotMatch(html, /\$300/);
-  const merch=await worker.fetch(new Request('https://preview.invalid/merch'),env);assert.equal(merch.status,200);assert.equal(reads,5);assert.match(await merch.text(),/MERCH COMING SOON/);
+  const merch=await worker.fetch(new Request('https://preview.invalid/merch'),env);assert.equal(merch.status,200);assert.equal(reads,4);assert.match(await merch.text(),/MERCH COMING SOON/);
 });

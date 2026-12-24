@@ -9,7 +9,7 @@ The owner's Phase 3 approvals supersede older content-approval blockers below:
 - Existing license/lake wording and photo credits approved. Coming-soon biography/portrait and empty testimonials approved. Public testimonials and media are explicitly disabled in the launch config.
 - Merchandise remains pending/coming soon. Migration acceptance is recorded in MIGRATION.md; no testimonials are promoted.
 
-Use `wrangler.launch.jsonc` for the existing Worker/domain, full public entry point and live environment. Preserve `wrangler.admin.jsonc` as the preparation-wrapper configuration. Payment, mail and catalog capabilities remain disabled. Approval does not override provider or capacity guards.
+Use `wrangler.launch.jsonc` for the existing Worker/domain, full public entry point and live environment. The initial preparation-only deployment is recorded at commit `c555706`. Payment, mail and catalog capabilities remain disabled. Approval does not override provider or capacity guards.
 
 Remote preflight found zero inquiries, both administrator roles provisioned, no Worker secrets and no usage-budget rows. Online intake therefore remains unavailable with a call-to-book fallback until a genuinely measured, continuously refreshed account-wide capacity process is configured. Managed intake verification removes the need for an operator-supplied signing secret (see the follow-up receipt). Never seed local fixture budgets or weaken freshness gates. Seasonal-request code support does not prove live acceptance.
 

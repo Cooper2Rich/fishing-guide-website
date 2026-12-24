@@ -79,41 +79,6 @@ test('unknown/stale/expired/paused usage fails affected work, with fallback; exi
   await reserveCapacity(f.port, 'existing-growth', 'existing-work', [{ budgetId: 'existing-storage', units: 1 }], NOW, NOW + HOUR);
 });
 
-test('multi-resource admission rolls back entirely, reserve retries dedupe, finish CAS settles/releases only once', async t => {
-  const f = fixture(); t.after(f.close); const capacity = new Capacity(f.port);
-  await f.repositories.records('usage_budgets').insert(budget('requests'));
-  await f.repositories.records('usage_budgets').insert(budget('email', { resource: 'resend', used: 74, backup_headroom: 0 }));
-  await assert.rejects(() => reserveCapacity(f.port, 'atomic', 'new-work', [{ budgetId: 'requests', units: 5 },
-    { budgetId: 'email', units: 1 }], NOW, NOW + HOUR), /capacity/);
-  assert.equal((await f.repositories.records('usage_budgets').get({ id: 'requests' }))?.reserved, 0);
-  assert.equal(f.db.prepare('SELECT count(*) n FROM budget_reservations').get()?.n, 0);
-  await Promise.all(Array.from({ length: 4 }, () => reserveCapacity(f.port, 'same', 'new-work', [{ budgetId: 'requests', units: 5 }], NOW, NOW + HOUR)));
-  assert.equal((await f.repositories.records('usage_budgets').get({ id: 'requests' }))?.reserved, 5);
-  await Promise.all([capacity.finishStatement('same', 'requests', 'settled').run(), capacity.finishStatement('same', 'requests', 'released').run()]);
-  const row = await f.repositories.records('usage_budgets').get({ id: 'requests' });
-  assert.equal(row?.used, 5); assert.equal(row?.reserved, 0);
-  await reserveCapacity(f.port, 'release', 'existing-work', [{ budgetId: 'requests', units: 3 }], NOW, NOW + HOUR);
-  assert.equal((await capacity.expired(NOW + HOUR))[0]?.operation_key, 'release');
-  await capacity.finishStatement('release', 'requests', 'released').run();
-  assert.equal((await f.repositories.records('usage_budgets').get({ id: 'requests' }))?.used, 5);
-});
-
-test('R2 total includes measured storage, backup headroom and media reservations; 2GB media/6GB total/Class A limits hold', async t => {
-  const f = fixture(); t.after(f.close);
-  await f.repositories.records('usage_budgets').insert(budget('r2', { resource: 'r2-storage', limit_units: 10000000000,
-    used: 3000000000, backup_headroom: 1000000000 }));
-  await reserveCapacity(f.port, 'media', 'new-work', [{ budgetId: 'r2', units: 1999999999, mediaUnits: 1999999999 }], NOW, NOW + HOUR);
-  await assert.rejects(() => reserveCapacity(f.port, 'total-edge', 'new-work', [{ budgetId: 'r2', units: 1 }], NOW, NOW + HOUR), /capacity/);
-  const capacity = new Capacity(f.port); await capacity.finishStatement('media', 'r2', 'released').run();
-  f.db.prepare('UPDATE usage_budgets SET used = 0 WHERE id = ?').run('r2');
-  await reserveCapacity(f.port, 'media-full', 'new-work', [{ budgetId: 'r2', units: 2000000000, mediaUnits: 2000000000 }], NOW, NOW + HOUR);
-  await assert.rejects(() => reserveCapacity(f.port, 'media-over', 'new-work', [{ budgetId: 'r2', units: 1, mediaUnits: 1 }], NOW, NOW + HOUR), /media/);
-  await reserveCapacity(f.port, 'backup', 'backup', [{ budgetId: 'r2', units: 1000000000 }], NOW, NOW + HOUR);
-  await f.repositories.records('usage_budgets').insert(budget('no-backup', { resource: 'r2-storage', window_start_at: NOW - 1,
-    limit_units: 6000000000, backup_headroom: 0 }));
-  await assert.rejects(() => reserveCapacity(f.port, 'no-backup', 'new-work', [{ budgetId: 'no-backup', units: 1 }], NOW, NOW + HOUR), /capacity/);
-});
-
 test('distinct submission intents enforce IP10/hour/site50/day; accepted retries do not spend quota or duplicate mail', async t => {
   const f = fixture(); t.after(f.close); const quota = new SubmissionQuota(f.port); const outbox = new Outbox(f.port);
   const hash = (number: number) => number.toString(16).padStart(64, '0');

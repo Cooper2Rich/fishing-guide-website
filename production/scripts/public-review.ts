@@ -34,7 +34,7 @@ if (command !== 'prepare') {
     }
     copyFileSync(`${root}/dist/public-review-worker/public-review.js`, `${release}/_worker.js`);
     writeFileSync(`${release}/_routes.json`, JSON.stringify(publicReviewRoutes) + '\n');
-    writeFileSync(`${release}/index.html`, renderPublicPage('/', false, null, undefined, undefined, true)!);
+    writeFileSync(`${release}/index.html`, renderPublicPage('/', null, undefined, undefined, true)!);
     const files = [...publicReviewAssets.map(path => path.slice(1)), '_worker.js', '_routes.json', 'index.html'].sort().map(path => ({ path, bytes: readFileSync(`${release}/${path}`).length, sha256: createHash('sha256').update(readFileSync(`${release}/${path}`)).digest('hex') }));
     validatePublicReviewRelease(files, JSON.parse(readFileSync(`${release}/_routes.json`, 'utf8')));
     const archive = `${root}/dist/tyson-public-review.zip`;

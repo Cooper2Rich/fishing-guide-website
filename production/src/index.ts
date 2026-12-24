@@ -22,6 +22,8 @@ import { searchDiscovery } from './search-discovery.ts';
 import { sitePhotoRoute } from './site-photo-http.ts';
 import { applySitePhotos, savedPhotos } from './site-photos.ts';
 
+const routeHandlers = [sitePhotoRoute, merchandiseRoute, customerRoute, testimonialRoute, workspaceRoute, staffRoute, recommendationRoute, bookingRoute];
+
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
   const path = new URL(request.url).pathname;
@@ -39,22 +41,10 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   // Legacy public links carry no record data and retain their safe destinations.
   const legacy = ['GET', 'HEAD'].includes(request.method) ? publicRedirect(path) : undefined;
   if (legacy) return new Response(null, { status: 308, headers: { Location: legacy } });
-  const sitePhoto = await sitePhotoRoute(request, env);
-  if (sitePhoto) return sitePhoto;
-  const merchandise=await merchandiseRoute(request,env);
-  if(merchandise)return merchandise;
-  const customer = await customerRoute(request, env);
-  if (customer) return customer;
-  const photos = await testimonialRoute(request,env);
-  if (photos) return photos;
-  const workspace = await workspaceRoute(request, env);
-  if (workspace) return workspace;
-  const staff = await staffRoute(request, env);
-  if (staff) return staff;
-  const recommendation = await recommendationRoute(request, env);
-  if (recommendation) return recommendation;
-  const booking = await bookingRoute(request, env);
-  if (booking) return booking;
+  for (const handle of routeHandlers) {
+    const response = await handle(request, env);
+    if (response) return response;
+  }
   if (path === '/api/health') {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return json({ error: 'method_not_allowed', message: 'Use GET or HEAD.' }, 405, { Allow: 'GET, HEAD' });
@@ -77,7 +67,7 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
     try { if (env.DB && publicPricePaths.includes(path)) prices = await currentPrices(atomicDatabaseForD1(env.DB)); } catch { /* Static information and phone fallback remain readable. */ }
     let readiness: Readiness = { id: CLOSED_READINESS, entries: [] };
     try { if (env.DB && publicPricePaths.includes(path)) readiness = await currentReadiness(atomicDatabaseForD1(env.DB)); } catch { /* Seasonal fails closed. */ }
-    const page = renderPublicPage(path, env.APP_ENV === 'preview' && new URL(request.url).searchParams.get('demo') === '1', prices, readiness);
+    const page = renderPublicPage(path, prices, readiness);
     if (page) return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     const asset = await env.ASSETS.fetch(request);
     if (asset.status !== 404) return asset;
@@ -109,20 +99,19 @@ export default {
         : json({ error: 'internal_error', message: 'Something went wrong. Please try again or call Tyson at (903) 286-3878.' }, 500);
       // Never log the request, exception, credentials or private URL contents.
     }
-    const publicPath = new URL(request.url).pathname;
-    if (env.DB && publicPaths.includes(publicPath) && response.headers.get('Content-Type')?.startsWith('text/html')) {
+    const path = new URL(request.url).pathname;
+    if (env.DB && publicPaths.includes(path) && response.headers.get('Content-Type')?.startsWith('text/html')) {
       // Apply to every public HTML response, including booking forms and dynamic
       // testimonials/merchandise, without changing their dedicated image editors.
       try {
         const rows = await savedPhotos(atomicDatabaseForD1(env.DB), env.APP_ENV ?? '');
         const html = await response.clone().text();
-        response = new Response(applySitePhotos(html,publicPath,rows),{status:response.status,headers:response.headers});
+        response = new Response(applySitePhotos(html,path,rows),{status:response.status,headers:response.headers});
       } catch { /* Bundled originals remain readable during a storage outage. */ }
     }
-    const secured = secureResponse(response, request, { googleSignIn: new URL(request.url).pathname === '/guide/login' && response.status === 200,
-      nativeForm: (isBookingFormPath(new URL(request.url).pathname) || isRecommendationFormPath(new URL(request.url).pathname) || new URL(request.url).pathname.startsWith('/guide/photos/'))
+    const secured = secureResponse(response, request, { googleSignIn: path === '/guide/login' && response.status === 200,
+      nativeForm: (isBookingFormPath(path) || isRecommendationFormPath(path) || path.startsWith('/guide/photos/'))
       && response.headers.get('Content-Type')?.startsWith('text/html') === true });
-    const path = new URL(request.url).pathname;
     if (env.APP_ENV === 'live' && publicPaths.includes(path) && !isBookingFormPath(path) && !isRecommendationFormPath(path) && ['GET', 'HEAD'].includes(request.method) && secured.status === 200 && secured.headers.get('Content-Type')?.startsWith('text/html')) secured.headers.set('X-Robots-Tag', 'index, follow');
     if (env.APP_ENV === 'live' && ['/robots.txt', '/sitemap.xml'].includes(path) && ['GET', 'HEAD'].includes(request.method) && secured.status === 200) secured.headers.delete('X-Robots-Tag');
     return secured;

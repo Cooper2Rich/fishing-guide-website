@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isCalendarDate, serviceErrors } from '../src/domain/services.ts';
 import type { FishingSelection, Lake, SeasonalWindow, ServiceSelection, Species } from '../src/domain/services.ts';
-import { calculateQuote, createApprovalQuote, createPriceVersion, createRequestQuote, INITIAL_PRICES } from '../src/domain/quotes.ts';
-import type { PriceVersion, RateKey } from '../src/domain/quotes.ts';
-import { normalizePhone, RECOMMENDATION_LAKES, validateBooking, validateRecommendation } from '../src/domain/validation.ts';
+import { calculateQuote, createRequestQuote, INITIAL_PRICES } from '../src/domain/quotes.ts';
+import type { RateKey } from '../src/domain/quotes.ts';
+import { normalizePhone, validateBooking } from '../src/domain/validation.ts';
 
 // Test-only readiness fixtures, not published season dates or actual service configuration.
 const date = '2028-03-10';
@@ -91,25 +91,6 @@ test('malformed selections, other waters and all party bounds fail before pricin
     const selection = { ...bass, partySize } as ServiceSelection;
     assert.throws(() => calculateQuote(selection, INITIAL_PRICES));
   }
-});
-
-test('bass is the default and personal gear notes remain optional with corrections preserved', () => {
-  for (const species of [undefined, '', '  ']) {
-    const validated = validateBooking({ ...fields, species, equipment: 'personal' }, validationContext);
-    assert.ok(validated.ok);
-    assert.equal(validated.inputs.species, 'bass');
-    assert.equal(validated.value.equipment, 'personal');
-    assert.equal(validated.value.equipmentNotes, '');
-  }
-  const correction = validateBooking({ ...fields, partySize: '5', equipment: 'personal', equipmentNotes: ' My rods\r\nPlease call ', notes: ' keep this ' }, validationContext);
-  assert.ok(!correction.ok);
-  assert.equal(correction.inputs.partySize, '5');
-  assert.equal(correction.inputs.equipmentNotes, 'My rods\nPlease call');
-  assert.equal(correction.inputs.notes, 'keep this');
-  assert.equal(correction.inputs.lake, 'lake-athens');
-  assert.equal(correction.inputs.phone, '+19035550123');
-  assert.equal(correction.inputs.email, 'Guest@example.com');
-  assert.ok(!('value' in correction));
 });
 
 test('electronics needs contact/date only, stays $200, and cannot import a fishing surcharge', () => {
@@ -206,98 +187,4 @@ test('contact and note boundaries accept exact limits and reject limit+1 retaini
     assert.ok(!invalid.ok);
     assert.ok(invalid.errors[String(key)]);
   }
-});
-
-test('recommendations keep all 41 source choices, optional phone, and no package or payment meaning', () => {
-  assert.equal(RECOMMENDATION_LAKES.length, 41);
-  assert.equal(new Set(RECOMMENDATION_LAKES).size, 41);
-  for (const water of [...RECOMMENDATION_LAKES, 'other']) {
-    const validated = validateRecommendation({ name: 'Guest', email: 'guest@example.com', water, otherWater: water === 'other' ? 'Example lake, Example Texas town' : '' });
-    assert.ok(validated.ok);
-    assert.equal(validated.value.contact.phone, '');
-    assert.equal(validated.value.kind, 'recommendation');
-    assert.ok(!('selection' in validated.value));
-  }
-  for (const overrides of [{ phone: '+1' }, { water: 'not listed' }, { water: 'other', otherWater: '' },
-    { water: 'other', otherWater: 'x'.repeat(121) }, { name: '' }, { email: 'bad' },
-    { date }, { duration: 'half-day' }, { partySize: '4' }, { price: '30000' }, { deposit: '7500' }]) {
-    assert.ok(!validateRecommendation({ name: 'Guest', email: 'guest@example.com', water: 'Lake Athens', ...overrides }).ok);
-  }
-  const valid = validateRecommendation({ name: 'Guest', email: 'guest@example.com', water: 'other', otherWater: 'x'.repeat(120), phone: '+44 20 7946 0958' });
-  assert.ok(valid.ok);
-  assert.equal(valid.value.contact.phone, '+442079460958');
-});
-
-test('rate versions reject fractions, negatives, unsafe integers, overflow and every under-deposit base', () => {
-  const draft = () => ({ base: { ...INITIAL_PRICES.rates.base }, extraOne: 7500, extraTwo: 20000 });
-  for (const key of Object.keys(INITIAL_PRICES.rates.base) as RateKey[]) {
-    for (const amount of [7499, -1, 30000.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-      const rates = draft(); rates.base[key] = amount;
-      assert.throws(() => createPriceVersion('bad', rates), RangeError, `${key}: ${amount}`);
-    }
-  }
-  for (const key of ['extraOne', 'extraTwo'] as const) {
-    for (const amount of [-1, 0.1, Infinity, Number.MAX_SAFE_INTEGER]) {
-      const rates = draft(); rates[key] = amount;
-      assert.throws(() => createPriceVersion('bad', rates), RangeError);
-    }
-  }
-  const minimum = draft();
-  for (const key of Object.keys(minimum.base) as RateKey[]) minimum.base[key] = 7500;
-  minimum.extraOne = minimum.extraTwo = 0;
-  const atFloor = calculateQuote(bass, createPriceVersion('floor', minimum));
-  assert.equal(atFloor.totalCents, 7500);
-  assert.equal(atFloor.balanceCents, 0);
-  assert.throws(() => createPriceVersion('', draft()));
-  assert.throws(() => createPriceVersion('x'.repeat(101), draft()));
-  assert.throws(() => calculateQuote(bass, { ...INITIAL_PRICES, currency: 'EUR' } as unknown as PriceVersion));
-});
-
-test('request and approval snapshots retain exact rates after version changes and runtime input mutation', () => {
-  const rates = { base: { ...INITIAL_PRICES.rates.base }, extraOne: 7500, extraTwo: 20000 };
-  const v1 = createPriceVersion('v1', rates);
-  const selection = { ...bass, partySize: 3 as const };
-  const accepted = createRequestQuote('request-1', 1, selection, v1, 'v1', { date });
-  assert.ok(accepted.ok);
-  const request = accepted.quote;
-  rates.base.bassHalf = 99999;
-  rates.extraOne = 12345;
-  Object.assign(selection, { partySize: 1, lake: 'cedar-creek' });
-  assert.equal(request.breakdown.totalCents, 37500);
-  assert.equal(request.breakdown.selection.kind === 'fishing' && request.breakdown.selection.partySize, 3);
-  assert.equal(request.breakdown.priceVersion.rates.base.bassHalf, 30000);
-  const v2 = createPriceVersion('v2', { base: { ...v1.rates.base, bassHalf: 40000 }, extraOne: 8000, extraTwo: 21000 });
-  const approval = createApprovalQuote(request, 1, { ...bass, partySize: 3 }, v2, { date: '2028-03-11' });
-  assert.equal(approval.breakdown.totalCents, 48000);
-  assert.equal(approval.breakdown.surchargeCents, 8000);
-  assert.equal(approval.originalRequest.breakdown.totalCents, 37500);
-  assert.equal(approval.originalRequest.breakdown.priceVersion.id, 'v1');
-  assert.equal(approval.breakdown.priceVersion.id, 'v2');
-  assert.notEqual(approval.originalRequest, request);
-  for (const target of [v1, v1.rates, v1.rates.base, request, request.breakdown, request.breakdown.selection, request.breakdown.priceVersion.rates.base,
-    approval, approval.originalRequest.breakdown, approval.breakdown.priceVersion.rates.base]) {
-    assert.ok(Object.isFrozen(target));
-    assert.throws(() => Object.assign(target, { forged: true }), TypeError);
-  }
-  const second = createApprovalQuote(request, 2, bass, INITIAL_PRICES, { date });
-  assert.equal(second.revision, 2);
-  assert.equal(approval.revision, 1);
-  assert.equal(request.preferredDate, date);
-});
-
-test('stale display exposes a revised breakdown without creating or replacing a request quote', () => {
-  const stale = createRequestQuote('request-2', 1, bass, INITIAL_PRICES, 'old-version', { date });
-  assert.ok(!stale.ok);
-  assert.equal(stale.error, 'stale-rates');
-  assert.equal(stale.revisedBreakdown.totalCents, 30000);
-  assert.ok(!('quote' in stale));
-  assert.ok(Object.isFrozen(stale.revisedBreakdown));
-  const reviewed = createRequestQuote('request-2', 1, bass, INITIAL_PRICES, INITIAL_PRICES.id, { date });
-  assert.ok(reviewed.ok);
-  for (const revision of [0, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-    assert.throws(() => createRequestQuote('request-2', revision, bass, INITIAL_PRICES, INITIAL_PRICES.id, { date }));
-    assert.throws(() => createApprovalQuote(reviewed.quote, revision, bass, INITIAL_PRICES, { date }));
-  }
-  assert.throws(() => createRequestQuote('', 1, bass, INITIAL_PRICES, INITIAL_PRICES.id, { date }));
-  assert.throws(() => createApprovalQuote(reviewed.quote, 1, { ...bass, species: 'crappie' }, INITIAL_PRICES, { date }));
 });

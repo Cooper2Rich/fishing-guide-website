@@ -72,11 +72,6 @@ export async function requireTyson(request: Request, env: RuntimeEnv, csrf = '',
   if (actor.role !== 'tyson') throw new StaffAuthError(403);
   return actor;
 }
-export async function requireRecent(request: Request, env: RuntimeEnv, csrf = '', deps: AuthDependencies = {}): Promise<StaffActor> {
-  const actor = await requireAdmin(request, env, csrf, deps);
-  if ((deps.now ?? Date.now()) - actor.authenticatedAt >= RECENT_AGE) throw new StaffAuthError(428);
-  return actor;
-}
 
 export async function loginChallenge(request: Request, db: AtomicDatabase, now: number) {
   const cookie = randomToken(); const nonce = randomToken(); const csrf = randomToken();
@@ -124,10 +119,6 @@ export async function signIn(request: Request, env: RuntimeEnv, fields: Record<s
   return { token, csrf: sessionCsrf };
 }
 
-export async function signOut(actor: StaffActor, env: RuntimeEnv, deps: AuthDependencies = {}) {
-  const { db } = await staffSetup(env, deps);
-  await revokeSession(db, actor.id, actor.tokenHash, deps.now ?? Date.now());
-}
 async function revokeSession(db: AtomicDatabase, actorId: string, tokenHash: string, now: number) {
   const id = crypto.randomUUID();
   await db.batch([

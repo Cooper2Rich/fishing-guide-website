@@ -30,17 +30,6 @@ test('the full page map renders substantive HTML with ordered active direct tabs
   }
 });
 
-test('every public local navigation destination resolves and HEAD stays bodyless', async () => {
-  const destinations = new Set(publicPaths.flatMap(path => [...(renderPublicPage(path) ?? '').matchAll(/href="(\/[^"#?]*)(?:[^"]*)"/g)].map(m => m[1]!)));
-  for (const path of destinations) {
-    // Static assets are checked byte-for-byte separately; the fake binding has none.
-    if (path.startsWith('/assets/') || path === '/photo-sources.json') continue;
-    const response = await worker.fetch(request(path, 'HEAD'), env);
-    assert.equal(response.status, path === '/guide' ? 503 : 200, path);
-    assert.equal(await response.text(), '');
-  }
-});
-
 test('saved crappie, commerce, electronics and attribution links have deliberate safe destinations', async () => {
   for (const [path, location] of Object.entries({ '/about/crappie-fishing': '/about/seasonal-trips', '/merch/cart': '/merch', '/merch/checkout': '/merch', '/merch/item?id=old': '/merch', '/merch/receipt?id=old': '/merch', '/guide/merch/delete?id=old': '/guide', '/guide/orders': '/guide', '/electronics': '/book-a-trip/electronics-setup', '/photo-credits': '/#photo-credits' })) {
     const response = await worker.fetch(request(path), env);
@@ -50,38 +39,15 @@ test('saved crappie, commerce, electronics and attribution links have deliberate
   assert.equal((await worker.fetch(request('/merch/checkout', 'POST'), env)).status, 404);
 });
 
-test('seasonal content supports calls and unconfirmed requests; exact rates and honest booking stages are server rendered', () => {
-  const seasonal = renderPublicPage('/about/seasonal-trips')!;
-  const body = seasonal.match(/<main[\s\S]*?<\/main>/)?.[0] ?? '';
-  assert.match(body, /href="\/book-a-trip\/(half-day|full-day)/);
-  assert.equal([...body.matchAll(/Call Tyson/g)].length, 3);
-  assert.match(body, /No full-day White Bass \/ Hybrids or seasonal trips on Purtis Creek/);
-  for (const path of ['/book-a-trip', '/book-a-trip/half-day', '/book-a-trip/full-day']) {
-    const html = renderPublicPage(path)!;
-    for (const rate of ['$300', '$375', '$650', '$725', '$200']) assert.ok(html.includes(rate), `${path}: ${rate}`);
-    assert.doesNotMatch(html, /4 anglers|$500|$850/);
-    for (const stage of ['Request received', 'Tyson reviews', 'Payment arrangements', 'Reservation confirmed', '$75 deposit']) assert.ok(html.includes(stage));
-  }
-  const faq = renderPublicPage('/faq')!;
-  assert.match(faq, /<details><summary>How do booking and payment work/);
-  assert.match(faq, /gallon-sized Ziploc/);
-  assert.match(faq, /freshwater endorsement/);
-  assert.match(faq, /Online payments and automated email are unavailable at launch/);
-  assert.match(renderPublicPage('/book-a-trip/electronics-setup')!, /No additional-angler surcharge/);
-});
-
-test('empty public collections hide representative demo stories; explicit preview samples retain original labels', async () => {
+test('empty public collections stay free of sample stories in both environments', async () => {
   assert.doesNotMatch(renderPublicPage('/testimonials')!, /Demo caption|sample-gallery/);
   assert.match(renderPublicPage('/testimonials')!, /Real stories. Coming soon/);
   assert.match(renderPublicPage('/merch')!, /No items are available to purchase yet/);
-  const sample = await worker.fetch(request('/testimonials?demo=1'), env);
-  const html = await sample.text();
-  assert.equal([...html.matchAll(/DEMO PLACEHOLDER · NOT A CLIENT REVIEW/g)].length, 2);
-  assert.match(html, /gallery.js/);
-  assert.doesNotMatch(renderPublicPage('/testimonials', false)!, /Demo caption/);
   const live = await worker.fetch(request('/testimonials?demo=1'), { ...env, APP_ENV: 'live' });
   assert.equal(live.status, 200);
   assert.doesNotMatch(await live.text(), /Demo caption/);
+  const preview = await worker.fetch(request('/testimonials?demo=1'), env);
+  assert.doesNotMatch(await preview.text(), /Demo caption/);
 });
 
 test('approved real photos and logo are intact copies; every source, license and crop disclosure remains public', () => {

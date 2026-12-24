@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { applySqliteMigrations, sqliteDatabase } from '../scripts/sqlite.ts';
-import { Repositories } from '../src/storage/repositories.ts';
+import { FixtureRecords } from './record-fixture.ts';
 
 export function fixture(path = ':memory:') {
   const db = new DatabaseSync(path);
@@ -10,5 +10,5 @@ export function fixture(path = ':memory:') {
   const mark = db.prepare('INSERT INTO fixture_migrations(name) VALUES (?)');
   applySqliteMigrations(db, name => Boolean(applied.get(name)), name => { mark.run(name); });
   const port = sqliteDatabase(db);
-  return { db, port, repositories: new Repositories(port), close: () => db.close() };
+  return { db, port, repositories: new FixtureRecords(port), close: () => db.close() };
 }

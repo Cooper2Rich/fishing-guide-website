@@ -1,8 +1,7 @@
 import { intakeCapacityAvailable } from './booking-store.ts';
-import { managedIntakeSecret } from './intake-security.ts';
+import { openIntake } from './intake-security.ts';
 import type { RuntimeEnv } from './env.ts';
 import type { AtomicDatabase } from './storage/repositories.ts';
-import { atomicDatabaseForD1 } from './storage/repositories.ts';
 import { privateIpHourDigest } from './storage/capacity.ts';
 import { boundedFields, intakeBrowser } from './intake-http.ts';
 import { validateRecommendation } from './domain/validation.ts';
@@ -21,14 +20,10 @@ export async function recommendationRoute(request: Request, env: RuntimeEnv, dbP
   const url = new URL(request.url); const path = url.pathname;
   if (path !== RECOMMENDATION_PATH && path !== RECEIPT) return null;
   if (!['GET', 'HEAD', 'POST'].includes(request.method) || path === RECEIPT && request.method === 'POST') return html('Method unavailable.', 405, { Allow: path === RECEIPT ? 'GET, HEAD' : 'GET, HEAD, POST' });
-  let secret = env.INTAKE_SECRET;
-  if (!secret && env.MANAGED_INTAKE_ENABLED === 'true' && (dbPort || env.DB)) {
-    try { secret = await managedIntakeSecret(dbPort ?? atomicDatabaseForD1(env.DB!), env.APP_ENV ?? '', now); } catch { secret = undefined; }
-  }
-  if (!secret || !/^[a-f0-9]{64,128}$/.test(secret) || !dbPort && !env.DB) return path === RECEIPT
+  const { db, secret } = await openIntake(env, dbPort, now);
+  if (!secret || !db) return path === RECEIPT
     ? fallback('This private receipt is unavailable in this browser. Call Tyson with your saved reference.', 404)
     : html(recommendationForm({}, {}, '', 'Online recommendations are unavailable. Please call Tyson at (903) 286-3878.', false), request.method === 'POST' ? 503 : 200);
-  const db = dbPort ?? atomicDatabaseForD1(env.DB!);
   const browser = intakeBrowser(request, secret);
   if (path === RECEIPT) {
     const reference = url.searchParams.get('reference') ?? '';

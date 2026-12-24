@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
-import { Repositories } from '../src/storage/repositories.ts';
+import { FixtureRecords } from './record-fixture.ts';
 import type { ApprovalInput } from '../src/approval.ts';
 import type { ApprovalRow } from '../src/storage/records.ts';
 import { createApprovalQuote, INITIAL_PRICES } from '../src/domain/quotes.ts';
@@ -32,7 +32,7 @@ export async function setupCheckout(db: AtomicDatabase, patch: Partial<ApprovalI
     payment_status: 'unpaid', payment_intent: null, created: NOW / 1000, expires_at: nativeExpiry / 1000,
     url: 'https://checkout.stripe.com/c/pay/synthetic',
   };
-  const repo = new Repositories(db);
+  const repo = new FixtureRecords(db);
   await repo.insertQuote(approval.quote_id, id, quote, original.id, NOW);
   await repo.records('approvals').insert(approval);
   await db.batch([

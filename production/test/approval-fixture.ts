@@ -1,4 +1,4 @@
-import { Repositories } from '../src/storage/repositories.ts';
+import { FixtureRecords } from './record-fixture.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
 import { INITIAL_PRICES, createRequestQuote } from '../src/domain/quotes.ts';
 import { localBudgetSql } from '../scripts/local-intake-budget.ts';
@@ -15,7 +15,7 @@ export function approvalInput(patch:Partial<ApprovalInput>={}):ApprovalInput {
 export async function seedApproval(db:AtomicDatabase,ids=['REQUEST-A','REQUEST-B'],now=APPROVAL_NOW) {
  await db.prepare("INSERT INTO administrators(id,google_subject,role,created_at) VALUES('owner-fixture','synthetic-tyson','tyson',?) ON CONFLICT(id) DO NOTHING").bind(now).run();
  await db.prepare("INSERT INTO administrators(id,google_subject,role,created_at) VALUES('admin-fixture','synthetic-cooper','cooper',?) ON CONFLICT(id) DO NOTHING").bind(now).run();
- const r=new Repositories(db); await r.insertPriceVersion(INITIAL_PRICES,now,null);
+ const r=new FixtureRecords(db); await r.insertPriceVersion(INITIAL_PRICES,now,null);
  for(const id of ids) {
    const input=approvalInput();
    await db.prepare(`INSERT INTO inquiries(id,reference,intent_key,kind,name,email,phone,details_json,created_at,received_at,updated_at)

@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.ts';
 import type { RuntimeEnv } from '../src/env.ts';
-import { bookingRoute } from '../src/booking-http.ts';
-import { bookingFixture, NOW } from './booking-fixture.ts';
+import { bookingFixture } from './booking-fixture.ts';
 import { staffFixture, staffEnv, staffRequest } from './staff-fixture.ts';
 import { signIn, requireAdmin, LOGIN_COOKIE } from '../src/staff-auth.ts';
 import { workspaceRoute } from '../src/workspace-http.ts';
@@ -32,32 +31,6 @@ test('disabled HTTP webhooks and payment requests have zero outbound calls',asyn
   assert.equal(calls,0);
   assert.equal(f.db.prepare('SELECT count(*) n FROM provider_events').get()?.n,0);
   assert.equal(f.db.prepare('SELECT count(*) n FROM checkout_attempts').get()?.n,0);
-});
-
-test('unpaid native form persists with email disabled; scheduled work leaves its queued alert untouched',async t=>{
-  const f=bookingFixture();t.after(f.close);
-  const env={...base,INTAKE_SECRET:'c'.repeat(64)};
-  let calls=0;const original=globalThis.fetch;globalThis.fetch=async()=>{calls++;throw new Error('Outbound forbidden');};
-  t.after(()=>{globalThis.fetch=original;});
-  const get=await bookingRoute(new Request('https://preview.invalid/book-a-trip/half-day'),env,f.port,NOW);assert.ok(get);
-  const html=await get.text();assert.match(html,/Tyson checks requests daily/);
-  const fields=Object.fromEntries([...html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(m=>[m[1]!,m[2]!]));
-  const post=await bookingRoute(new Request('https://preview.invalid/book-a-trip/half-day',{method:'POST',headers:{
-    Origin:'https://preview.invalid',Cookie:get.headers.get('Set-Cookie')!.split(';')[0]!,
-    'Content-Type':'application/x-www-form-urlencoded','CF-Connecting-IP':'192.0.2.1'},body:new URLSearchParams({...fields,
-    kind:'fishing',species:'bass',lake:'discussion',duration:'half-day',partySize:'2',equipment:'provided',date:'2026-11-01',
-    name:'Synthetic request',email:'synthetic@example.invalid',phone:'9035550123',action:'submit'})}),env,f.port,NOW);
-  assert.equal(post?.status,303);assert.equal(f.count('inquiries'),1);assert.equal(f.count('quotes'),1);
-  assert.equal(f.count('calendar_allocations'),0);
-  assert.equal(f.db.prepare('SELECT business_state FROM inquiries').get()?.business_state,'requested');
-  const before=f.db.prepare('SELECT * FROM outbox').all();assert.equal(before.length,1);
-  f.db.exec("UPDATE recovery_control SET state='ready' WHERE singleton=1");
-  for(let phase=0;phase<6;phase++){
-    f.db.prepare('UPDATE scheduled_phase SET phase=? WHERE singleton=1').run((phase+5)%6);
-    await worker.scheduled({} as ScheduledController,{...env,DB:f.port as unknown as D1Database});
-    assert.equal(f.db.prepare('SELECT phase FROM scheduled_phase').get()?.phase,phase);
-  }
-  assert.deepEqual(f.db.prepare('SELECT * FROM outbox').all(),before);assert.equal(calls,0);
 });
 
 test('administrator sign-in works in live environment independently of disabled providers',async t=>{

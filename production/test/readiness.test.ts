@@ -79,15 +79,15 @@ test('public seasonal cards, form eligibility and customer estimates use current
   const f = await staffFixture(); t.after(f.close); f.db.exec(localBudgetSql(STAFF_NOW, 0));
   const env = { ...staffEnv, INTAKE_SECRET: 'c'.repeat(64) }; const path = '/book-a-trip/half-day';
   let readiness = await currentReadiness(f.port);
-  assert.match(renderPublicPage('/about/seasonal-trips', false, INITIAL_PRICES, readiness, STAFF_NOW)!.match(/<main[\s\S]*?<\/main>/)![0], /href="\/book-a-trip\/(?:half-day|full-day)/);
+  assert.match(renderPublicPage('/about/seasonal-trips', INITIAL_PRICES, readiness, STAFF_NOW)!.match(/<main[\s\S]*?<\/main>/)![0], /href="\/book-a-trip\/(?:half-day|full-day)/);
   assert.equal(await saveReadiness(f.port, 'owner-fixture', readinessEdit(seasonalDraft()), STAFF_NOW), 'saved'); readiness = await currentReadiness(f.port);
-  const publicHtml = renderPublicPage('/about/seasonal-trips', false, INITIAL_PRICES, readiness, STAFF_NOW)!;
+  const publicHtml = renderPublicPage('/about/seasonal-trips', INITIAL_PRICES, readiness, STAFF_NOW)!;
   assert.match(publicHtml, /id="white-bass-hybrids"/);
   assert.match(publicHtml, /Little moments\./);
   assert.match(publicHtml, /family-fishing.jpg/);
   assert.match(publicHtml, /seasonal-trip-card/);
   for (const path of ['/faq', '/book-a-trip/half-day', '/book-a-trip/full-day']) {
-    const content = renderPublicPage(path, false, INITIAL_PRICES, readiness, STAFF_NOW)!;
+    const content = renderPublicPage(path, INITIAL_PRICES, readiness, STAFF_NOW)!;
     assert.doesNotMatch(content, /Seasonal online requests stay unavailable|Seasonal windows and required equipment are not configured/);
     assert.match(content, /seasonal|Seasonal/);
   }
@@ -103,7 +103,7 @@ test('public seasonal cards, form eligibility and customer estimates use current
   const revised = await post(); assert.equal(revised.status, 409); const revisedHtml = await revised.text(); assert.match(revisedHtml, /Revised synthetic approach/); fields = hidden(revisedHtml);
   assert.equal((await post()).status, 303);
   const saved = JSON.parse(String(f.db.prepare('SELECT details_json FROM inquiries').get()?.details_json)); assert.equal(saved.seasonalReadiness.windows[0].approach, 'Revised synthetic approach');
-  const current = await currentReadiness(f.port); const expired = renderPublicPage('/about/seasonal-trips', false, INITIAL_PRICES, current, Date.UTC(2026, 10, 4, 12))!; assert.match(expired, /Season expired/);
+  const current = await currentReadiness(f.port); const expired = renderPublicPage('/about/seasonal-trips', INITIAL_PRICES, current, Date.UTC(2026, 10, 4, 12))!; assert.match(expired, /Season expired/);
 });
 
 test('seasonal closing race revalidates preserved form and rolls back intake; readiness read outages leave bass and electronics usable', async t => {

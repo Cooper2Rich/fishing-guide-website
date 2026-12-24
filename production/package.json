@@ -27,12 +27,12 @@
     "@cloudflare/workers-types": "5.20261104.1",
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.2",
-    "eslint": "10.13.0",
+    "eslint": "10.17.0",
     "fflate": "0.8.4",
     "miniflare": "5.20261217.1",
     "playwright-core": "1.66.1",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.71.2",
+    "typescript-eslint": "8.77.0",
     "wrangler": "4.177.0"
   },
   "dependencies": {

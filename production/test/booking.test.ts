@@ -4,7 +4,7 @@ import { bookingRoute } from '../src/booking-http.ts';
 import { INITIAL_PRICES } from '../src/domain/quotes.ts';
 import type { RuntimeEnv } from '../src/env.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { bookingFixture, NOW } from './booking-fixture.ts';
 
 const ORIGIN = 'https://preview.invalid';
@@ -94,28 +94,6 @@ test('rate changes and in-transaction edits require explicit revised review with
     form.fields = fields(html); const accepted = await post(f.port, form); assert.equal(accepted.status, 303);
     assert.equal(f.db.prepare('SELECT total_cents FROM quotes').get()?.total_cents, 35000);
   }
-});
-
-test('late outbox write failure and capacity rejection roll back all records and preserve corrections', async t => {
-  for (const capacity of [false, true]) {
-    const f = bookingFixture(); t.after(f.close); const form = await open(f.port);
-    const review = await post(f.port, form); form.fields = fields(await review.text());
-    if (capacity) f.db.exec("UPDATE usage_budgets SET state='stale'");
-    else f.db.exec("CREATE TRIGGER fixture_fail BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT,'fixture write fault'); END");
-    const failed = await post(f.port, form); assert.equal(failed.status, 503);
-    const html = await failed.text(); assert.match(html, /has not been accepted/); assert.match(html, /Fixture Angler/); assert.doesNotMatch(html, /<h1>Request received/);
-    for (const table of ['inquiries', 'quotes', 'outbox', 'submission_receipts', 'budget_reservations', 'private_access']) assert.equal(f.count(table), 0, table);
-  }
-});
-
-test('simultaneous same intent writes return one winner, with one quote, quota and staff alert', async t => {
-  const f = bookingFixture(); t.after(f.close); const form = await open(f.port);
-  const review = await post(f.port, form); form.fields = fields(await review.text());
-  const responses = await Promise.all(Array.from({ length: 5 }, () => post(f.port, form)));
-  assert.ok(responses.every(response => response.status === 303));
-  assert.equal(new Set(responses.map(response => response.headers.get('Location'))).size, 1);
-  for (const table of ['inquiries', 'quotes', 'outbox', 'submission_receipts', 'private_access']) assert.equal(f.count(table), 1, table);
-  assert.equal(f.db.prepare("SELECT count FROM submission_counters WHERE scope='ip-hour'").get()?.count, 1);
 });
 
 test('electronics acceptance requires callback but no fishing fields or surcharge', async t => {

@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync,readdirSync } from 'node:fs';
-import { fileURLToPath,URL } from 'node:url';
-import { getPlatformProxy,unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
+import { localD1 } from './d1-fixture.ts';
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import { seedApproval,approvalInput,APPROVAL_NOW as NOW } from './approval-fixture.ts';
 import { phoneFields } from './phone-fixture.ts';
@@ -10,9 +8,8 @@ import { savePhoneDraft,confirmPhone } from '../src/phone.ts';
 import { recordBalance,balanceSummary } from '../src/balance.ts';
 test('actual isolated D1 phone overlap race, atomic late audit rollback, duplicate receipt and partial offline collection race',async t=>{
  process.env.WRANGLER_SEND_METRICS='false';process.env.CLOUDFLARE_CF_FETCH_ENABLED='false';
- const platform=await getPlatformProxy<{DB:D1Database}>({configPath:fileURLToPath(new URL('../wrangler.jsonc',import.meta.url)),environment:'preview',persist:false,remoteBindings:false,envFiles:[]});t.after(platform.dispose);
- const db=platform.env.DB;const port=atomicDatabaseForD1(db);const directory=new URL('../migrations/',import.meta.url);
- for(const name of readdirSync(directory).filter(n=>n.endsWith('.sql')).sort())await db.batch(splitSqlQuery(readFileSync(new URL(name,directory),'utf8')).map(sql=>db.prepare(sql)));
+ const platform=await localD1(t);
+ const db=platform.env.DB;const port=atomicDatabaseForD1(db);
  await seedApproval(port,[]);const a=await savePhoneDraft(port,'admin-fixture',phoneFields(),NOW);const b=await savePhoneDraft(port,'owner-fixture',phoneFields(),NOW);
  const input=approvalInput({deadline:0});const races=await Promise.allSettled([confirmPhone(port,a,'owner-fixture',input,NOW),confirmPhone(port,b,'owner-fixture',approvalInput({deadline:0}),NOW),confirmPhone(port,a,'owner-fixture',input,NOW)]);
  assert.ok(races.some(r=>r.status==='rejected'));assert.equal((await db.prepare('SELECT count(*) n FROM approvals').first<{n:number}>())!.n,1);

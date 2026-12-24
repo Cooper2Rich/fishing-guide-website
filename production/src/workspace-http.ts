@@ -4,7 +4,7 @@ import type { RuntimeEnv } from './env.ts';
 import type { AuthDependencies } from './staff-auth.ts';
 import { requireAdmin, requireTyson, staffSetup, StaffAuthError } from './staff-auth.ts';
 import { boundedFields } from './intake-http.ts';
-import { Repositories } from './storage/repositories.ts';
+import { quoteHistory } from './storage/repositories.ts';
 import type { InquiryRow } from './storage/records.ts';
 import { detailBody, listBody, recordPath, workspacePage } from './workspace-view.ts';
 import { saveWorkspaceEdit, workspaceEdit, workspaceFilter, workspaceList, workspaceRecord } from './workspace-store.ts';
@@ -14,9 +14,7 @@ import { currentReadiness, readinessEdit, saveReadiness } from './readiness.ts';
 import { readinessBody } from './readiness-view.ts';
 import { calendarWorkspace } from './calendar-http.ts';
 import { customerAccessControls, customerAdminAction } from './customer-admin.ts';
-import { approvalControls, approvalRoute } from './approval-http.ts';
-import { Stripe, stripeConfig } from './stripe.ts';
-import { CheckoutLifecycle } from './checkout-lifecycle.ts';
+import { approvalControls, phoneConfirmationRoute } from './approval-http.ts';
 import { checkoutControls } from './checkout-admin.ts';
 import { paymentControls,unavailablePaymentDraft } from './payment-view.ts';
 import { phoneDraftRoute } from './phone-http.ts';
@@ -28,8 +26,7 @@ import { resumeMail } from './mail-status.ts';
 import { deletionJob } from './record-privacy.ts';
 import { privacyRoute, privacyControls, exportForm } from './privacy-http.ts';
 
-const areas: Record<string, string> = { '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
-export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}, approvalStripe?: Stripe): Promise<Response | null> {
+export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}): Promise<Response | null> {
   const url = new URL(request.url); const path = url.pathname;
   if (path !== '/guide' && !path.startsWith('/guide/')) return null;
   if (['/guide/login', '/guide/logout', '/guide/auth/google'].includes(path)) return null;
@@ -47,21 +44,21 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if(path==='/guide/status'){
       if(request.method==='POST'){
         try{if(fields.action==='resume-mail')await resumeMail(db,actor,fields,deps.now??Date.now());else await reviewCapacity(db,actor,fields,deps.now??Date.now());return new Response(null,{status:303,headers:{Location:'/guide/status'}});}
-        catch{return page('Service status','<p role="alert">Circuit review was not accepted. Reload fresh trusted usage and provider status before retrying.</p>'+await serviceStatus(db,env,actor.csrf,deps.now??Date.now()),409);}
+        catch{return page('Service status','<p role="alert">Circuit review was not accepted. Reload fresh trusted usage and provider status before retrying.</p>'+await serviceStatus(db,actor.csrf,deps.now??Date.now()),409);}
       }
       if(!['GET','HEAD'].includes(request.method))return page('Service status','<p>Use the mail review form.</p>',405);
-      return page('Service status',await serviceStatus(db,env,actor.csrf,deps.now??Date.now()));
+      return page('Service status',await serviceStatus(db,actor.csrf,deps.now??Date.now()));
     }
     const moneyAction=/^\/guide\/requests\/([^/]+)\/changes\/resolve(?:\/(review|progress))?$/.exec(path);
     if(moneyAction){
-      if((fields.action==='refund' && moneyAction[2]!=='review'||moneyAction[2]==='progress') && !(approvalStripe?.config ?? stripeConfig(env)))return page('Online refund unavailable','<p>No provider refund was requested. Existing payment and refund states require manual reconciliation. Call Tyson at (903) 286-3878.</p>',503);
-      return await changeMoneyRoute(request,db,approvalStripe??new Stripe(stripeConfig(env)),actor,decodeURIComponent(moneyAction[1]!),fields,deps.now??Date.now(),moneyAction[2]??'',page,deps.now===undefined?Date.now:()=>deps.now!);
+      if (fields.action==='refund' && moneyAction[2]!=='review' || moneyAction[2]==='progress')return page('Online refund unavailable','<p>No provider refund was requested. Existing payment and refund states require manual reconciliation. Call Tyson at (903) 286-3878.</p>',503);
+      return await changeMoneyRoute(request,db,actor,decodeURIComponent(moneyAction[1]!),fields,deps.now??Date.now(),moneyAction[2]??'',page);
     }
     const changeAction=/^\/guide\/requests\/([^/]+)\/changes(\/personal)?$/.exec(path);
     if(changeAction){const id=decodeURIComponent(changeAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await staffChangeRoute(request,db,actor,id,fields,deps.now??Date.now(),page,Boolean(changeAction[2]),await changeMoneyControls(db,id,actor));}
     if(path==='/guide/phone')return await phoneDraftRoute(request,db,actor,fields,deps.now??Date.now(),page);
     const phoneAction=/^\/guide\/requests\/([^/]+)\/phone-confirm$/.exec(path);
-    if(phoneAction){const id=decodeURIComponent(phoneAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await approvalRoute(request,db,env,actor,id,fields,deps.now??Date.now(),page,approvalStripe,deps.now===undefined?Date.now:()=>deps.now!,true);}
+    if(phoneAction){const id=decodeURIComponent(phoneAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await phoneConfirmationRoute(request,db,actor,id,fields,deps.now??Date.now(),page);}
     const balanceAction=/^\/guide\/requests\/([^/]+)\/balance$/.exec(path);
     if(balanceAction) {
       const id=decodeURIComponent(balanceAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');
@@ -75,18 +72,14 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
       try{return page('Direct balance collection',await paymentControls(db,id,actor.csrf,fields,error),status);}
       catch{return page('Direct balance collection',unavailablePaymentDraft(fields,error),503);}
     }
-    const checkoutAction = /^\/guide\/requests\/([^/]+)\/checkout$/.exec(path);
-    if (checkoutAction) {
-      if(!(approvalStripe?.config ?? stripeConfig(env)))return page('Online payment unavailable','<p>No checkout was created. Call Tyson at (903) 286-3878 for arrangements.</p>',503);
-      if(request.method!=='POST') return page('Checkout reconciliation','<p>Use the checkout controls on the trip record.</p>',405);
-      const id=decodeURIComponent(checkoutAction[1]!); if(!id || id.length>100) throw new RangeError('Invalid reference.');
-      await new CheckoutLifecycle(db,approvalStripe??new Stripe(stripeConfig(env)),deps.now===undefined?Date.now:()=>deps.now!).run(id);
-      return new Response(null,{status:303,headers:{Location:recordPath(id)}});
+    if (/^\/guide\/requests\/[^/]+\/checkout$/.test(path)) {
+      return page('Online payment unavailable','<p>No checkout was created. Call Tyson at (903) 286-3878 for arrangements.</p>',503);
     }
     const approvalAction = /^\/guide\/requests\/([^/]+)\/approve$/.exec(path);
     if (approvalAction) {
       const id=decodeURIComponent(approvalAction[1]!); if(!id || id.length>100) throw new RangeError('Invalid reference.');
-      return await approvalRoute(request,db,env,actor,id,fields,deps.now??Date.now(),page,approvalStripe,deps.now===undefined?Date.now:()=>deps.now!);
+      if (actor.role !== 'tyson') throw new StaffAuthError(403);
+      return page('Online booking unavailable','<p>Unpaid request intake remains open. No checkout or deposit was created. Call Tyson at (903) 286-3878 for arrangements.</p>',503);
     }
     const accessAction = /^\/guide\/requests\/([^/]+)\/access$/.exec(path);
     if (accessAction) {
@@ -128,7 +121,6 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
       }
       return page('Trip prices', priceBody(prices, actor.csrf, fields, error), status);
     }
-    if (areas[path]) return page(areas[path]!, '<p><a href="/guide/services">Seasonal readiness</a></p><p>This workspace area is not available yet. No changes can be made here.</p><p><a href="/guide/requests">Return to Requests</a></p>');
     if (path === '/guide/requests' || path === '/guide/history') {
       const filter = workspaceFilter(url.searchParams, path === '/guide/history');
       return page(path === '/guide/history' ? 'History/Exports' : 'Requests', listBody(await workspaceList(db, filter), filter, path)+(path==='/guide/history'?exportForm(actor.csrf):''));
@@ -138,7 +130,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if (!id || id.length > 100) throw new RangeError('Invalid reference.');
     let row = await workspaceRecord(db, id); if (!row) return page('Record unavailable', '<p>Return to Requests or search History.</p>', 404);
     const cursor = workspaceFilter(url.searchParams).cursor;
-    const quotes = await new Repositories(db).quoteHistory(id, 25, cursor);
+    const quotes = await quoteHistory(db, id, 25, cursor);
     const linked = await db.prepare('SELECT * FROM inquiries WHERE source_recommendation_id = ? ORDER BY created_at DESC, id DESC LIMIT 26').bind(id).all<InquiryRow>();
     let error = ''; let status = 200;
     if (request.method === 'POST') {

@@ -2,21 +2,19 @@ import type { RuntimeEnv } from './env.ts';
 import type { AuthDependencies } from './staff-auth.ts';
 import { requireAdmin,readStaffCookie,CSRF_COOKIE,staffSetup,StaffAuthError } from './staff-auth.ts';
 import { boundedFields } from './intake-http.ts';
-import { atomicDatabaseForD1 } from './storage/repositories.ts';
 import { features,feature,merchId,saveFeature,refreshFeature } from './merchandise.ts';
-import { squarePolicy,squareReader } from './square.ts';
-import type { SquarePolicy,SquareReader } from './square.ts';
+import { squarePolicy } from './square.ts';
 import { merchPage,merchEditor } from './merchandise-view.ts';
 import { workspacePage } from './workspace-view.ts';
 
-export async function merchandiseRoute(request:Request,env:RuntimeEnv,deps:AuthDependencies={},ports?:{policy:SquarePolicy;reader:SquareReader}):Promise<Response|null> {
+export async function merchandiseRoute(request:Request,env:RuntimeEnv,deps:AuthDependencies={},policyOverride?:ReturnType<typeof squarePolicy>):Promise<Response|null> {
   const url=new URL(request.url);const path=url.pathname;if(path!=='/merch'&&path!=='/guide/featured'&&!path.startsWith('/guide/featured/'))return null;
-  const policy=ports?.policy??squarePolicy(env);const now=deps.now??Date.now();
   if(path==='/merch'){
     if(!['GET','HEAD'].includes(request.method))return new Response('Use GET or HEAD.',{status:405});
-    let rows:Awaited<ReturnType<typeof features>>=[];try{const db=deps.db??(env.DB?atomicDatabaseForD1(env.DB):null);if(db)rows=await features(db);}catch{ /* Intentional safe empty state. */ }
-    return new Response(merchPage(rows,policy,now),{headers:{'Content-Type':'text/html; charset=utf-8'}});
+    return new Response(merchPage(),{headers:{'Content-Type':'text/html; charset=utf-8'}});
   }
+  const policy = policyOverride ?? squarePolicy(env);
+  const now = deps.now ?? Date.now();
   try {
     // Authenticate the origin/cookie before reading the bounded form. Then check
     // the independent CSRF field again before every mutation.
@@ -27,7 +25,7 @@ export async function merchandiseRoute(request:Request,env:RuntimeEnv,deps:AuthD
       const removed=url.searchParams.get('removed')==='1';const one=selected?await feature(db,selected[1]!):null;
       const rows=selected?(one?[one]:[]):await features(db,removed,before?Number(before):undefined,cursor??undefined);
       const active=(await db.prepare('SELECT count(*) n FROM merch_features WHERE featured=1').first<{n:number}>())!.n;
-      return workspacePage('Featured merchandise',merchEditor(rows,actor.csrf,policy,fields,message,active,removed,now,selected?.[1]??''),actor,env,path,status);
+      return workspacePage('Featured merchandise',merchEditor(rows,actor.csrf,policy,fields,message,active,removed,selected?.[1]??''),actor,env,path,status);
     };
     if(['GET','HEAD'].includes(request.method))return page();
     if(request.method!=='POST')return new Response('Use the reference forms.',{status:405});
@@ -39,7 +37,7 @@ export async function merchandiseRoute(request:Request,env:RuntimeEnv,deps:AuthD
       let result:string;
       if(fields.action==='refresh'){
         if(Object.keys(fields).some(k=>!['csrf','operation','version','action'].includes(k))||!/^\d{1,9}$/.test(fields.version??''))throw new RangeError('Use the refresh form.');
-        result=await refreshFeature(db,actor.id,id,Number(fields.version),fields.operation??'',policy,ports?.reader??squareReader(env),now);
+        result=await refreshFeature(db,actor.id,id,Number(fields.version),fields.operation??'');
       }else result=await saveFeature(db,actor.id,id,fields,policy,now);
       return page({},`Reference operation: ${result}. Review current references and refresh status.`,['saved','refreshed'].includes(result)?200:409);
     }catch(error){if(error instanceof StaffAuthError)throw error;return page(fields,error instanceof RangeError?error.message:'Operation could not be verified. Review current versions, provider configuration and fresh capacity before a new operation; no success is claimed.',error instanceof RangeError?400:503);}

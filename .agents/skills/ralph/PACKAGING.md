@@ -5,7 +5,7 @@ This directory preserves the six files supplied by the human from their existing
 All six canonical files match the SHA256 values supplied by the human. Transport HTML escaping was removed; the original executable validator is preserved without a wrapper. From the repository root:
 
 ```bash
-python3 .agents/skills/ralph/scripts/prd.py .codex/ralph/prd.json
+node .agents/skills/ralph/scripts/prd.ts .codex/ralph/prd.json
 ```
 
 All repository downloads, installs, implementation, builds, tests, and browser work must run in the Codex cloud workspace. Never use laptop tools. Use the existing isolated checkout; do not create a worktree unless explicitly requested. Read `.codex/ralph/prd.json` and the relevant entries of `progress.txt` before resuming. At packaging, accepted state is 24/30 and US-024 is next. Reconcile current state before future dispatch; do not infer acceptance from this note. Environment setup does not start implementation.

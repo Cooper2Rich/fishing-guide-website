@@ -1,5 +1,5 @@
 import { INITIAL_PRICES } from '../src/domain/quotes.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { fixture } from './sqlite-fixture.ts';
 
 export const NOW = Date.UTC(2026, 9, 19, 12);

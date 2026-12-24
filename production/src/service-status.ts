@@ -2,12 +2,11 @@ import { currentStaffSql, staffBindings } from './record-privacy.ts';
 import type { AtomicDatabase } from './storage/repositories.ts';
 import type { BudgetRow } from './storage/records.ts';
 import type { StaffActor } from './staff-auth.ts';
-import type { RuntimeEnv } from './env.ts';
 import { capacityStatus } from './storage/capacity.ts';
 import { escapeWorkspace as e, recordPath } from './workspace-view.ts';
 import { backupBody } from './backup-view.ts';
 import { mailStatus } from './mail-status.ts';
-import { digest } from './stripe.ts';
+import { hashToken as digest } from './staff-auth.ts';
 
 type Usage=BudgetRow & {circuit_paused:number|null;circuit_version:number|null};
 const impacts=(r:BudgetRow['resource'])=>r==='r2-class-b'?'No new-work media reads; existing photo responses use protected capacity':r.startsWith('r2-')?'New photo uploads':r==='resend'?'New inquiries and approvals requiring email reservations':'New inquiries, uploads and approvals';
@@ -24,7 +23,7 @@ export const OWNER_GATES=[
  ['Migration inventory, account register, recovery instructions and launch sign-off','Implementer + Tyson/business','Preserve demo; separate preview','US-027/029 review before explicit public cutover'],
 ] as const;
 
-export async function serviceStatus(db:AtomicDatabase,env:RuntimeEnv,csrf:string,now:number):Promise<string>{
+export async function serviceStatus(db:AtomicDatabase,csrf:string,now:number):Promise<string>{
  const rows=(await db.prepare(`SELECT b.*,c.paused circuit_paused,c.version circuit_version FROM usage_budgets b LEFT JOIN operational_circuits c ON c.budget_id=b.id ORDER BY b.id LIMIT 100`).all<Usage>()).results;
  const eventExceptions=(await db.prepare("SELECT state,exception_code FROM provider_events WHERE state='failed' ORDER BY received_at,id LIMIT 25").all<{inquiry_id?:string;state:string;exception_code:string|null}>()).results;
  const lifecycleExceptions=(await db.prepare("SELECT inquiry_id,exception_code FROM checkout_lifecycles WHERE exception_code IS NOT NULL ORDER BY updated_at,approval_id LIMIT 25").all<{inquiry_id:string;exception_code:string}>()).results;
@@ -40,7 +39,7 @@ export async function serviceStatus(db:AtomicDatabase,env:RuntimeEnv,csrf:string
  <p>For unknown money, retain holds, history, original provider identifiers and idempotency keys. Reconcile the original Stripe receipt/session from the trip before any replacement checkout, refund or release. Signed provider inboxes remain enabled during admission pauses. Never clear an exception to manufacture capacity.</p>
  <h2>Exact capacity recovery</h2><ol><li>Pause the affected budget's new work above. Check the original provider dashboard/outage and all preview or other account usage.</li><li>After quota reset or provider recovery, ingest a fresh trusted account-wide measurement with its original version through the server-only Capacity measurement integration. Preserve reserved units and backup headroom. This page cannot enter guessed usage or zero counters.</li><li>Reload this page and explicitly re-enable the affected circuit. The server repeats authentication, circuit and measurement versions, freshness and thresholds atomically with an audit receipt. A stale review fails closed. Reconcile outstanding operations individually; never release a reservation merely because its timer elapsed.</li></ol>
  <p>No automatic upgrade, paid overage or live activation is available. App counters cannot limit out-of-band account usage. Free-limit exhaustion can interrupt existing work. Native account/CPU/traffic proof remains US-028; local synthetic measurements are not a spending cap or proof of free-plan fit.</p>
- ${await mailStatus(db,env,csrf)}${await backupBody(db,now)}
+ ${await mailStatus(db,csrf)}${await backupBody(db,now)}
  <h2>Remaining owner launch gates</h2><p>All ten categories remain owner verification gates. Configuration presence and synthetic tests do not attest real identity, provider or launch readiness.</p>${OWNER_GATES.map(([gate,owner,safe,next])=>`<section><h3>${e(gate)}</h3><p>Owner: ${e(owner)}. Safe behavior: ${e(safe)}. Next: ${e(next)}.</p></section>`).join('')}`;
 }
 

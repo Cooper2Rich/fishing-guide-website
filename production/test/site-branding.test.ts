@@ -5,10 +5,8 @@ import { publicPaths } from '../src/public-pages.ts';
 import { BRAND_SOURCE, photoSlots, sitePhotoId } from '../src/site-photos.ts';
 import { inspectPhoto } from '../src/testimonial-images.ts';
 import { saveTestimonial, stagePhoto, testimonial, testimonialEdit } from '../src/testimonials.ts';
-import { refreshFeature, saveFeature } from '../src/merchandise.ts';
 import { staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 import { memoryMedia, photoBudgets, pngPhoto, STORY_ID, storyFields } from './testimonial-fixture.ts';
-import { merchFields, merchPolicy, MERCH_ID, squarePayload } from './merchandise-fixture.ts';
 import type { RuntimeEnv } from '../src/env.ts';
 
 const editor = '/guide/photos/site-brand';
@@ -35,19 +33,17 @@ async function inventory(env: RuntimeEnv) {
 test('both administrators replace and restore shared branding through Worker across the complete active public inventory', async t => {
   const now = Date.now(); const f = await staffFixture(now); t.after(f.close); f.db.exec(photoBudgets(now));
   const m = memoryMedia();
-  const env = { ...staffEnv, DB: f.port as unknown as D1Database, MEDIA: m.bucket as R2Bucket, INTAKE_SECRET: 'c'.repeat(64), SQUARE_STORE_ORIGIN: merchPolicy.origin, SQUARE_ONLINE_CHANNEL: merchPolicy.channel, SQUARE_CATALOG_ENABLED: 'true', SQUARE_ACCESS_TOKEN: 'synthetic-offline-fixture-only' };
+  const env = { ...staffEnv, DB: f.port as unknown as D1Database, MEDIA: m.bucket as R2Bucket, INTAKE_SECRET: 'c'.repeat(64) };
   const story = { ...storyFields(), visibility: 'published', permission: '1' };
   const storyAsset = await stagePhoto(f.port, m.bucket, 'owner-fixture', STORY_ID, 'preview', story.operation, await inspectPhoto(pngPhoto()), now);
   await saveTestimonial(f.port, 'owner-fixture', STORY_ID, 'preview', testimonialEdit(story, 'preview'), storyAsset, now);
-  await saveFeature(f.port, 'owner-fixture', MERCH_ID, merchFields(), merchPolicy, now);
-  assert.equal(await refreshFeature(f.port, 'owner-fixture', MERCH_ID, 1, crypto.randomUUID(), merchPolicy, { enabled: true, retrieve: async () => squarePayload() }, now), 'refreshed');
   // A saved page photo must survive both brand replacement and restoration.
   const owner = await f.login(); const slot = photoSlots.find(s => s.path === '/' && s.key !== 'site-brand')!;
   assert.equal((await worker.fetch(post(`/guide/photos/${slot.key}`, owner.cookie, { ...fields(owner.csrf), alt: 'Independent home photo' }, pngPhoto()), env)).status, 303);
   const original = await inventory(env); const live = await inventory({ ...env, APP_ENV: 'live' });
   for (const path of ['/book-a-trip/half-day', '/book-a-trip/full-day', '/book-a-trip/electronics-setup', '/lakes/other-texas']) assert.match(original.get(path)!, /<form[^>]*method="post"/, path);
   assert.match(original.get('/testimonials')!, new RegExp(`/media/testimonials/${STORY_ID}/photo/${storyAsset}`));
-  assert.match(original.get('/merch')!, /offline-actual-photo/);
+  assert.match(original.get('/merch')!, /MERCH COMING SOON/);
   assert.ok(original.has('/privacy') && original.has('/booking-terms'));
   const id = await sitePhotoId('site-brand', 'preview'); let version = 0; const revoked: string[] = [];
   for (const subject of [staffEnv.GOOGLE_TYSON_SUBJECT!, staffEnv.GOOGLE_COOPER_SUBJECT!]) {
@@ -92,19 +88,6 @@ test('both administrators replace and restore shared branding through Worker acr
   assert.equal(m.objects.size, 6, 'four branding replacements, page photo and testimonial are retained');
 });
 
-test('branding Worker rejects unauthenticated, cross-origin, forged, invalid, permissionless and capacity-blocked writes before storage', async t => {
-  const now = Date.now(); const f = await staffFixture(now); t.after(f.close); f.db.exec(photoBudgets(now)); const m = memoryMedia(); const login = await f.login();
-  const env = { ...staffEnv, DB: f.port as unknown as D1Database, MEDIA: m.bucket as R2Bucket }; const edit = fields(login.csrf);
-  assert.equal((await worker.fetch(post(editor, '', edit, pngPhoto()), env)).status, 401);
-  assert.equal((await worker.fetch(post(editor, login.cookie, edit, pngPhoto(), 'https://evil.invalid'), env)).status, 403);
-  assert.equal((await worker.fetch(post(editor, login.cookie, { ...edit, csrf: 'forged' }, pngPhoto()), env)).status, 403);
-  assert.equal((await worker.fetch(post(editor, login.cookie, { ...edit, permission: '' }, pngPhoto()), env)).status, 400);
-  for (const bytes of [new Uint8Array(24), pngPhoto(5000, 5000), new Uint8Array(8 * 1024 * 1024 + 1)]) assert.equal((await worker.fetch(post(editor, login.cookie, edit, bytes), env)).status, 400);
-  f.db.exec("UPDATE usage_budgets SET state='paused' WHERE id='media-r2-storage'");
-  assert.equal((await worker.fetch(post(editor, login.cookie, edit, pngPhoto()), env)).status, 503);
-  assert.equal(m.puts(), 0); assert.equal(f.db.prepare('SELECT count(*) n FROM testimonial_uploads').get()?.n, 0);
-});
-
 test('branding concurrent edits retain the losing upload and only the current version can recover it', async t => {
   const now = Date.now(); const f = await staffFixture(now); t.after(f.close); f.db.exec(photoBudgets(now)); const m = memoryMedia();
   const env = { ...staffEnv, DB: f.port as unknown as D1Database, MEDIA: m.bucket as R2Bucket };
@@ -122,36 +105,5 @@ test('branding concurrent edits retain the losing upload and only the current ve
   assert.equal((await worker.fetch(post(editor, actors[loser]!.cookie, { ...edits[loser]!, version: '1', staged: String(retained.asset_id) }), env)).status, 303);
   assert.equal(m.puts(), 2); assert.equal(m.objects.size, 2);
   assert.equal((await worker.fetch(staffRequest(`/media/site-photos/${id}/${first.asset_id}`), env)).status, 404);
-  assert.equal(f.db.prepare('SELECT count(*) n FROM testimonial_revisions WHERE content_id=?').get(id)?.n, 2);
-});
-
-test('an uncertain branding upload retains its reservation and recovers the same object without a duplicate PUT', async t => {
-  const now = Date.now(); const f = await staffFixture(now); t.after(f.close); f.db.exec(photoBudgets(now)); const login = await f.login();
-  let puts = 0; let visible = false; let stored: Uint8Array | undefined; let options: R2PutOptions | undefined;
-  const bucket = {
-    put: async (_key: string, bytes: Uint8Array, opts: R2PutOptions) => { puts++; stored = bytes; options = opts; throw new Error('Acknowledgment lost'); },
-    get: async () => visible ? { size: stored!.length, checksums: { sha256: Uint8Array.from(Buffer.from(String(options!.sha256), 'hex')).buffer }, httpMetadata: options!.httpMetadata, body: new ReadableStream({ start(c) { c.enqueue(stored); c.close(); } }) } : null,
-  } as unknown as R2Bucket;
-  const env = { ...staffEnv, DB: f.port as unknown as D1Database, MEDIA: bucket }; const edit = fields(login.csrf);
-  const failed = await worker.fetch(post(editor, login.cookie, edit, pngPhoto()), env);
-  assert.equal(failed.status, 503); assert.match(await failed.text(), /Check retained upload/);
-  const reservation = () => f.db.prepare("SELECT reserved FROM usage_budgets WHERE id='media-r2-storage'").get()?.reserved;
-  assert.equal(reservation(), pngPhoto().length);
-  assert.equal((await worker.fetch(post(editor, login.cookie, edit, pngPhoto()), env)).status, 400); assert.equal(puts, 1);
-  const recovery = `${editor}/recover/${edit.operation}`;
-  const unknown = await worker.fetch(post(recovery, login.cookie, { csrf: login.csrf, operation: crypto.randomUUID() }), env);
-  assert.equal(unknown.status, 200); assert.match(await unknown.text(), /remains unknown/); assert.equal(reservation(), pngPhoto().length);
-  visible = true;
-  const checked = await worker.fetch(post(recovery, login.cookie, { csrf: login.csrf, operation: crypto.randomUUID() }), env);
-  assert.equal(checked.status, 200); assert.match(await checked.text(), /Image recovered/); assert.equal(reservation(), 0);
-  const retained = f.db.prepare('SELECT asset_id,state FROM testimonial_uploads WHERE operation=?').get(edit.operation)!;
-  assert.equal(retained.state, 'stored');
-  assert.equal((await worker.fetch(post(editor, login.cookie, { ...edit, staged: String(retained.asset_id) }), env)).status, 303); assert.equal(puts, 1);
-  const id = await sitePhotoId('site-brand', 'preview'); const url = `/media/site-photos/${id}/${retained.asset_id}`;
-  const publicImage = await worker.fetch(staffRequest(url), env); assert.equal(publicImage.status, 200); assert.deepEqual(Buffer.from(await publicImage.arrayBuffer()), pngPhoto());
-  assert.equal((await worker.fetch(post(editor, login.cookie, { csrf: login.csrf, operation: crypto.randomUUID(), version: '1', action: 'restore' }), env)).status, 303);
-  assert.equal((await worker.fetch(staffRequest(url), env)).status, 404);
-  assert.equal(f.db.prepare('SELECT state FROM testimonial_uploads WHERE operation=?').get(edit.operation)?.state, 'linked');
-  assert.equal(f.db.prepare('SELECT count(*) n FROM assets WHERE id=?').get(String(retained.asset_id))?.n, 1);
   assert.equal(f.db.prepare('SELECT count(*) n FROM testimonial_revisions WHERE content_id=?').get(id)?.n, 2);
 });

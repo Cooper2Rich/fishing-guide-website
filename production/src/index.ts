@@ -14,16 +14,6 @@ import type { Readiness } from './readiness.ts';
 import { currentPrices } from './prices.ts';
 import { atomicDatabaseForD1 } from './storage/repositories.ts';
 import type { PriceVersion } from './domain/quotes.ts';
-import { stripeWebhookRoute } from './stripe-webhook.ts';
-import { Approvals } from './approval.ts';
-import { Stripe, stripeConfig } from './stripe.ts';
-import { CheckoutLifecycle } from './checkout-lifecycle.ts';
-import { recoverDeposits } from './deposits.ts';
-import { recoverRefunds } from './change-money.ts';
-import { resendWebhookRoute } from './resend-webhook.ts';
-import { Resend, resendConfig } from './resend.ts';
-import { MailDelivery } from './mail-delivery.ts';
-import { scheduleReminder, releaseMailEnvelope } from './mail-schedule.ts';
 import { testimonialRoute } from './testimonial-http.ts';
 import { testimonials } from './testimonials.ts';
 import { testimonialGallery } from './testimonial-view.ts';
@@ -32,35 +22,29 @@ import { searchDiscovery } from './search-discovery.ts';
 import { sitePhotoRoute } from './site-photo-http.ts';
 import { applySitePhotos, savedPhotos } from './site-photos.ts';
 
+const routeHandlers = [sitePhotoRoute, merchandiseRoute, customerRoute, testimonialRoute, workspaceRoute, staffRoute, recommendationRoute, bookingRoute];
+
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
   const path = new URL(request.url).pathname;
   const discovery = searchDiscovery(request, env.APP_ENV);
   if (discovery) return discovery;
   if(env.DB && !['/guide/login','/guide/logout','/guide/auth/google','/guide/backups','/api/health'].includes(path) && (request.method!=='GET' && request.method!=='HEAD' || path==='/guide' || path.startsWith('/guide/') || path.startsWith('/private/') || ['/request-received','/recommendation-received'].includes(path)) && await recoveryPaused(atomicDatabaseForD1(env.DB))) return json({error:'isolated_recovery',message:'Recovery is isolated. Booking and payment actions are paused. Call Tyson at (903) 286-3878.'},503);
-  const resendWebhook = await resendWebhookRoute(request, env);
-  if (resendWebhook) return resendWebhook;
-  const stripeWebhook = await stripeWebhookRoute(request, env);
-  if (stripeWebhook) return stripeWebhook;
+  if (path === '/api/webhooks/resend') {
+    return request.method === 'POST' ? json({ error: 'unavailable' }, 503)
+      : json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+  }
+  if (path === '/api/stripe/webhook') {
+    return request.method === 'POST' ? json({ error: 'unavailable', message: 'Online payment is unavailable. Call Tyson at (903) 286-3878.' }, 503)
+      : json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+  }
   // Legacy public links carry no record data and retain their safe destinations.
   const legacy = ['GET', 'HEAD'].includes(request.method) ? publicRedirect(path) : undefined;
   if (legacy) return new Response(null, { status: 308, headers: { Location: legacy } });
-  const sitePhoto = await sitePhotoRoute(request, env);
-  if (sitePhoto) return sitePhoto;
-  const merchandise=await merchandiseRoute(request,env);
-  if(merchandise)return merchandise;
-  const customer = await customerRoute(request, env);
-  if (customer) return customer;
-  const photos = await testimonialRoute(request,env);
-  if (photos) return photos;
-  const workspace = await workspaceRoute(request, env);
-  if (workspace) return workspace;
-  const staff = await staffRoute(request, env);
-  if (staff) return staff;
-  const recommendation = await recommendationRoute(request, env);
-  if (recommendation) return recommendation;
-  const booking = await bookingRoute(request, env);
-  if (booking) return booking;
+  for (const handle of routeHandlers) {
+    const response = await handle(request, env);
+    if (response) return response;
+  }
   if (path === '/api/health') {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return json({ error: 'method_not_allowed', message: 'Use GET or HEAD.' }, 405, { Allow: 'GET, HEAD' });
@@ -83,7 +67,7 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
     try { if (env.DB && publicPricePaths.includes(path)) prices = await currentPrices(atomicDatabaseForD1(env.DB)); } catch { /* Static information and phone fallback remain readable. */ }
     let readiness: Readiness = { id: CLOSED_READINESS, entries: [] };
     try { if (env.DB && publicPricePaths.includes(path)) readiness = await currentReadiness(atomicDatabaseForD1(env.DB)); } catch { /* Seasonal fails closed. */ }
-    const page = renderPublicPage(path, env.APP_ENV === 'preview' && new URL(request.url).searchParams.get('demo') === '1', prices, readiness);
+    const page = renderPublicPage(path, prices, readiness);
     if (page) return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     const asset = await env.ASSETS.fetch(request);
     if (asset.status !== 404) return asset;
@@ -98,21 +82,7 @@ export default {
     try {
       // One indexed preflight selects the work before any provider call. No
       // empty maintenance phases consume the selected phase's statement envelope.
-      const now=Date.now();
-      const phase=await scheduledPlan(db,now);
-      if(!phase)return;
-      const mailConfig=resendConfig(env);
-      if(phase.reminder && mailConfig){await scheduleReminder(db,now);await new MailDelivery(db,new Resend(mailConfig),env.CUSTOMER_ACCESS_SECRET??'').run();return;}
-      const config=stripeConfig(env);const stripe=new Stripe(config);
-      if(phase.phase!==0 && phase.deposit && config){await recoverDeposits(db,now);return;}
-      switch(phase?.phase??0){
-        case 0: if(env.MEDIA)await dailyBackup(db,env.MEDIA,Date.now());break;
-        case 1: if(config)await recoverRefunds(db,stripe,Date.now());break;
-        case 2: if(config)await new CheckoutLifecycle(db,stripe).recover(1);break;
-        case 3: if(config)await new Approvals(db,stripe,env.CUSTOMER_ACCESS_SECRET??'').recover(Date.now(),1);break;
-        case 4: if(mailConfig){await scheduleReminder(db,Date.now());await releaseMailEnvelope(db);}break;
-        case 5: if(mailConfig){await new MailDelivery(db,new Resend(mailConfig),env.CUSTOMER_ACCESS_SECRET??'').run();await releaseMailEnvelope(db);}break;
-      }
+      if ((await scheduledPlan(db))?.phase === 0 && env.MEDIA) await dailyBackup(db,env.MEDIA,Date.now());
     } catch(error) {
       if(error instanceof ScheduledBudgetExhausted)return;
       // Durable states retain failures and unknown outcomes. Never log private data.
@@ -129,20 +99,19 @@ export default {
         : json({ error: 'internal_error', message: 'Something went wrong. Please try again or call Tyson at (903) 286-3878.' }, 500);
       // Never log the request, exception, credentials or private URL contents.
     }
-    const publicPath = new URL(request.url).pathname;
-    if (env.DB && publicPaths.includes(publicPath) && response.headers.get('Content-Type')?.startsWith('text/html')) {
+    const path = new URL(request.url).pathname;
+    if (env.DB && publicPaths.includes(path) && response.headers.get('Content-Type')?.startsWith('text/html')) {
       // Apply to every public HTML response, including booking forms and dynamic
       // testimonials/merchandise, without changing their dedicated image editors.
       try {
         const rows = await savedPhotos(atomicDatabaseForD1(env.DB), env.APP_ENV ?? '');
         const html = await response.clone().text();
-        response = new Response(applySitePhotos(html,publicPath,rows),{status:response.status,headers:response.headers});
+        response = new Response(applySitePhotos(html,path,rows),{status:response.status,headers:response.headers});
       } catch { /* Bundled originals remain readable during a storage outage. */ }
     }
-    const secured = secureResponse(response, request, { googleSignIn: new URL(request.url).pathname === '/guide/login' && response.status === 200,
-      nativeForm: (isBookingFormPath(new URL(request.url).pathname) || isRecommendationFormPath(new URL(request.url).pathname) || new URL(request.url).pathname.startsWith('/guide/photos/'))
+    const secured = secureResponse(response, request, { googleSignIn: path === '/guide/login' && response.status === 200,
+      nativeForm: (isBookingFormPath(path) || isRecommendationFormPath(path) || path.startsWith('/guide/photos/'))
       && response.headers.get('Content-Type')?.startsWith('text/html') === true });
-    const path = new URL(request.url).pathname;
     if (env.APP_ENV === 'live' && publicPaths.includes(path) && !isBookingFormPath(path) && !isRecommendationFormPath(path) && ['GET', 'HEAD'].includes(request.method) && secured.status === 200 && secured.headers.get('Content-Type')?.startsWith('text/html')) secured.headers.set('X-Robots-Tag', 'index, follow');
     if (env.APP_ENV === 'live' && ['/robots.txt', '/sitemap.xml'].includes(path) && ['GET', 'HEAD'].includes(request.method) && secured.status === 200) secured.headers.delete('X-Robots-Tag');
     return secured;

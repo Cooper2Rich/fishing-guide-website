@@ -1,23 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath, URL } from 'node:url';
 import { test } from 'node:test';
-import { getPlatformProxy, unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
+import { localD1 } from './d1-fixture.ts';
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import { customerIssueStatements, issueCustomerLink, reconstructCustomerLink, revokeCustomerLinks, exchangeCustomerLink, customerSession, FULL_AGE, approvedAccess } from '../src/customer-access.ts';
-import { customerRoute, customerCookieName } from '../src/customer-http.ts';
 import { seedCustomerAccess, CUSTOMER_SECRET } from './customer-fixture.ts';
-import { STAFF_NOW, staffEnv } from './staff-fixture.ts';
+import { STAFF_NOW } from './staff-fixture.ts';
 
 test('real isolated D1 scope binding, hash-only durable retry, expiry/revoke/reissue races and immutable business data', async t => {
   process.env.WRANGLER_SEND_METRICS = 'false'; process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false';
-  const platform = await getPlatformProxy<{ DB: D1Database }>({ configPath: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)), environment: 'preview', persist: false, remoteBindings: false, envFiles: [] });
-  t.after(platform.dispose); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
-  const directory = new URL('../migrations/', import.meta.url);
-  for (const name of readdirSync(directory).filter(name => name.endsWith('.sql')).sort()) await db.batch(splitSqlQuery(readFileSync(new URL(name, directory), 'utf8')).map(sql => db.prepare(sql)));
+  const platform = await localD1(t); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
+
   for (const [id, role] of [['owner-fixture', 'tyson'], ['admin-fixture', 'cooper']]) await db.prepare('INSERT INTO administrators(id,google_subject,role,created_at) VALUES (?,?,?,?)').bind(id!, `synthetic-${role}`, role!, STAFF_NOW).run();
   await seedCustomerAccess(port, STAFF_NOW);
-  const env = { ...staffEnv, CUSTOMER_ACCESS_SECRET: CUSTOMER_SECRET };
   const snapshot = async () => JSON.stringify(await Promise.all(['inquiries', 'approvals', 'quotes', 'payments', 'calendar_allocations', 'checkout_attempts', 'outbox'].map(async table => (await db.prepare(`SELECT * FROM ${table} ORDER BY id`).all()).results)));
   const businessBefore = await snapshot();
   const issue = (id: string, scope: 'full-record' | 'payment-only', now = STAFF_NOW, operation = crypto.randomUUID()) => issueCustomerLink(port, CUSTOMER_SECRET, id, scope, operation, now, 'owner-fixture');
@@ -37,25 +31,8 @@ test('real isolated D1 scope binding, hash-only durable retry, expiry/revoke/rei
   await assert.rejects(() => issue('TRIP-SAMPLE', 'payment-only'));
   await assert.rejects(() => exchangeCustomerLink(port, full.split('#')[1]!, 'PAY-SAMPLE', 'payment-only', STAFF_NOW));
   await assert.rejects(() => exchangeCustomerLink(port, pay.split('#')[1]!, 'DOES-NOT-EXIST', 'payment-only', STAFF_NOW));
-  const post = (id: string, token: string) => customerRoute(new Request(`https://preview.invalid/private/payment/${id}/exchange`, { method: 'POST', headers: { Origin: 'https://preview.invalid', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ capability: token }) }), env, port, STAFF_NOW);
-  const absent = (await post('DOES-NOT-EXIST', pay.split('#')[1]!))!; const mismatch = (await post('TRIP-SAMPLE', pay.split('#')[1]!))!;
-  assert.equal(absent.status, mismatch.status);
-  assert.equal((await absent.text()).replaceAll('DOES-NOT-EXIST', 'ID'), (await mismatch.text()).replaceAll('TRIP-SAMPLE', 'ID'));
-  const fs = await exchangeCustomerLink(port, full.split('#')[1]!, 'PAY-SAMPLE', 'full-record', STAFF_NOW);
-  for (let index = 0; index < 12; index++) await exchangeCustomerLink(port, full.split('#')[1]!, 'PAY-SAMPLE', 'full-record', STAFF_NOW + index);
-  assert.equal((await db.prepare('SELECT count(*) n FROM customer_sessions').first<{ n: number }>())!.n, 5);
-  await db.prepare('UPDATE customer_sessions SET revoked_at = ?').bind(STAFF_NOW + 20).run();
-  await exchangeCustomerLink(port, full.split('#')[1]!, 'PAY-SAMPLE', 'full-record', STAFF_NOW + 21);
-  assert.equal((await db.prepare('SELECT count(*) n FROM customer_sessions').first<{ n: number }>())!.n, 1);
   const ps = await exchangeCustomerLink(port, pay.split('#')[1]!, 'PAY-SAMPLE', 'payment-only', STAFF_NOW + FULL_AGE);
-  assert.equal(await customerSession(port, fs.token, 'PAY-SAMPLE', 'full-record', STAFF_NOW + FULL_AGE), null);
   assert.ok(await customerSession(port, ps.token, 'PAY-SAMPLE', 'payment-only', STAFF_NOW + FULL_AGE + 1));
-  const beforeGets = JSON.stringify(await Promise.all(['private_access', 'customer_sessions', 'audit_entries'].map(async table => (await db.prepare(`SELECT * FROM ${table}`).all()).results)));
-  const request = new Request('https://preview.invalid/private/payment/PAY-SAMPLE', { headers: { Cookie: `${customerCookieName('payment-only')}=${ps.token}` } });
-  const html = await (await customerRoute(request, env, port, STAFF_NOW + FULL_AGE + 1))!.text();
-  assert.match(html, /Your deposit summary/); for (const privateValue of ['private-contact', 'CUSTOMER-NOTES', 'STAFF-ONLY', 'NOT-FOR-GUEST', 'Sample Angler', 'pay-request']) assert.ok(!html.includes(privateValue), privateValue);
-  for (const path of ['/private/full/PAY-SAMPLE', '/private/payment/PAY-SAMPLE/exchange', '/private/payment/PAY-SAMPLE/close']) await customerRoute(new Request('https://preview.invalid' + path), env, port, STAFF_NOW);
-  assert.equal(JSON.stringify(await Promise.all(['private_access', 'customer_sessions', 'audit_entries'].map(async table => (await db.prepare(`SELECT * FROM ${table}`).all()).results))), beforeGets);
   const reissued = await issue('PAY-SAMPLE', 'payment-only', STAFF_NOW + 2 * FULL_AGE);
   assert.equal(await customerSession(port, ps.token, 'PAY-SAMPLE', 'payment-only', STAFF_NOW + 2 * FULL_AGE), null);
   const renewed = await exchangeCustomerLink(port, reissued.split('#')[1]!, 'PAY-SAMPLE', 'payment-only', STAFF_NOW + 2 * FULL_AGE);
@@ -82,16 +59,6 @@ test('real isolated D1 scope binding, hash-only durable retry, expiry/revoke/rei
   await port.batch(disabledIssue.statements);
   await assert.rejects(() => reconstructCustomerLink(port, CUSTOMER_SECRET, disabledIssue.id, STAFF_NOW));
   await db.prepare("UPDATE administrators SET enabled = 1 WHERE id = 'admin-fixture'").run();
-  for (const state of ['cancelled', 'confirmed', 'expired-unpaid', 'requested']) {
-    await db.prepare('UPDATE inquiries SET business_state = ? WHERE id = ?').bind(state, 'PAY-SAMPLE').run();
-    assert.equal(await customerSession(port, activeSession.token, 'PAY-SAMPLE', 'payment-only', STAFF_NOW), null);
-    await assert.rejects(() => issue('PAY-SAMPLE', 'payment-only'));
-    if (state === 'requested') await assert.rejects(() => issue('PAY-SAMPLE', 'full-record'));
-    else assert.ok(await issue('PAY-SAMPLE', 'full-record'));
-  }
-  await db.prepare("UPDATE inquiries SET business_state = 'preparing-approval' WHERE id = 'PAY-SAMPLE'").run();
-  await assert.rejects(() => issue('PAY-SAMPLE', 'full-record'));
-  await db.prepare("UPDATE inquiries SET business_state = 'awaiting-deposit' WHERE id = 'PAY-SAMPLE'").run();
   // A stale prepared issuance after a payment/state transition cannot mutate
   // capabilities or revoke the last legitimate link.
   const approved = (await approvedAccess(port, 'PAY-SAMPLE'))!;

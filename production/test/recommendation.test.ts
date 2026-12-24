@@ -2,9 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import worker from '../src/index.ts';
 import { recommendationRoute } from '../src/recommendation-http.ts';
-import { draftRecommendationConversion } from '../src/domain/recommendation-conversion.ts';
-import { INITIAL_PRICES } from '../src/domain/quotes.ts';
-import { RECOMMENDATION_LAKES, validateBooking, validateRecommendation } from '../src/domain/validation.ts';
+import { RECOMMENDATION_LAKES } from '../src/domain/validation.ts';
 import type { RuntimeEnv } from '../src/env.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
 import { bookingFixture, NOW } from './booking-fixture.ts';
@@ -106,55 +104,4 @@ test('origin, cookie, tampered/expired intent, ambiguous or oversized bodies fai
     .run('0'.repeat(64), Math.floor(NOW / 86400000) * 86400000, (Math.floor(NOW / 86400000) + 1) * 86400000);
   const limited = await post(f.port, form); assert.equal(limited.status, 429); assert.match(await limited.text(), /Fixture Recommendation/);
   assert.equal(f.count('inquiries'), 0); assert.equal(f.count('outbox'), 0);
-});
-
-test('linked conversion requires complete callback/date/service details and a quote; original nonstandard water needs explicit discussion and future Tyson approval', () => {
-  const input = validateRecommendation(valid); assert.ok(input.ok);
-  const source = { id: 'original-recommendation', input: input.value };
-  const details = { kind: 'fishing', species: 'bass', lake: 'discussion', duration: 'half-day', partySize: '2', equipment: 'provided',
-    name: valid.name, email: valid.email, phone: '9035550123', date: '2026-11-01' };
-  const draft = (patch = {}) => draftRecommendationConversion(source, { ...details, ...patch }, { today: '2026-10-19' }, INITIAL_PRICES, 'linked-booking');
-  for (const patch of [{ phone: '' }, { date: '' }, { partySize: '' }, { duration: '' }, { lake: 'lake-athens' }]) assert.throws(() => draft(patch));
-  const conversion = draft(); assert.equal(conversion.sourceRecommendationId, source.id);
-  assert.deepEqual(conversion.originalWater, { water: 'Lake Fork', otherWater: '' });
-  assert.equal(conversion.state, 'awaiting-tyson-feasibility-and-slot-approval');
-  assert.equal(conversion.requestQuote.breakdown.selection.kind, 'fishing');
-  assert.equal(conversion.requestQuote.breakdown.totalCents, 30000);
-  assert.equal(source.input.water, 'Lake Fork'); assert.ok(!('checkout' in conversion));
-});
-
-test('nonstandard water conversion stays bass-only even when seasonal services are ready; offered lakes retain their valid services', () => {
-  const context = { today: '2026-10-19', seasonalWindows: [
-    { species: 'crappie', lake: 'lake-athens', startsOn: '2027-03-01', endsOn: '2027-04-30', approach: 'Brush piles', equipment: 'Live bait and rods' },
-    { species: 'white-bass-hybrids', lake: 'cedar-creek', startsOn: '2027-03-01', endsOn: '2027-04-30', approach: 'Tyson-confirmed approach', equipment: 'Tyson-confirmed equipment' },
-  ] } as const;
-  const details = { kind: 'fishing', species: 'bass', lake: 'discussion', duration: 'half-day', partySize: '2', equipment: 'provided',
-    name: valid.name, email: valid.email, phone: '9035550123', date: '2027-03-20' };
-  const sourceFor = (water: string) => {
-    const input = validateRecommendation({ ...valid, water, otherWater: water === 'other' ? 'Fixture lake near Tyler' : '' });
-    assert.ok(input.ok); return { id: 'original-recommendation', input: input.value };
-  };
-  for (const water of ['Lake Fork', 'other']) {
-    const source = sourceFor(water);
-    for (const species of ['crappie', 'white-bass-hybrids']) {
-      const fields = { ...details, species };
-      assert.ok(validateBooking(fields, context).ok, 'The seasonal fixture must pass ordinary booking validation.');
-      assert.throws(() => draftRecommendationConversion(source, fields, context, INITIAL_PRICES, 'linked-booking'), /bass/i);
-    }
-    for (const duration of ['half-day', 'full-day']) {
-      const conversion = draftRecommendationConversion(source, { ...details, duration }, context, INITIAL_PRICES, 'linked-booking');
-      assert.equal(conversion.originalWater.water, water);
-      assert.equal(conversion.booking.selection.kind, 'fishing');
-      assert.equal(conversion.requestQuote.breakdown.totalCents, duration === 'half-day' ? 30000 : 65000);
-    }
-  }
-  for (const [water, lake, species, duration] of [
-    ['Lake Athens', 'lake-athens', 'crappie', 'full-day'],
-    ['Purtis Creek State Park Lake', 'purtis-creek', 'bass', 'full-day'],
-    ['Cedar Creek Reservoir', 'cedar-creek', 'white-bass-hybrids', 'half-day'],
-  ] as const) {
-    const conversion = draftRecommendationConversion(sourceFor(water), { ...details, lake, species, duration }, context, INITIAL_PRICES, 'linked-booking');
-    assert.equal(conversion.originalWater.water, water);
-    assert.equal(conversion.booking.selection.kind, 'fishing');
-  }
 });

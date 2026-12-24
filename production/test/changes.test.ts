@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fixture } from './sqlite-fixture.ts';
 import { seedChange,CHANGE_NOW as NOW } from './change-fixture.ts';
 import { changePolicy,phoneReceipt,submitChange,recordPersonalAdjustment,changeHistory } from '../src/changes.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { HOUR } from '../src/storage/capacity.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
 

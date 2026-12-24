@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import type { MediaBucket } from '../src/testimonials.ts';
 export const PHOTO_NOW = Date.UTC(2026,9,19,12);
 export const STORY_ID = '00000000-0000-4000-8000-000000000001';

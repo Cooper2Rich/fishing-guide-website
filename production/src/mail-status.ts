@@ -1,17 +1,15 @@
 import { currentStaffSql, staffBindings } from './record-privacy.ts';
 import type { AtomicDatabase } from './storage/repositories.ts';
 import type { OutboxRow } from './storage/records.ts';
-import type { RuntimeEnv } from './env.ts';
 import type { StaffActor } from './staff-auth.ts';
 import { escapeWorkspace as esc, recordPath } from './workspace-view.ts';
-import { resendConfig } from './resend.ts';
-import { digest } from './stripe.ts';
+import { hashToken as digest } from './staff-auth.ts';
 
-export async function mailStatus(db:AtomicDatabase,env:RuntimeEnv,csrf:string):Promise<string>{
+export async function mailStatus(db:AtomicDatabase,csrf:string):Promise<string>{
  const circuit=await db.prepare('SELECT paused,failures,version FROM mail_circuit WHERE singleton=1').first<{paused:number;failures:number;version:number}>();
  const rows=(await db.prepare(`SELECT * FROM outbox ORDER BY updated_at DESC,id DESC LIMIT 25`).all<OutboxRow>()).results;
  const unmatched=await db.prepare("SELECT COUNT(*) count FROM (SELECT id FROM mail_delivery_events WHERE state='unmatched' LIMIT 100)").first<{count:number}>();
- return `<h2>Transactional email</h2><p>${resendConfig(env)?'Controlled Resend test inbox configured. Every preview message goes to a provider test inbox.':'Email delivery is disabled. No provider request is made.'} Real domain and controlled sandbox delivery proof remain launch checks.</p>
+ return `<h2>Transactional email</h2><p>Email delivery is disabled. No provider request is made. Real domain and controlled sandbox delivery proof remain launch checks.</p>
   <p>Mail circuit: <strong>${circuit?.paused?'paused for review':'available subject to fresh day/month capacity'}</strong>. Recent provider failures: ${circuit?.failures??0}. Unmatched signed delivery receipts (up to 100): ${unmatched?.count??0}.</p>
   <p>Pending means queued; sending means an attempt may be in progress; sent means provider accepted, not delivered. Delivered means the recipient server accepted the message. Bounced and failed need review. Suppressed means the notification became obsolete before dispatch.</p>
   <ul>${rows.map(row=>`<li><strong>${esc(row.template)}: ${esc(row.state)}</strong>${row.inquiry_id?` - <a href="${recordPath(row.inquiry_id)}">Review trip</a>`:''}<br>Attempts: ${row.attempts}. ${row.exception_code?`Exception: ${esc(row.exception_code)}.`:''}</li>`).join('')||'<li>No mail has been queued.</li>'}</ul>

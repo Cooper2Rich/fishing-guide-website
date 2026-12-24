@@ -3,20 +3,13 @@ import { test } from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createGoogleVerifier } from '../src/google-identity.ts';
 import { CSRF_COOKIE, IDLE_AGE, LOGIN_COOKIE, RECENT_AGE, SESSION_AGE, STAFF_COOKIE, StaffAuthError, hashToken,
-  loginChallenge, requireAdmin, requireRecent, requireTyson, signIn, signOut, staffCookie, staffSetup } from '../src/staff-auth.ts';
+  loginChallenge, requireAdmin, requireTyson, signIn, signOutBrowser, staffCookie, staffSetup } from '../src/staff-auth.ts';
 import { staffRoute } from '../src/staff-http.ts';
 import { secureResponse } from '../src/http.ts';
 import worker from '../src/index.ts';
 import { STAFF_NOW, staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 
 const rejected = (status: number) => (e: unknown) => e instanceof StaffAuthError && e.status === status;
-test('Cloudflare signing-key fetch uses supported manual redirects and rejects redirect responses', async () => {
-  const verify = createGoogleVerifier(async (_input, options) => {
-    if (options?.redirect !== 'manual') throw new TypeError('Invalid redirect value: Cloudflare Workers does not support redirect:error.');
-    return new Response(null, { status: 302, headers: { Location: 'https://untrusted.invalid/keys' } });
-  });
-  await assert.rejects(() => verify('not-a-token', 'fixture.apps.googleusercontent.com', 'nonce'), /Identity keys unavailable/);
-});
 test('offline RSA verification rejects forgery, issuer, audience, nonce, expired, stale/future issue, unrelated subjects and unsigned tokens', async t => {
   const f = await staffFixture(); t.after(f.close);
   const other = await generateKeyPair('RS256');
@@ -43,7 +36,6 @@ test('single-use browser challenge, durable hashed sessions, direct role matrix,
   const signed = await f.login(); const request = staffRequest('/guide', signed.cookie);
   const actor = await requireAdmin(request, staffEnv, '', f.deps);
   assert.equal(actor.role, 'tyson'); assert.equal((await requireTyson(request, staffEnv, '', f.deps)).id, 'owner-fixture');
-  assert.equal((await requireRecent(request, staffEnv, '', f.deps)).id, actor.id);
   const stored = f.db.prepare('SELECT * FROM sessions').get()!;
   assert.equal(stored.token_hash, await hashToken(signed.token)); assert.equal(stored.csrf_hash, await hashToken(signed.csrf));
   assert.equal(stored.expires_at, STAFF_NOW + SESSION_AGE);
@@ -59,8 +51,7 @@ test('single-use browser challenge, durable hashed sessions, direct role matrix,
   }
   await assert.rejects(() => requireAdmin(staffRequest('/guide/logout', signed.cookie, 'POST'), staffEnv, 'bad', f.deps), rejected(403));
   // Native forms on private no-referrer pages have opaque Origin in Chromium.
-  await requireAdmin(staffRequest('/guide/logout', signed.cookie, 'POST', { Origin: 'null', 'Sec-Fetch-Site': 'same-origin' }), staffEnv, signed.csrf, f.deps);
-  await signOut(actor, staffEnv, f.deps);
+  await signOutBrowser(staffRequest('/guide/logout', signed.cookie, 'POST', { Origin: 'null', 'Sec-Fetch-Site': 'same-origin' }), staffEnv, signed.csrf, f.deps);
   await assert.rejects(() => requireAdmin(request, staffEnv, '', f.deps), rejected(401));
   const audit = f.db.prepare('SELECT actor_id, action, detail_json FROM audit_entries ORDER BY created_at, rowid').all();
   assert.deepEqual(audit.map(a => [a.actor_id, a.action]), [['owner-fixture', 'staff.sign-in'], ['admin-fixture', 'staff.sign-in'], ['owner-fixture', 'staff.sign-out']]);
@@ -68,10 +59,8 @@ test('single-use browser challenge, durable hashed sessions, direct role matrix,
   assert.match(staffCookie(STAFF_COOKIE, signed.token, 28800), /Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800/);
 });
 
-test('idle/absolute/recent boundaries, changed config and disabled identity deny existing sessions', async t => {
+test('idle and absolute boundaries, changed config and disabled identity deny existing sessions', async t => {
   const f = await staffFixture(); t.after(f.close); const s = await f.login(); const r = staffRequest('/guide', s.cookie);
-  await requireRecent(r, staffEnv, '', { ...f.deps, now: STAFF_NOW + RECENT_AGE - 1 });
-  await assert.rejects(() => requireRecent(r, staffEnv, '', { ...f.deps, now: STAFF_NOW + RECENT_AGE }), rejected(428));
   f.db.prepare('UPDATE sessions SET last_seen_at = ?').run(STAFF_NOW);
   await assert.rejects(() => requireAdmin(r, staffEnv, '', { ...f.deps, now: STAFF_NOW + IDLE_AGE }), rejected(401));
   f.db.prepare('UPDATE sessions SET last_seen_at = ?').run(STAFF_NOW + SESSION_AGE - 1);

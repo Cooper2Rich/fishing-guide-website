@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { fixture } from './sqlite-fixture.ts';
 import { seedApproval,approvalInput,APPROVAL_NOW as NOW,APPROVAL_SECRET } from './approval-fixture.ts';
 import { phoneFields } from './phone-fixture.ts';
@@ -82,7 +82,7 @@ test('validation, seasonal readiness and financial hold cannot be bypassed; part
  const approval=(await balanceSummary(f.port,id))!.approval_id;
  const results=await Promise.all([20000,40000].map(amount=>recordBalance(f.port,id,'admin-fixture',{approval,operation:crypto.randomUUID(),amount,method:'check',collected:NOW},NOW)));
  assert.equal(results.filter(r=>r==='saved').length,1);assert.ok((await balanceSummary(f.port,id))!.collected<=37500);
- const online=fixture();t.after(online.close);const s=await setupCheckout(online.port);await assert.rejects(()=>confirmPhone(online.port,'REQUEST-A','owner-fixture',approvalInput({deadline:0,version:3}),NOW));assert.equal(online.db.prepare("SELECT business_state FROM inquiries WHERE id='REQUEST-A'").get()!.business_state,'awaiting-deposit');assert.equal(s.provider.sessions.size,1);
+ const online=fixture();t.after(online.close);await setupCheckout(online.port);await assert.rejects(()=>confirmPhone(online.port,'REQUEST-A','owner-fixture',approvalInput({deadline:0,version:3}),NOW));assert.equal(online.db.prepare("SELECT business_state FROM inquiries WHERE id='REQUEST-A'").get()!.business_state,'awaiting-deposit');assert.equal(online.db.prepare('SELECT count(*) n FROM checkout_attempts').get()?.n,1);
 });
 
 test('phone full-record reissue/exchange shows zero credit and full total with truthful mode labels',async t=>{
@@ -90,7 +90,7 @@ test('phone full-record reissue/exchange shows zero credit and full total with t
  const path=await issueCustomerLink(f.port,APPROVAL_SECRET,id,'full-record',crypto.randomUUID(),NOW,'admin-fixture');
  await assert.rejects(()=>issueCustomerLink(f.port,APPROVAL_SECRET,id,'payment-only',crypto.randomUUID(),NOW,'admin-fixture'));
  const access=await approvedAccess(f.port,id);assert.ok(access);const exchanged=await exchangeCustomerLink(f.port,path.split('#')[1]!,id,'full-record',NOW);assert.ok(exchanged);
- const html=await customerRecord('full-record',id,{...access,expires:NOW+86400000},'csrf',false,await balanceSummary(f.port,id)).text();
+ const html=await customerRecord('full-record',id,{...access,expires:NOW+86400000},'csrf',await balanceSummary(f.port,id)).text();
  assert.match(html,/Phone arrangement total before recorded collections<\/dt><dd>\$375\.00/);assert.match(html,/Verified deposit credit<\/dt><dd>\$0\.00/);assert.doesNotMatch(html,/verified \$75 deposit credited|Deposit verification pending/);
 });
 

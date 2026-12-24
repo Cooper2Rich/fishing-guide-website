@@ -12,6 +12,7 @@ target/
 production/node_modules/
 production/.wrangler/
 production/dist/
+production/public/assets/*.js
 production/.dev.vars
 production/.dev.vars.*
 !production/.dev.vars.example

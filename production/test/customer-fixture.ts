@@ -1,5 +1,5 @@
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
-import { Repositories } from '../src/storage/repositories.ts';
+import { FixtureRecords } from './record-fixture.ts';
 import { seedWorkspace } from './workspace-fixture.ts';
 import { INITIAL_PRICES, createApprovalQuote, createRequestQuote } from '../src/domain/quotes.ts';
 import type { InquiryRow } from '../src/storage/records.ts';
@@ -7,7 +7,7 @@ import type { InquiryRow } from '../src/storage/records.ts';
 export const CUSTOMER_SECRET = 'd'.repeat(64);
 export async function seedCustomerAccess(db: AtomicDatabase, now: number) {
   await seedWorkspace(db, now);
-  const r = new Repositories(db);
+  const r = new FixtureRecords(db);
   const template = await r.records('inquiries').get({ id: 'TRIP-SAMPLE' }); if (!template) throw new Error('Fixture required.');
   const inquiry: InquiryRow = { ...template, id: 'PAY-SAMPLE', reference: 'PAY-SAMPLE', intent_key: 'pay-sample', business_state: 'awaiting-deposit',
     follow_up: 'STAFF-ONLY-SECRET', notes: 'CUSTOMER-NOTES-SECRET', email: 'private-contact@example.invalid' };

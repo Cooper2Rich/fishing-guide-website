@@ -51,25 +51,10 @@ export type AccessRow = Created & {
   token_hash: string; inquiry_id: string; scope: 'receipt' | 'full-record' | 'payment-only';
   expires_at: number; revoked_at: number | null;
 };
-export type ProviderEventRow = Identified & {
-  provider: 'stripe' | 'resend' | 'square' | 'printful'; environment: Environment;
-  provider_event_id: string; event_type: string; payload_hash: string;
-  state: 'received' | 'processing' | 'processed' | 'failed' | 'ignored'; occurred_at: number;
-  received_at: number; processed_at: number | null; attempts: number; next_attempt_at: number | null;
-  exception_code: string | null;
-};
 export type PaymentRow = Identified & Versioned & Operation & Money & {
   inquiry_id: string; checkout_id: string | null; provider: 'stripe' | 'manual'; environment: Environment;
   provider_payment_id: string | null; provider_event_id: string | null; kind: 'deposit' | 'balance' | 'adjustment';
   state: FinancialState; occurred_at: number; received_at: number;
-};
-export type RefundRow = Identified & Versioned & Operation & Money & {
-  payment_id: string; provider_refund_id: string | null; provider_event_id: string | null;
-  state: FinancialState; requested_by: string; occurred_at: number | null; received_at: number;
-};
-export type CreditRow = Identified & Created & Updated & Versioned & Operation & Money & {
-  original_payment_id: string; source_inquiry_id: string; target_inquiry_id: string | null;
-  previous_credit_id: string | null; state: 'available' | 'transfer-pending' | 'transferred' | 'refund-pending' | 'refunded';
 };
 export type ChangeRow = Identified & Versioned & Operation & {
   inquiry_id: string; original_approval_id: string; replacement_approval_id: string | null;
@@ -87,10 +72,6 @@ export type ContentRow = Identified & Created & Updated & Versioned & {
   title: string; body: string; settings_json: string; asset_id: string | null; price_version_id: string | null;
   visibility: 'draft' | 'published' | 'unpublished'; permission_to_publish: 0 | 1; is_demo: 0 | 1; updated_by: string;
 };
-export type SquareCacheRow = Identified & Versioned & {
-  square_item_id: string; featured: 0 | 1; verified_url: string; approved_image_url: string;
-  display_json: string; refreshed_at: number; fresh_until_at: number; stale_until_at: number;
-};
 export type OutboxRow = Identified & Created & Updated & Versioned & {
   inquiry_id: string | null; event_key: string; recipient_key: string; template: string; payload_json: string;
   state: 'pending' | 'sending' | 'sent' | 'delivered' | 'bounced' | 'failed' | 'suppressed';
@@ -100,9 +81,6 @@ export type OutboxRow = Identified & Created & Updated & Versioned & {
 export type AuditRow = Identified & Created & Operation & {
   actor_id: string | null; actor_kind: 'administrator' | 'customer' | 'provider' | 'system';
   inquiry_id: string | null; action: string; detail_json: string;
-};
-export type DeletionRow = Identified & Created & Operation & {
-  deleted_record_id: string; record_kind: 'inquiry' | 'content' | 'asset'; actor_id: string;
 };
 export type BudgetRow = Identified & Versioned & {
   resource: 'requests' | 'd1-reads' | 'd1-writes' | 'd1-storage' | 'r2-storage' | 'r2-class-a' | 'r2-class-b' | 'resend' | 'cpu';
@@ -114,22 +92,8 @@ export type ReservationRow = Identified & Created & Versioned & Operation & {
   state: 'reserved' | 'settled' | 'released'; expires_at: number;
   media_units?: number;
 };
-export type CounterRow = Identified & {
-  scope: 'ip-hour' | 'site-day'; subject_hash: string; window_start_at: number; expires_at: number; count: number;
-};
 export type BackupRow = Identified & Created & Operation & {
   schema_version: number; object_key: string; state: 'pending' | 'complete' | 'failed' | 'expired';
   bytes: number | null; checksum: string | null; record_count: number | null; exception_code: string | null;
   completed_at: number | null; retain_until_at: number;
 };
-export interface Tables {
-  administrators: AdministratorRow; sessions: SessionRow; inquiries: InquiryRow; price_versions: PriceVersionRow;
-  quotes: QuoteRow; approvals: ApprovalRow; calendar_allocations: AllocationRow; checkout_attempts: CheckoutRow;
-  private_access: AccessRow; provider_events: ProviderEventRow; payments: PaymentRow; refunds: RefundRow;
-  customer_link_issuances: { id: string; nonce: string; token_hash: string; approval_id: string; created_by: string | null; operation_key: string; key_version: 1 };
-  customer_sessions: { token_hash: string; access_hash: string; created_at: number; expires_at: number; revoked_at: number | null };
-  credits: CreditRow; change_requests: ChangeRow; assets: AssetRow; content: ContentRow; square_cache: SquareCacheRow;
-  outbox: OutboxRow; audit_entries: AuditRow; deletion_markers: DeletionRow; usage_budgets: BudgetRow;
-  budget_reservations: ReservationRow; submission_counters: CounterRow; backup_manifests: BackupRow;
-  backup_asset_references: { backup_id: string; asset_id: string };
-}

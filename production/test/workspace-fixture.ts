@@ -1,11 +1,11 @@
 import { INITIAL_PRICES, createApprovalQuote, createRequestQuote } from '../src/domain/quotes.ts';
-import { Repositories } from '../src/storage/repositories.ts';
+import { FixtureRecords } from './record-fixture.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
 import type { InquiryRow } from '../src/storage/records.ts';
 
 /** Synthetic, disposable records only; shared by exact-SQL and browser proofs. */
 export async function seedWorkspace(db: AtomicDatabase, now: number) {
-  const r = new Repositories(db);
+  const r = new FixtureRecords(db);
   const row = (id: string, patch: Partial<InquiryRow> = {}): InquiryRow => ({ id, reference: id, intent_key: `intent-${id}`, kind: 'fishing',
     name: 'Sample Angler', email: 'angler@example.invalid', phone: '903-555-0100', notes: 'Bring personal rods <script>unsafe</script>',
     details_json: JSON.stringify({ selection: { kind: 'fishing', species: 'bass', lake: 'cedar-creek', duration: 'half-day', partySize: 3 }, preferredDate: '2026-10-25', equipment: 'personal' }),

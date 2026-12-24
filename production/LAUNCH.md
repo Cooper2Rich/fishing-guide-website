@@ -9,7 +9,7 @@ The owner's Phase 3 approvals supersede older content-approval blockers below:
 - Existing license/lake wording and photo credits approved. Coming-soon biography/portrait and empty testimonials approved. Public testimonials and media are explicitly disabled in the launch config.
 - Merchandise remains pending/coming soon. Migration acceptance is recorded in MIGRATION.md; no testimonials are promoted.
 
-Use `wrangler.launch.jsonc` for the existing Worker/domain, full public entry point and live environment. Preserve `wrangler.admin.jsonc` as the preparation-wrapper configuration. Payment, mail and catalog capabilities remain disabled. Approval does not override provider or capacity guards.
+Use `wrangler.launch.jsonc` for the existing Worker/domain, full public entry point and live environment. The initial preparation-only deployment is recorded at commit `c555706`. Payment, mail and catalog capabilities remain disabled. Approval does not override provider or capacity guards.
 
 Remote preflight found zero inquiries, both administrator roles provisioned, no Worker secrets and no usage-budget rows. Online intake therefore remains unavailable with a call-to-book fallback until a genuinely measured, continuously refreshed account-wide capacity process is configured. Managed intake verification removes the need for an operator-supplied signing secret (see the follow-up receipt). Never seed local fixture budgets or weaken freshness gates. Seasonal-request code support does not prove live acceptance.
 
@@ -81,60 +81,9 @@ cannot enable a service. Final capability decisions remain original US-029.
 | Original migration — implementer + Tyson/business | Separate production tree; Java and source PRD preserved | **US-026 authorized for private staging**: review the [private migration result](MIGRATION.md), exact inventory/backup/selected isolated import/exclusions/counts, historical unpaid semantics and unknown historical volatile inquiry custody; no production promotion | Available originals privately preserved; selected isolated staging only; no live inbox available, historical inquiry custody unknown |
 | Rollback and final evidence — implementer + owner | [Code/assets rollback](ROLLBACK.md), [isolated recovery](RECOVERY.md), [verification map](VERIFICATION.md) | Actual compatible prior deployment/schema/asset references, current D1/R2 preservation and later event/deletion reconciliation; final revision evidence; US-026/028 accepted and explicit US-029 sign-off | Final cutover blocked; no deployment references invented |
 
-## Repeatable offline evidence report
+## Candidate verification
 
-From the repository root using Node 24/npm 11:
-
-```sh
-npm --prefix production run readiness
-npm --prefix production run readiness:check
-```
-
-`readiness` only hashes allowed public source/assets and the known local receipt/log,
-then prints an explicit safe JSON projection. Capability states are required
-conservative states, not a probe of any running instance/account/environment. It does not inspect environment
-credential values, provider proofs, customer databases/exports, original `.data`,
-R2 objects or account dashboards. It never contacts providers, deploys or imports.
-`readiness:check` first executes exactly `npm --prefix production run check`, captures
-the combined local output privately and binds its result to inputs before/after.
-It does not run the browser or Java suite. It may take several minutes; the private
-log is `.codex/ralph/logs/us029a/check.log`. Receipt and `input-hashes.json` are in
-that ignored directory; keep it private and outside Git. No arbitrary path/proof,
-configuration or launch-enable argument is accepted.
-
-The source fingerprint is SHA-256 of a sorted path-to-byte-hash map covering
-production source, tests, scripts, migrations, public assets, named public
-configuration/lockfile/docs, Java source/resources, root README/pom, `.gitignore`
-and the source PRD. Newly added files in those source directories are included;
-ignored runtime/evidence files and Ralph queue/progress are excluded. Source files
-must be regular files. The report distinguishes `working-tree-candidate` from
-`committed-inputs`; its Git revision is the current baseline HEAD, not a claim that
-uncommitted candidate bytes already exist in that commit.
-
-Missing/malformed/future receipts, missing/changed logs, failed checks or changed
-source bytes cannot pass the implementation evidence status. There is no wall-clock
-expiry for unchanged offline implementation bytes; current owner/provider facts
-must be reverified at launch. After the parent commits identical candidate bytes,
-the report can reuse that check by exact source fingerprint, disclosing both the
-checked revision and current revision as `identical-inputs-at-current-revision`.
-Any included source change needs a new check. A local receipt/hash proves an
-integrity association, not an independently trusted attestation or authenticity.
-
-Exit 0 means only current passing offline check evidence. Exit 1 means evidence is
-missing/invalid/stale/mismatched/failed or reporting failed. **Both outcomes keep
-`finalCutover: blocked`**, with US-026 authorized for private isolated migration review and US-028 requiring further authorization. CI must
-never treat exit 0 as a launch signal. The tool has no activation evaluator and
-cannot change story state. Future external evidence and owner decisions require
-human review under US-028/029, not additional configuration flags here.
-
-US-027 browser/Java evidence may be reused only after comparing its exact source
-hash manifest with relevant unchanged inputs and retaining accepted revision,
-artifact hashes, scope and limitations. Its 250-test check does not cover this new
-tool; the US-029A check must cover the final candidate. The accepted US-027 browser
-run covers 125 receipts/124 visual states and native 200% zoom; Java packaging and
-startup passed, while historical Java regression remains 21 tests: 10 pass, 10 fail,
-1 error. See [VERIFICATION.md](VERIFICATION.md). No UI/runtime changes are made by
-this package, so unchanged browser inputs need no repeat exercise.
+From a clean checkout of the candidate revision, install locked dependencies and run `npm --prefix production run check`. See [verification](VERIFICATION.md) for the loopback browser check.
 
 ## Publication receipt — November 3, 2026
 

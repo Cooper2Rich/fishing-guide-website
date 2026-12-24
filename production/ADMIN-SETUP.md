@@ -1,5 +1,7 @@
 # Administrator setup — October 19, 2026
 
+This is the initial setup record. The preparation-only Worker and its configuration are preserved at commit `c555706`; the current production entry point is `wrangler.launch.jsonc`.
+
 The business domain now serves an administrator-only deployment. Open
 https://tysonrichoutdoors.com/guide/login and use one of the two owner-approved
 Google accounts. Both actual Google subjects have been verified and separately
@@ -27,7 +29,7 @@ Normal deploys of this administrator preview must use its explicit configuration
 
 ```powershell
 $env:WRANGLER_SEND_METRICS='false'
-node production/node_modules/wrangler/bin/wrangler.js deploy --config production/wrangler.admin.jsonc
+node production/node_modules/wrangler/bin/wrangler.js deploy --cwd production --config wrangler.admin.jsonc
 ```
 
 Do not deploy the default/unconfigured or old enrollment entry by accident.
@@ -35,7 +37,7 @@ Keep this account configuration available securely when moving workspaces.
 
 ## Completed identity verification
 
-`src/admin-enrollment.ts` was used only for an expiring setup deployment. It
+The historical `src/admin-enrollment.ts` at commit `c555706` was used only for an expiring setup deployment. It
 verifies Google's signature/issuer/audience/nonce/age and an explicitly approved,
 verified Gmail identity, then records an immutable identity proof. It cannot
 create an administrator or session. Browser-bound challenges are single-use and

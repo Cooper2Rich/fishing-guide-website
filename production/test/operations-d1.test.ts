@@ -1,26 +1,18 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { fileURLToPath, URL } from 'node:url';
-import { getPlatformProxy, unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
+import { localD1 } from './d1-fixture.ts';
 import { Capacity, DAY, HOUR, reserveCapacity, SubmissionQuota } from '../src/storage/capacity.ts';
 import { Outbox } from '../src/storage/outbox.ts';
-import { atomicDatabaseForD1, Repositories } from '../src/storage/repositories.ts';
+import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
+import { FixtureRecords } from './record-fixture.ts';
 
 test('actual isolated local D1 batch preserves capacity, finish CAS and quota/outbox atomicity under concurrency', async t => {
   process.env.WRANGLER_SEND_METRICS = 'false';
   process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false';
-  const platform = await getPlatformProxy<{ DB: D1Database }>({
-    configPath: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)), environment: 'preview',
-    persist: false, remoteBindings: false, envFiles: [],
-  });
-  t.after(platform.dispose);
+  const platform = await localD1(t);
   const db = platform.env.DB;
-  const directory = new URL('../migrations/', import.meta.url);
-  for (const name of readdirSync(directory).filter(name => name.endsWith('.sql')).sort()) {
-    await db.batch(splitSqlQuery(readFileSync(new URL(name, directory), 'utf8')).map(sql => db.prepare(sql)));
-  }
-  const port = atomicDatabaseForD1(db); const records = new Repositories(port); const capacity = new Capacity(port);
+
+  const port = atomicDatabaseForD1(db); const records = new FixtureRecords(port); const capacity = new Capacity(port);
   const now = Date.UTC(2026, 9, 19, 12);
   await records.records('usage_budgets').insert({ id: 'requests', resource: 'requests', used: 63, reserved: 0,
     limit_units: 100, backup_headroom: 0, window_start_at: now, window_end_at: now + DAY,

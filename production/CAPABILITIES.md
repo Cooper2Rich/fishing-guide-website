@@ -23,7 +23,7 @@ implemented. Do not change PROVIDER_MODE to live or weaken test-key guards.
 Production enablement needs a separately reviewed implementation after the
 evidence and authorization below, not merely a flag flip.
 
-The separately published administrator-setup wrapper (`wrangler.admin.jsonc`,
+The historical administrator-setup wrapper (`wrangler.admin.jsonc`,
 `src/admin-preview.ts`) intentionally serves a preparation page instead of public
 forms. It is not the Option A launch entry point. An authorized website launch
 must use the full `src/index.ts` entry point with configured D1, current intake

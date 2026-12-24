@@ -30,43 +30,18 @@ unpublished upload, checks referenced photo bytes, and verifies failed/successfu
 snapshot expiry preserves the uploads. Local evidence does not establish live
 provider availability, billed CPU, storage custody or measured account capacity.
 
-## Reproduce both packages safely on Windows
+## Reproduce both packages
 
-Use PowerShell 7, Node 24, npm 11, installed `production/node_modules` (`npm
---prefix production ci` during initial setup), and Python 3. The script uses the
-existing `.tools/python-3.13.9` when present, otherwise Python must be on PATH.
-From **any working directory**, supply the absolute path to this checkout:
+In a fresh checkout of the commit being verified, run the checks with Node 24
+and npm 11.
 
-```powershell
-pwsh -NoProfile -File 'C:\path\to\Tyson\production\scripts\check-isolated.ps1' -EvidenceLabel PHOTO-17
+```sh
+npm --prefix production ci
+npm --prefix production run check
 ```
 
-The script resolves the repository from its own location, copies source, tests,
-scripts, migrations, public assets, reviewed root configuration/docs and the one
-Java logo provenance input into a unique `%TEMP%/tyson-*` directory. It copies no
-`.git`, `.dev.vars`, environment files, `.data`, existing generated output or private
-runtime state. It junctions the same installed dependencies, then runs exactly
-`npm --prefix production run check`. SHA-256 checks before/after detect input
-drift (including source additions/removals). It does not install dependencies.
-
-The printed receipt path is under ignored `.codex/ralph/logs/isolated-check/`.
-Keep its `inputs.json`, `check.log` and `receipt.json` together. Success requires
-exit 0, `sourceDrift: []` and all four hashed output files: production Worker
-`dist/index.js`, `dist/tyson-public-review.zip`, its read-only Worker and release
-manifest. Artifacts stay in the recorded sandbox; the script performs no cleanup,
-recursive deletion, output moves, ACL changes or process termination.
-
-The original checkout's `dist/public-review-assets` has an inherited deny-delete
-ACL and an existing November 5 review watcher; the preview builder's output reset
-fails `EPERM`. A scoped rename also encountered a sharing violation. Diagnostic
-evidence is `PHOTO-14-packaging-blocker.txt`. The fresh packaging directory is the
-verified workaround. Leave that watcher, ACL and existing outputs alone. Running
-the ordinary check directly in the affected checkout may still hit that lock.
-
-The Worker artifact supports database-backed replacements once its existing
-configuration is ready. The **separate read-only public preview ZIP is a bundled
-snapshot**: it has no guide workspace, DB, media binding or dashboard-backed live
-replacements. Publishing this ZIP cannot demonstrate live photo publication.
+The output in `production/dist/` includes the Worker, the read-only Pages
+archive and the release manifest with file checksums.
 
 ## Existing prerequisites and capacity
 

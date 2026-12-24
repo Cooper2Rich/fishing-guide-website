@@ -8,13 +8,11 @@ import type { DeletionMarker } from '../src/record-privacy.ts';
 import { requireAdmin } from '../src/staff-auth.ts';
 import { workspaceRoute } from '../src/workspace-http.ts';
 import { approvedAccess } from '../src/customer-access.ts';
-import { Outbox } from '../src/storage/outbox.ts';
 import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { STAFF_NOW as NOW, staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 import { fixture } from './sqlite-fixture.ts';
 import { setupCheckout } from './checkout-fixture.ts';
 import { paid } from './deposit-fixture.ts';
-import { receiveStripeEvent } from '../src/stripe-webhook.ts';
 import { secureResponse } from '../src/http.ts';
 import { seedWorkspace } from './workspace-fixture.ts';
 
@@ -81,7 +79,7 @@ test('active work and uncertain finance block; a completed consumed manual depos
  f.db.prepare('UPDATE sessions SET authenticated_at=?,last_seen_at=?,expires_at=?,created_at=? WHERE token_hash=?').run(later,later,later+3600000,later,f.actor.tokenHash);
  assert.equal(await deletionBlock(f.port,'TRIP-SAMPLE',later),null);
  await f.repositories.records('payments').insert({id:'uncertain',inquiry_id:'TRIP-SAMPLE',checkout_id:null,provider:'manual',environment:'preview',provider_payment_id:null,provider_event_id:null,operation_key:'uncertain',kind:'balance',amount_cents:100,currency:'USD',state:'unknown',occurred_at:NOW,received_at:NOW,version:1});assert.ok(await deletionBlock(f.port,'TRIP-SAMPLE',later));f.db.prepare("DELETE FROM payments WHERE id='uncertain'").run();
- const e={...edit(),version:2};await reviewDeletion(f.port,'TRIP-SAMPLE',f.actor,e,later);let complete=false;for(let n=0;n<20&&!complete;n++)complete=await deleteReviewedRecord(f.port,'TRIP-SAMPLE',f.actor,e,later);assert.equal(complete,true);assert.equal(await approvedAccess(f.port,'TRIP-SAMPLE'),null);assert.equal((await new Outbox(f.port).due(later)).length,0);assert.ok(s);
+ const e={...edit(),version:2};await reviewDeletion(f.port,'TRIP-SAMPLE',f.actor,e,later);let complete=false;for(let n=0;n<20&&!complete;n++)complete=await deleteReviewedRecord(f.port,'TRIP-SAMPLE',f.actor,e,later);assert.equal(complete,true);assert.equal(await approvedAccess(f.port,'TRIP-SAMPLE'),null);assert.equal(f.db.prepare("SELECT count(*) n FROM outbox WHERE inquiry_id='TRIP-SAMPLE'").get()?.n,0);assert.ok(s);
 });
 test('late final audit failure rolls back the entire cleanup pass; revoked continuation cannot progress',async t=>{
  const f=await setup();t.after(f.close);const e=edit();await reviewDeletion(f.port,'PAGE-04',f.actor,e,NOW);await deleteReviewedRecord(f.port,'PAGE-04',f.actor,e,NOW);
@@ -119,9 +117,9 @@ test('export refuses oversized row and byte scopes rather than truncating any se
 });
 
 test('completed verified Stripe history stays admitted after confirmation is drained before payment',async t=>{
- const f=fixture();t.after(f.close);const trip=await setupCheckout(f.port);const event=await paid(f.port,trip,'evt_delete_witness',trip.clock()+1000,trip.clock()+1000);const end=Number(f.db.prepare('SELECT end_at FROM approvals').get()?.end_at);const now=end+1;f.db.exec(localBudgetSql(now,0));f.db.prepare("UPDATE inquiries SET business_state='completed',updated_at=?,version=version+1 WHERE id='REQUEST-A'").run(now);
+ const f=fixture();t.after(f.close);const trip=await setupCheckout(f.port);await paid(f.port,trip,'evt_delete_witness',trip.clock()+1000);const end=Number(f.db.prepare('SELECT end_at FROM approvals').get()?.end_at);const now=end+1;f.db.exec(localBudgetSql(now,0));f.db.prepare("UPDATE inquiries SET business_state='completed',updated_at=?,version=version+1 WHERE id='REQUEST-A'").run(now);
  const actor={id:'owner-fixture',role:'tyson',authenticatedAt:now,csrf:'b'.repeat(64),tokenHash:'a'.repeat(64)} as const;f.db.prepare('INSERT INTO sessions(token_hash,csrf_hash,administrator_id,created_at,authenticated_at,last_seen_at,expires_at) VALUES(?,?,?,?,?,?,?)').run(actor.tokenHash,'c'.repeat(64),actor.id,now,now,now,now+3600000);const e={operation:crypto.randomUUID(),version:Number(f.db.prepare('SELECT version FROM inquiries').get()?.version)};
- assert.equal(await deletionBlock(f.port,'REQUEST-A',now),null);await reviewDeletion(f.port,'REQUEST-A',actor,e,now);while((await deletionJob(f.port,'REQUEST-A'))?.stage!==8)await deleteReviewedRecord(f.port,'REQUEST-A',actor,e,now);assert.equal(f.db.prepare('SELECT count(*) n FROM deposit_confirmations').get()?.n,0);assert.ok(await deletionBlock(f.port,'REQUEST-A',now));let done=false;for(let i=0;i<20&&!done;i++)done=await deleteReviewedRecord(f.port,'REQUEST-A',actor,e,now);assert.equal(done,true);assert.equal(f.db.prepare('SELECT count(*) n FROM payments').get()?.n,0);assert.equal(f.db.prepare('SELECT count(*) n FROM quotes').get()?.n,0);assert.equal(await receiveStripeEvent(f.port,event.raw,now),'ignored');assert.equal(f.db.prepare('SELECT count(*) n FROM stripe_event_details').get()?.n,0);assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(),[]);
+ assert.equal(await deletionBlock(f.port,'REQUEST-A',now),null);await reviewDeletion(f.port,'REQUEST-A',actor,e,now);while((await deletionJob(f.port,'REQUEST-A'))?.stage!==8)await deleteReviewedRecord(f.port,'REQUEST-A',actor,e,now);assert.equal(f.db.prepare('SELECT count(*) n FROM deposit_confirmations').get()?.n,0);assert.ok(await deletionBlock(f.port,'REQUEST-A',now));let done=false;for(let i=0;i<20&&!done;i++)done=await deleteReviewedRecord(f.port,'REQUEST-A',actor,e,now);assert.equal(done,true);assert.equal(f.db.prepare('SELECT count(*) n FROM payments').get()?.n,0);assert.equal(f.db.prepare('SELECT count(*) n FROM quotes').get()?.n,0);assert.equal(f.db.prepare('SELECT count(*) n FROM stripe_event_details').get()?.n,0);assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(),[]);
 });
 test('HTTP exports and deletion enforce authentication, CSRF, private headers, reviewed count and stale confirmation',async t=>{
  const f=await setup();t.after(f.close);for(const path of ['/guide/exports','/guide/requests/PAGE-09/delete'])assert.equal((await workspaceRoute(staffRequest(path),staffEnv,f.deps))?.status,401);

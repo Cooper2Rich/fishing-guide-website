@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync,readdirSync } from 'node:fs';
-import { URL,fileURLToPath } from 'node:url';
+import { URL } from 'node:url';
 import { test } from 'node:test';
-import { getPlatformProxy,unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
+import { localD1 } from './d1-fixture.ts';
+import { unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import { inspectPhoto } from '../src/testimonial-images.ts';
 import { mediaAsset,recoverPhoto,saveTestimonial,stagePhoto,testimonialEdit,uploadReceipt } from '../src/testimonials.ts';
@@ -10,7 +11,7 @@ import { PHOTO_NOW as NOW,STORY_ID,photoBudgets,pngPhoto,storyFields } from './t
 
 test('actual isolated local D1/R2: fresh and sequential repeat migrations, native checksums/private objects, concurrent upload/CAS/recovery and budget tally',async t=>{
   process.env.WRANGLER_SEND_METRICS='false';process.env.CLOUDFLARE_CF_FETCH_ENABLED='false';
-  const platform=await getPlatformProxy<{DB:D1Database;MEDIA:R2Bucket}>({configPath:fileURLToPath(new URL('../wrangler.jsonc',import.meta.url)),environment:'preview',persist:false,remoteBindings:false,envFiles:[]});t.after(platform.dispose);
+  const platform=await localD1(t, false);
   const db=platform.env.DB;const bucket=platform.env.MEDIA;const port=atomicDatabaseForD1(db);const directory=new URL('../migrations/',import.meta.url);const names=readdirSync(directory).filter(n=>n.endsWith('.sql')).sort();
   await db.prepare('CREATE TABLE fixture_migrations(name TEXT PRIMARY KEY NOT NULL)').run();let applied=0;
   const migrate=async()=>{for(const name of names){if(await db.prepare('SELECT name FROM fixture_migrations WHERE name=?').bind(name).first())continue;await db.batch([...splitSqlQuery(readFileSync(new URL(name,directory),'utf8')).map(sql=>db.prepare(sql)),db.prepare('INSERT INTO fixture_migrations VALUES(?)').bind(name)]);applied++;}};

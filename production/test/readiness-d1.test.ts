@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath, URL } from 'node:url';
 import { test } from 'node:test';
-import { getPlatformProxy, unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
+import { localD1 } from './d1-fixture.ts';
+import { unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
 import { currentReadiness, readinessEdit, saveReadiness } from '../src/readiness.ts';
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
@@ -13,10 +12,8 @@ import { STAFF_NOW, staffEnv } from './staff-fixture.ts';
 
 test('actual D1 readiness CAS, direct role denial, immutable versions, late rollback and close between validation and acceptance', async t => {
   process.env.WRANGLER_SEND_METRICS = 'false'; process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false';
-  const platform = await getPlatformProxy<{ DB: D1Database }>({ configPath: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)), environment: 'preview', persist: false, remoteBindings: false, envFiles: [] });
-  t.after(platform.dispose); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
-  const directory = new URL('../migrations/', import.meta.url);
-  for (const name of readdirSync(directory).filter(name => name.endsWith('.sql')).sort()) await db.batch(splitSqlQuery(readFileSync(new URL(name, directory), 'utf8')).map(sql => db.prepare(sql)));
+  const platform = await localD1(t); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
+
   for (const [id, role] of [['owner-fixture', 'tyson'], ['admin-fixture', 'cooper']]) await db.prepare('INSERT INTO administrators(id,google_subject,role,created_at) VALUES (?,?,?,?)').bind(id!, `synthetic-${role}`, role!, STAFF_NOW).run();
   await db.batch(splitSqlQuery(localBudgetSql(STAFF_NOW, 0)).map(sql => db.prepare(sql)));
   const denied = readinessEdit(seasonalDraft()); assert.equal(await saveReadiness(port, 'admin-fixture', denied, STAFF_NOW), 'stale'); assert.equal((await currentReadiness(port)).id, 'unconfigured');

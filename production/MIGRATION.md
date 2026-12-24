@@ -1,5 +1,7 @@
 # Private legacy migration and isolated staging
 
+The offline Java import tool and its original catalog are available at commit `c555706`. Run the commands below from a separate checkout of that revision when handling historical demo data.
+
 The owner's October 19, 2026 instruction “Just approve everything for me” authorized
 item26 inventory, private preservation, routine selections of verified valid
 originals and import into an isolated private copy. The implementer records the

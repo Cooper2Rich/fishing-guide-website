@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { URL } from 'node:url';
 import type { AtomicDatabase, PreparedQuery, SqlValue } from '../src/storage/repositories.ts';
 
-export class SqliteQuery implements PreparedQuery {
+class SqliteQuery implements PreparedQuery {
   readonly db: DatabaseSync;
   readonly sql: string;
   readonly values: SqlValue[];

@@ -14,9 +14,7 @@ import { currentReadiness, readinessEdit, saveReadiness } from './readiness.ts';
 import { readinessBody } from './readiness-view.ts';
 import { calendarWorkspace } from './calendar-http.ts';
 import { customerAccessControls, customerAdminAction } from './customer-admin.ts';
-import { approvalControls, approvalRoute } from './approval-http.ts';
-import { Stripe, stripeConfig } from './stripe.ts';
-import { CheckoutLifecycle } from './checkout-lifecycle.ts';
+import { approvalControls, phoneConfirmationRoute } from './approval-http.ts';
 import { checkoutControls } from './checkout-admin.ts';
 import { paymentControls,unavailablePaymentDraft } from './payment-view.ts';
 import { phoneDraftRoute } from './phone-http.ts';
@@ -29,7 +27,7 @@ import { deletionJob } from './record-privacy.ts';
 import { privacyRoute, privacyControls, exportForm } from './privacy-http.ts';
 
 const areas: Record<string, string> = { '/guide/testimonials': 'Testimonials', '/guide/status': 'Service status' };
-export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}, approvalStripe?: Stripe): Promise<Response | null> {
+export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}): Promise<Response | null> {
   const url = new URL(request.url); const path = url.pathname;
   if (path !== '/guide' && !path.startsWith('/guide/')) return null;
   if (['/guide/login', '/guide/logout', '/guide/auth/google'].includes(path)) return null;
@@ -47,21 +45,21 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if(path==='/guide/status'){
       if(request.method==='POST'){
         try{if(fields.action==='resume-mail')await resumeMail(db,actor,fields,deps.now??Date.now());else await reviewCapacity(db,actor,fields,deps.now??Date.now());return new Response(null,{status:303,headers:{Location:'/guide/status'}});}
-        catch{return page('Service status','<p role="alert">Circuit review was not accepted. Reload fresh trusted usage and provider status before retrying.</p>'+await serviceStatus(db,env,actor.csrf,deps.now??Date.now()),409);}
+        catch{return page('Service status','<p role="alert">Circuit review was not accepted. Reload fresh trusted usage and provider status before retrying.</p>'+await serviceStatus(db,actor.csrf,deps.now??Date.now()),409);}
       }
       if(!['GET','HEAD'].includes(request.method))return page('Service status','<p>Use the mail review form.</p>',405);
-      return page('Service status',await serviceStatus(db,env,actor.csrf,deps.now??Date.now()));
+      return page('Service status',await serviceStatus(db,actor.csrf,deps.now??Date.now()));
     }
     const moneyAction=/^\/guide\/requests\/([^/]+)\/changes\/resolve(?:\/(review|progress))?$/.exec(path);
     if(moneyAction){
-      if((fields.action==='refund' && moneyAction[2]!=='review'||moneyAction[2]==='progress') && !(approvalStripe?.config ?? stripeConfig(env)))return page('Online refund unavailable','<p>No provider refund was requested. Existing payment and refund states require manual reconciliation. Call Tyson at (903) 286-3878.</p>',503);
-      return await changeMoneyRoute(request,db,approvalStripe??new Stripe(stripeConfig(env)),actor,decodeURIComponent(moneyAction[1]!),fields,deps.now??Date.now(),moneyAction[2]??'',page,deps.now===undefined?Date.now:()=>deps.now!);
+      if (fields.action==='refund' && moneyAction[2]!=='review' || moneyAction[2]==='progress')return page('Online refund unavailable','<p>No provider refund was requested. Existing payment and refund states require manual reconciliation. Call Tyson at (903) 286-3878.</p>',503);
+      return await changeMoneyRoute(request,db,actor,decodeURIComponent(moneyAction[1]!),fields,deps.now??Date.now(),moneyAction[2]??'',page);
     }
     const changeAction=/^\/guide\/requests\/([^/]+)\/changes(\/personal)?$/.exec(path);
     if(changeAction){const id=decodeURIComponent(changeAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await staffChangeRoute(request,db,actor,id,fields,deps.now??Date.now(),page,Boolean(changeAction[2]),await changeMoneyControls(db,id,actor));}
     if(path==='/guide/phone')return await phoneDraftRoute(request,db,actor,fields,deps.now??Date.now(),page);
     const phoneAction=/^\/guide\/requests\/([^/]+)\/phone-confirm$/.exec(path);
-    if(phoneAction){const id=decodeURIComponent(phoneAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await approvalRoute(request,db,env,actor,id,fields,deps.now??Date.now(),page,approvalStripe,deps.now===undefined?Date.now:()=>deps.now!,true);}
+    if(phoneAction){const id=decodeURIComponent(phoneAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');return await phoneConfirmationRoute(request,db,actor,id,fields,deps.now??Date.now(),page);}
     const balanceAction=/^\/guide\/requests\/([^/]+)\/balance$/.exec(path);
     if(balanceAction) {
       const id=decodeURIComponent(balanceAction[1]!);if(!id || id.length>100)throw new RangeError('Invalid reference.');
@@ -75,18 +73,14 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
       try{return page('Direct balance collection',await paymentControls(db,id,actor.csrf,fields,error),status);}
       catch{return page('Direct balance collection',unavailablePaymentDraft(fields,error),503);}
     }
-    const checkoutAction = /^\/guide\/requests\/([^/]+)\/checkout$/.exec(path);
-    if (checkoutAction) {
-      if(!(approvalStripe?.config ?? stripeConfig(env)))return page('Online payment unavailable','<p>No checkout was created. Call Tyson at (903) 286-3878 for arrangements.</p>',503);
-      if(request.method!=='POST') return page('Checkout reconciliation','<p>Use the checkout controls on the trip record.</p>',405);
-      const id=decodeURIComponent(checkoutAction[1]!); if(!id || id.length>100) throw new RangeError('Invalid reference.');
-      await new CheckoutLifecycle(db,approvalStripe??new Stripe(stripeConfig(env)),deps.now===undefined?Date.now:()=>deps.now!).run(id);
-      return new Response(null,{status:303,headers:{Location:recordPath(id)}});
+    if (/^\/guide\/requests\/[^/]+\/checkout$/.test(path)) {
+      return page('Online payment unavailable','<p>No checkout was created. Call Tyson at (903) 286-3878 for arrangements.</p>',503);
     }
     const approvalAction = /^\/guide\/requests\/([^/]+)\/approve$/.exec(path);
     if (approvalAction) {
       const id=decodeURIComponent(approvalAction[1]!); if(!id || id.length>100) throw new RangeError('Invalid reference.');
-      return await approvalRoute(request,db,env,actor,id,fields,deps.now??Date.now(),page,approvalStripe,deps.now===undefined?Date.now:()=>deps.now!);
+      if (actor.role !== 'tyson') throw new StaffAuthError(403);
+      return page('Online booking unavailable','<p>Unpaid request intake remains open. No checkout or deposit was created. Call Tyson at (903) 286-3878 for arrangements.</p>',503);
     }
     const accessAction = /^\/guide\/requests\/([^/]+)\/access$/.exec(path);
     if (accessAction) {

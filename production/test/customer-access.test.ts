@@ -6,9 +6,8 @@ import { customerRoute, customerCookieName } from '../src/customer-http.ts';
 import { issueCustomerLink, reconstructCustomerLink, revokeCustomerLinks, customerSession, FULL_AGE, exchangeCustomerLink } from '../src/customer-access.ts';
 import { workspaceRoute } from '../src/workspace-http.ts';
 import { secureResponse } from '../src/http.ts';
-import { STRIPE_ENV } from './stripe-fixture.ts';
 import { hashToken } from '../src/staff-auth.ts';
-import { Outbox, dispatchMail } from '../src/storage/outbox.ts';
+import { Outbox } from '../src/storage/outbox.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
 
 test('malformed capabilities fail before database access with a uniform private safe response', async () => {
@@ -44,7 +43,7 @@ test('malformed capabilities fail before database access with a uniform private 
   assert.equal(databaseCalls, 0);
 });
 
-test('customer capability crypto, protected controls, read-only requests and retryable email intent without persisted bearers', async t => {
+test('customer capability crypto, protected controls, read-only requests and queued email intent without persisted bearers', async t => {
   const f = await staffFixture(); t.after(f.close); await seedCustomerAccess(f.port, STAFF_NOW);
   const env = { ...staffEnv, CUSTOMER_ACCESS_SECRET: CUSTOMER_SECRET }; const session = await f.login();
   const anonymous = await workspaceRoute(new Request('https://preview.invalid/guide/requests/PAY-SAMPLE/access', { method: 'POST', headers: { Origin: 'https://preview.invalid', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'csrf=wrong' }), env, f.deps); assert.equal(anonymous!.status, 401);
@@ -80,21 +79,12 @@ test('customer capability crypto, protected controls, read-only requests and ret
   const csrf = /name="csrf" value="([a-f0-9]{64})"/.exec(full)![1]!;
   assert.equal((await customerRoute(req('/close', 'csrf=' + csrf, cookie), env, f.port, STAFF_NOW))!.status, 303);
   assert.ok(!(await (await customerRoute(req('', undefined, cookie), env, f.port, STAFF_NOW))!.text()).includes('private-contact'));
-  // Retry same provider key after a lost response: the body is identical while
-  // DB/outbox store only opaque issuance IDs and hashes, not URLs or tokens.
-  const outbox = new Outbox(f.port); const mail = { id: 'future-approval-mail', inquiryId: 'PAY-SAMPLE', eventKey: 'future-approval', recipientKey: 'customer:PAY-SAMPLE', template: 'future-approval', payload: { fullIssuance: row.id } };
-  await f.port.batch([outbox.enqueueStatement(mail, STAFF_NOW)]);
-  const sent: { key: string; link: string }[] = [];
-  for (const now of [STAFF_NOW, STAFF_NOW + 60000]) {
-    const pending = (await outbox.byEvent(mail.eventKey, mail.recipientKey))!;
-    await dispatchMail(outbox, pending, now, async () => true, { available: true, send: async (message, options) => {
-      const metadata: { fullIssuance: string } = JSON.parse(message.payload_json);
-      sent.push({ key: options.idempotencyKey, link: await reconstructCustomerLink(f.port, CUSTOMER_SECRET, metadata.fullIssuance, now) }); return { kind: 'transient', code: 'provider-timeout' };
-    } }, () => now);
-  }
-  assert.equal(sent.length, 2); assert.deepEqual(sent[0], sent[1]);
+  const mail = { id: 'future-approval-mail', inquiryId: 'PAY-SAMPLE', eventKey: 'future-approval', recipientKey: 'customer:PAY-SAMPLE', template: 'future-approval', payload: { fullIssuance: row.id } };
+  await new Outbox(f.port).enqueueStatement(mail, STAFF_NOW).run();
+  const first = await reconstructCustomerLink(f.port, CUSTOMER_SECRET, row.id, STAFF_NOW);
+  assert.equal(first, await reconstructCustomerLink(f.port, CUSTOMER_SECRET, row.id, STAFF_NOW + 60000));
   const stored = JSON.stringify(f.db.prepare("SELECT name,sql FROM sqlite_master WHERE type='table'").all().map(item => f.db.prepare(`SELECT * FROM ${item.name}`).all()));
-  assert.ok(!stored.includes(token) && !stored.includes(url) && !stored.includes(sent[0]!.link));
+  assert.ok(!stored.includes(token) && !stored.includes(url) && !stored.includes(first));
   assert.equal((await post('PAY-SAMPLE', { action: 'revoke', scope: 'full-record', operation: crypto.randomUUID() }))!.status, 200);
   await assert.rejects(() => reconstructCustomerLink(f.port, CUSTOMER_SECRET, row.id, STAFF_NOW));
   const cooper = await f.login(staffEnv.GOOGLE_COOPER_SUBJECT);
@@ -139,47 +129,4 @@ test('separate full/payment cookies, deadline boundaries, reissue and state revo
   assert.equal(next.expires, STAFF_NOW + 3 * FULL_AGE);
   await revokeCustomerLinks(f.port, 'PAY-SAMPLE', 'payment-only', 'owner-fixture', STAFF_NOW + 2 * FULL_AGE, crypto.randomUUID());
   assert.equal(await customerSession(f.port, next.token, 'PAY-SAMPLE', 'payment-only', STAFF_NOW + 2 * FULL_AGE), null);
-});
-
-
-test('only authenticated payment forms allow the exact Stripe checkout destination; other routes and errors stay self-only', async t => {
-  const f = await staffFixture(); t.after(f.close); await seedCustomerAccess(f.port, STAFF_NOW);
-  const env = { ...STRIPE_ENV, CUSTOMER_ACCESS_SECRET: CUSTOMER_SECRET };
-  const csp = (response: Response) => response.headers.get('Content-Security-Policy') ?? '';
-  for (const scope of ['payment-only', 'full-record'] as const) {
-    const path = '/private/' + (scope === 'payment-only' ? 'payment' : 'full') + '/PAY-SAMPLE';
-    const issued = await issueCustomerLink(f.port, CUSTOMER_SECRET, 'PAY-SAMPLE', scope, crypto.randomUUID(), STAFF_NOW, 'owner-fixture');
-    const session = await exchangeCustomerLink(f.port, issued.split('#')[1]!, 'PAY-SAMPLE', scope, STAFF_NOW);
-    const request = new Request('https://preview.invalid' + path, { headers: { Cookie: customerCookieName(scope) + '=' + session.token } });
-    const page = secureResponse((await customerRoute(request, env, f.port, STAFF_NOW))!, request);
-    assert.equal(csp(page).includes("form-action 'self' https://checkout.stripe.com"), scope === 'payment-only');
-    assert.equal(page.headers.get('X-Internal-Stripe-Checkout'), null);
-    assert.equal(csp(page).includes('*'), false);
-    const disabled = secureResponse((await customerRoute(request, { ...env, STRIPE_SANDBOX_ENABLED: 'false' }, f.port, STAFF_NOW))!, request);
-    assert.ok(csp(disabled).endsWith("form-action 'self'"));
-  }
-  for (const path of ['/private/payment/DOES-NOT-EXIST', '/private/payment/PAY-SAMPLE', '/private/full/PAY-SAMPLE']) {
-    const request = new Request('https://preview.invalid' + path);
-    const page = secureResponse((await customerRoute(request, env, f.port, STAFF_NOW))!, request);
-    assert.ok(csp(page).endsWith("form-action 'self'"));
-  }
-  for (const path of ['/', '/guide', '/private/full/PAY-SAMPLE', '/missing', '/private/payment/PAY-SAMPLE/unknown']) {
-    const request = new Request('https://preview.invalid' + path);
-    for (const status of [200, 404, 503]) {
-      const response = secureResponse(new Response('fixture', { status, headers: { 'X-Internal-Stripe-Checkout': 'allowed' } }), request);
-      assert.ok(csp(response).endsWith("form-action 'self'"));
-      assert.equal(response.headers.get('X-Internal-Stripe-Checkout'), null);
-    }
-  }
-  const payRequest = new Request('https://preview.invalid/private/payment/PAY-SAMPLE/pay', { method: 'POST' });
-  for (const location of ['https://checkout.stripe.com/c/pay/synthetic', 'https://evil.invalid/', 'https://checkout.stripe.com.evil.invalid/',
-    'https://user:pass@checkout.stripe.com/c/pay/synthetic']) {
-    const response = secureResponse(new Response(null, { status: 303,
-      headers: { 'X-Internal-Stripe-Checkout': 'allowed', Location: location } }), payRequest);
-    assert.equal(csp(response).endsWith("form-action 'self' https://checkout.stripe.com"), location === 'https://checkout.stripe.com/c/pay/synthetic');
-    assert.equal(response.headers.get('X-Internal-Stripe-Checkout'), null);
-  }
-  const paymentRequest = new Request('https://preview.invalid/private/payment/PAY-SAMPLE');
-  for (const status of [400, 404, 409, 503]) assert.ok(csp(secureResponse(new Response(null, { status,
-    headers: { 'X-Internal-Stripe-Checkout': 'allowed' } }), paymentRequest)).endsWith("form-action 'self'"));
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {reviewCapacity,serviceStatus,OWNER_GATES} from '../src/service-status.ts';
-import {scheduledBudget,ScheduledBudgetExhausted,scheduledPlan} from '../src/scheduled-budget.ts';
+import {scheduledBudget,ScheduledBudgetExhausted} from '../src/scheduled-budget.ts';
 import {Capacity,DAY} from '../src/storage/capacity.ts';
 import {requireAdmin} from '../src/staff-auth.ts';
 import {STAFF_NOW as NOW,staffFixture,staffEnv,staffRequest} from './staff-fixture.ts';
@@ -35,7 +35,7 @@ test('unknown, stale, threshold and revoked-session reviews cannot reopen circui
 });
 test('status shows lower preview thresholds, unknown usage, all ten owner gates, backup, reservations and no spending promises',async t=>{
  const f=await setup();t.after(f.close);f.db.exec("UPDATE usage_budgets SET limit_units=10,used=8 WHERE id='intake-requests';UPDATE usage_budgets SET state='unknown' WHERE id='intake-mail-day'");
- const html=await serviceStatus(f.port,staffEnv,'synthetic',NOW);assert.match(html,/paused/);assert.match(html,/unknown/);assert.match(html,/5 \/ 7.5 \/ 10/);assert.match(html,/Last successful snapshot/);assert.match(html,/Outstanding reservations/);assert.match(html,/Native account\/CPU\/traffic proof/);
+ const html=await serviceStatus(f.port,'synthetic',NOW);assert.match(html,/paused/);assert.match(html,/unknown/);assert.match(html,/5 \/ 7.5 \/ 10/);assert.match(html,/Last successful snapshot/);assert.match(html,/Outstanding reservations/);assert.match(html,/Native account\/CPU\/traffic proof/);
  assert.equal(OWNER_GATES.length,10);for(const[gate]of OWNER_GATES)assert.ok(html.includes(gate.replaceAll('&','&amp;')));
 });
 test('scheduler counts gates, reads, writes and whole batches; refuses transaction before dispatch and never exceeds fifty',async t=>{
@@ -45,22 +45,4 @@ test('scheduler counts gates, reads, writes and whole batches; refuses transacti
  await assert.rejects(()=>db.prepare('SELECT 1').first(),ScheduledBudgetExhausted);
  const small=scheduledBudget(f.port,1);await assert.rejects(()=>small.db.batch([small.db.prepare('INSERT INTO scheduled_phase VALUES(2,0)'),small.db.prepare('SELECT 1')]),ScheduledBudgetExhausted);
  assert.equal(small.used(),0);assert.equal(f.db.prepare('SELECT count(*) n FROM scheduled_phase').get()?.n,1);
-});
-
-test('populated synthetic checkout renewal and approval recovery complete within a dedicated fifty-statement phase',async t=>{
- const {setupCheckout}=await import('./checkout-fixture.ts');const {CheckoutLifecycle}=await import('../src/checkout-lifecycle.ts');
- const {Approvals}=await import('../src/approval.ts');const {APPROVAL_SECRET,APPROVAL_NOW,seedApproval,approvalInput,syntheticApprovalStripe}=await import('./approval-fixture.ts');
- const checkout=fixture();t.after(checkout.close);const c=await setupCheckout(checkout.port);await c.move(APPROVAL_NOW+86400000+1000);
- const limited=scheduledBudget(checkout.port);await scheduledPlan(limited.db,c.clock());
- await new CheckoutLifecycle(limited.db,c.provider.stripe,c.clock).recover(1);
- console.log('US025 populated checkout renewal statement count',limited.used());
- assert.ok(limited.used()<=50);assert.equal(checkout.db.prepare('SELECT count(*) n FROM checkout_attempts').get()?.n,2);
- console.log('US025 renewal result',checkout.db.prepare('SELECT state,provider_session_id FROM checkout_attempts ORDER BY generation DESC LIMIT 1').get(),checkout.db.prepare('SELECT exception_code,lease_token,next_check_at FROM checkout_lifecycles').get());
- const latest=checkout.db.prepare('SELECT state,provider_session_id FROM checkout_attempts ORDER BY generation DESC LIMIT 1').get()!;assert.equal(latest.state,'open');assert.ok(latest.provider_session_id);assert.equal(checkout.db.prepare('SELECT lease_token FROM checkout_lifecycles').get()?.lease_token,null);assert.equal(checkout.db.prepare("SELECT count(*) n FROM budget_reservations WHERE operation_key LIKE 'checkout-%' AND state='reserved'").get()?.n,0);
- await c.move(APPROVAL_NOW+48*3600000+15*60000);const final=scheduledBudget(checkout.port);await scheduledPlan(final.db,c.clock());await new CheckoutLifecycle(final.db,c.provider.stripe,c.clock).recover(1);console.log('US025 final-window preparation count',final.used());assert.ok(final.used()<=50);assert.equal(checkout.db.prepare('SELECT lease_token FROM checkout_lifecycles').get()?.lease_token,null);assert.equal(checkout.db.prepare('SELECT native_expires_at FROM checkout_attempts ORDER BY generation DESC LIMIT 1').get()?.native_expires_at,APPROVAL_NOW+72*3600000);
- const approval=fixture();t.after(approval.close);await seedApproval(approval.port);let now=APPROVAL_NOW;const s=syntheticApprovalStripe(()=>now);s.lose();const a=new Approvals(approval.port,s.stripe,APPROVAL_SECRET,()=>now);await a.approve('REQUEST-A','owner-fixture',approvalInput());now+=300001;
- const recovery=scheduledBudget(approval.port);await scheduledPlan(recovery.db,now);
- await new Approvals(recovery.db,s.stripe,APPROVAL_SECRET,()=>now).recover(now,1);
- console.log('US025 populated approval rollback statement count',recovery.used());
- assert.ok(recovery.used()<=50);assert.equal(approval.db.prepare('SELECT state FROM approval_preparations').get()?.state,'rolled-back');
 });

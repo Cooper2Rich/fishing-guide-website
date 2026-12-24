@@ -1,21 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath, URL } from 'node:url';
 import { test } from 'node:test';
-import { getPlatformProxy, unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
+import { localD1 } from './d1-fixture.ts';
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import { LOGIN_COOKIE, STAFF_COOKIE, CSRF_COOKIE, hashToken, loginChallenge, requireAdmin, signIn, signOutBrowser } from '../src/staff-auth.ts';
 import { STAFF_NOW, staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 
 test('actual isolated D1 grants one concurrent challenge winner, audits atomically and revokes durably', async t => {
   process.env.WRANGLER_SEND_METRICS = 'false'; process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false';
-  const platform = await getPlatformProxy<{ DB: D1Database }>({ configPath: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)),
-    environment: 'preview', persist: false, remoteBindings: false, envFiles: [] });
-  t.after(platform.dispose); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
-  const directory = new URL('../migrations/', import.meta.url);
-  for (const name of readdirSync(directory).filter(name => name.endsWith('.sql')).sort()) {
-    await db.batch(splitSqlQuery(readFileSync(new URL(name, directory), 'utf8')).map(sql => db.prepare(sql)));
-  }
+  const platform = await localD1(t); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
+
   const f = await staffFixture(); t.after(f.close);
   for (const role of ['tyson', 'cooper']) await db.prepare('INSERT INTO administrators(id, google_subject, role, created_at) VALUES (?, ?, ?, ?)')
     .bind(role === 'tyson' ? 'owner-fixture' : 'admin-fixture', role === 'tyson' ? staffEnv.GOOGLE_TYSON_SUBJECT! : staffEnv.GOOGLE_COOPER_SUBJECT!, role, STAFF_NOW).run();

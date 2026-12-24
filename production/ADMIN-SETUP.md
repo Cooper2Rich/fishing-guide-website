@@ -35,7 +35,7 @@ Keep this account configuration available securely when moving workspaces.
 
 ## Completed identity verification
 
-`src/admin-enrollment.ts` was used only for an expiring setup deployment. It
+The historical `src/admin-enrollment.ts` at commit `c555706` was used only for an expiring setup deployment. It
 verifies Google's signature/issuer/audience/nonce/age and an explicitly approved,
 verified Gmail identity, then records an immutable identity proof. It cannot
 create an administrator or session. Browser-bound challenges are single-use and

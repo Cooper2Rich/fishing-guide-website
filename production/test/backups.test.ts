@@ -8,8 +8,8 @@ import { restoreSnapshot, journalSignature, reconcileRestore } from '../src/reco
 import type { RecoveryJournal } from '../src/recovery.ts';
 import { photoBudgets, PHOTO_NOW as NOW } from './testimonial-fixture.ts';
 import { setupCheckout } from './checkout-fixture.ts';
-import { completion } from './deposit-fixture.ts';
-import { digest } from '../src/stripe.ts';
+import { paid } from './deposit-fixture.ts';
+import { hashToken as digest } from '../src/staff-auth.ts';
 import { DAY, HOUR } from '../src/storage/capacity.ts';
 import { staffFixture } from './staff-fixture.ts';
 import { memoryMedia, pngPhoto } from './testimonial-fixture.ts';
@@ -67,8 +67,8 @@ test('daily private snapshots: one atomic bounded copy, idempotency, stale alert
  status=await backupStatus(g.port,NOW);assert.equal(status.latest?.state,'failed');assert.ok(Number(g.db.prepare("SELECT sum(units) n FROM budget_reservations WHERE operation_key LIKE 'backup:%' AND state='reserved'").get()!.n)>0);await dailyBackup(g.port,failure.bucket,NOW);assert.equal(failure.puts(),1);
 });
 
-test('representative isolated restore: checksum/schema gates, session/link invalidation, owner journal verification and later payment duplicate protection',async t=>{
- const f=fixture();t.after(f.close);const checkout=await setupCheckout(f.port);const now=checkout.clock();
+test('representative isolated restore: checksum/schema gates, session/link invalidation, owner journal verification and retained payment history',async t=>{
+ const f=fixture();t.after(f.close);const checkout=await setupCheckout(f.port);const now=checkout.clock();await paid(f.port,checkout);
  const input=await snapshotData(f.port,'synthetic-roundtrip',now);const checksum=await digest(input.text);const schema=schemaOf(f.db);
  const target=emptyDatabase();t.after(target.close);
  await assert.rejects(()=>restoreSnapshot(target.port,input.text+' ',checksum,schema,now));
@@ -76,8 +76,10 @@ test('representative isolated restore: checksum/schema gates, session/link inval
  await restoreSnapshot(target.port,input.text,checksum,schema,now);assert.equal(await recoveryPaused(target.port),true);
  assert.equal(target.db.prepare('SELECT count(*) n FROM private_access').get()!.n,0);assert.equal(target.db.prepare('SELECT count(*) n FROM sessions').get()!.n,0);
  assert.equal(target.db.prepare("SELECT role FROM administrators WHERE id='owner-fixture'").get()!.role,'tyson');
- const raw=completion([...checkout.provider.sessions.values()][0]!,'evt_restore_later',now+1000);const ownerKey='synthetic-owner-recovery-key-'.repeat(4);
- const journal:RecoveryJournal={version:1,snapshotChecksum:checksum,through:now+2000,markers:[],stripeEvents:[{raw,receivedAt:now+1000}]};
+ const ownerKey='synthetic-owner-recovery-key-'.repeat(4);
+ const journal:RecoveryJournal={version:1,snapshotChecksum:checksum,through:now+2000,markers:[],stripeEvents:[]};
+ const rejected = { ...journal, stripeEvents: [{ raw: '{}', receivedAt: now + 1000 }] };
+ await assert.rejects(() => journalSignature(rejected, ownerKey).then(signature => reconcileRestore(target.port, rejected, signature, ownerKey, checksum, now + 2000)), /historical isolated recovery tool/);
  const signature=await journalSignature(journal,ownerKey);await assert.rejects(()=>reconcileRestore(target.port,journal,'0'.repeat(64),ownerKey,checksum,now+2000));
  await reconcileRestore(target.port,journal,signature,ownerKey,checksum,now+2000);await reconcileRestore(target.port,journal,signature,ownerKey,checksum,now+2000);
  assert.equal(target.db.prepare('SELECT count(*) n FROM payments').get()!.n,1);assert.equal(target.db.prepare('SELECT count(*) n FROM deposit_confirmations').get()!.n,1);

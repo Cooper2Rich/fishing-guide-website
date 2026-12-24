@@ -29,35 +29,14 @@ compatibility or native account readiness. Authenticated payment forms and valid
 checkout redirects alone permit the fixed Stripe checkout host in form-action;
 other pages, denied records, errors and arbitrary redirect locations stay self-only.
 
-For the integrated browser acceptance, supply an **already installed** Playwright
-module and Chromium with its system dependencies. On Linux with an X display:
-
-```sh
-PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs \
-  xvfb-run -a -s "-screen 0 1920x1200x24" node production/scripts/verify-preview.ts
-```
-
-The script owns loopback Wrangler on 8787 and each disposable fixture on 8788,
-refuses occupied ports, blocks browser requests outside loopback, and stops its
-owned process groups in `finally`. It does not install tools or enable providers.
-Screenshots, synthetic CSV, metrics and server logs go to ignored
-`.codex/ralph/logs/us027/` (`PREVIEW_EVIDENCE_DIR` overrides the destination).
-`PREVIEW_ONLY=booking,staff` selects focused fixture work; only an invocation
-without this variable and without `PREVIEW_SKIP_PUBLIC` is the integrated gate.
-The test fails on document overflow, unexpected server failures, broken public
-images, incorrect transitions/permission results, changed old quote snapshots,
-unsafe selected CSV or missing native zoom behavior. Browser controls and form
-submissions operate rendered HTTP responses; source-string assertions are not a
-substitute for these lifecycle checks.
-
-Native 200% coverage uses an unpacked local verifier extension calling Chromium's
-`chrome.tabs.setZoom(tabId, 2)` in a headed browser, rather than CSS zoom, mobile
-emulation or pinch scaling. The receipt must show DPR 2 and half-width CSS viewport inside the
-1440-wide window. Native zoom screenshots use the CDP compositor at the visible physical viewport
-(`fromSurface: true`, `captureBeyondViewport: false`), preserving the uncropped
-1440-pixel image. The normal 320/768/1440 captures use DPR 1. Automated rendering
-checks accompany visual review of representative screenshots; they are not an
-accessibility certification or testing on a physical touch device.
+For browser verification, start `npm --prefix production run dev` and run
+`node production/scripts/verify-preview.ts` with Playwright Chromium installed.
+Set `PREVIEW_CHROMIUM` to an installed Chromium-based browser executable if needed.
+The check visits every public route at narrow, tablet, and desktop widths, checks
+images and horizontal overflow, and verifies FAQ keyboard controls with
+JavaScript disabled. Source and Worker tests cover authenticated guide actions,
+phone requests, protected records, bookings, and image uploads using synthetic
+data. The release-era browser fixtures are available at commit `c555706`.
 
 ## Requirement map
 
@@ -132,7 +111,7 @@ They describe this checkout, not evidence from an unavailable earlier cloud host
 ## Offline launch preparation
 
 [Launch/account register](LAUNCH.md) records exact owner/provider/migration gates
-and `npm --prefix production run readiness` / `readiness:check` evidence commands.
+for release verification.
 [Operational rollback](ROLLBACK.md) preserves current D1/R2 and new production
 records; isolated disaster recovery remains separate in [RECOVERY.md](RECOVERY.md).
 Passing offline checks cannot approve launch. US-026 private isolated migration is authorized; production promotion needs separate review; US-028 remains deferred

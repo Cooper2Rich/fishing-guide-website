@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { fileURLToPath, URL } from 'node:url';
-import { getPlatformProxy, unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
+import { localD1 } from './d1-fixture.ts';
+import { unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
 import { saveBooking } from '../src/booking-store.ts';
 import { saveRecommendation } from '../src/recommendation-store.ts';
 import { createRequestQuote, INITIAL_PRICES } from '../src/domain/quotes.ts';
@@ -13,13 +12,8 @@ import { NOW } from './booking-fixture.ts';
 
 test('actual isolated D1 intake commits one concurrent winner and rolls back late failures and stale-price races', async t => {
   process.env.WRANGLER_SEND_METRICS = 'false'; process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false';
-  const platform = await getPlatformProxy<{ DB: D1Database }>({ configPath: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)),
-    environment: 'preview', persist: false, remoteBindings: false, envFiles: [] });
-  t.after(platform.dispose); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
-  const directory = new URL('../migrations/', import.meta.url);
-  for (const name of readdirSync(directory).filter(name => name.endsWith('.sql')).sort()) {
-    await db.batch(splitSqlQuery(readFileSync(new URL(name, directory), 'utf8')).map(sql => db.prepare(sql)));
-  }
+  const platform = await localD1(t); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
+
   await db.batch(splitSqlQuery(localBudgetSql(NOW, 0)).map(sql => db.prepare(sql)));
   const validated = validateBooking({ kind: 'fishing', species: 'bass', lake: 'lake-athens', duration: 'half-day', partySize: '3',
     date: '2026-11-01', name: 'D1 fixture', email: 'd1@example.invalid', phone: '9035550123', equipment: 'provided' }, { today: '2026-10-19' });

@@ -89,28 +89,6 @@ export class Repositories {
     return this.db.prepare('SELECT * FROM inquiries WHERE intent_key = ? AND NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=inquiries.id)').bind(intent).first<InquiryRow>();
   }
 
-  /** Stable keyset pages: same-time rows use id as tie breaker; no OFFSET or unbounded list. */
-  async inquiries(archived: boolean, limit = 25, cursor?: Cursor): Promise<Page<InquiryRow>> {
-    pageSize(limit);
-    const values: SqlValue[] = [archived ? 1 : 0];
-    let after = '';
-    if (cursor) { after = ' AND (created_at, id) < (?, ?)'; values.push(...cursorValues(cursor)); }
-    values.push(limit + 1);
-    const { results } = await this.db.prepare(`SELECT * FROM inquiries WHERE archived = ?${after} ORDER BY created_at DESC, id DESC LIMIT ?`)
-      .bind(...values).all<InquiryRow>();
-    const records = results.slice(0, limit);
-    const last = records.at(-1);
-    return { records, next: results.length > limit && last ? { createdAt: last.created_at, id: last.id } : null };
-  }
-
-  /** Visibility and follow-up edits never touch business, calendar, payment or outbox state. */
-  async editInquiry(id: string, expectedVersion: number, edit: { archived: 0 | 1; followUp: string }, now: number): Promise<boolean> {
-    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new RangeError('Expected version required.');
-    const result = await this.db.prepare(`UPDATE inquiries SET archived = ?, follow_up = ?, updated_at = ?, version = version + 1
-      WHERE id = ? AND version = ?`).bind(edit.archived, edit.followUp, now, id, expectedVersion).run();
-    return result.meta.changes === 1;
-  }
-
   async insertPriceVersion(prices: PriceVersion, now: number, actorId: string | null): Promise<void> {
     await this.records('price_versions').insert({ id: prices.id, currency: prices.currency,
       rates_json: JSON.stringify(prices.rates), created_by: actorId, created_at: now });
@@ -139,6 +117,3 @@ export class Repositories {
     return { records, next: results.length > limit && last ? { createdAt: last.created_at, id: last.id } : null };
   }
 }
-
-/** Compile-time proof that production D1 satisfies the tested query port. */
-export function repositoriesForD1(db: D1Database): Repositories { return new Repositories(db); }

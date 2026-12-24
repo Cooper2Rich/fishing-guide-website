@@ -22,12 +22,8 @@ export function scheduledBudget(database:AtomicDatabase,limit=50){
 }
 /** The same preflight SQL is exercised by native SQLite and actual local D1.
  * No recovery row or any isolated/reconciling state fails closed. */
-export async function scheduledPlan(db:AtomicDatabase,now:number){
+export async function scheduledPlan(db:AtomicDatabase){
  return db.prepare(`UPDATE scheduled_phase SET phase=(phase+1)%6
   WHERE singleton=1 AND EXISTS(SELECT 1 FROM recovery_control WHERE singleton=1 AND state='ready')
-  RETURNING phase,
-   EXISTS(SELECT 1 FROM notification_schedule WHERE handled=0 AND due_at<=? AND due_at>?-60000) reminder,
-   EXISTS(SELECT 1 FROM provider_events e JOIN stripe_event_details d ON d.event_id=e.id
-    WHERE e.state='received' AND e.event_type='checkout.session.completed' AND d.checkout_id IS NOT NULL) deposit`)
-  .bind(now,now).first<{phase:number;reminder:number;deposit:number}>();
+  RETURNING phase`).first<{phase:number}>();
 }

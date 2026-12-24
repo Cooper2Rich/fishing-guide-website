@@ -3,8 +3,7 @@ import { BACKUP_VERSION, MAX_BACKUP_BYTES, MAX_TABLE_ROWS } from './backups.ts';
 import type { Snapshot } from './backups.ts';
 import type { DeletionMarker } from './record-privacy.ts';
 import { replayDeletion } from './record-privacy.ts';
-import { receiveStripeEvent } from './stripe-webhook.ts';
-import { digest } from './stripe.ts';
+import { hashToken as digest } from './staff-auth.ts';
 
 export type SchemaEntry={name:string;type:'table'|'index'|'trigger'|'view';sql:string};
 export type RecoveryJournal={version:1;snapshotChecksum:string;through:number;markers:DeletionMarker[];stripeEvents:{raw:string;receivedAt:number}[]};
@@ -57,14 +56,11 @@ export async function restoreSnapshot(db:AtomicDatabase,text:string,checksum:str
 }
 export async function reconcileRestore(db:AtomicDatabase,journal:RecoveryJournal,signature:string,ownerKey:string,checksum:string,now:number) {
  await verifyJournal(journal,signature,ownerKey);
+ if (journal.stripeEvents.length) throw new Error('Sandbox Stripe events require the historical isolated recovery tool.');
  if(journal.snapshotChecksum!==checksum||journal.through>now)throw new Error('Journal does not match recovery.');
  const control=await db.prepare('SELECT state,snapshot_checksum,snapshot_created_at FROM recovery_control WHERE singleton=1').first<{state:string;snapshot_checksum:string;snapshot_created_at:number}>();
  if(!control||control.state==='ready'||control.snapshot_checksum!==checksum||journal.through<control.snapshot_created_at)throw new Error('Recovery is not isolated.');
  await db.prepare("UPDATE recovery_control SET state='reconciling',updated_at=? WHERE singleton=1").bind(now).run();
- // Replay later authoritative financial events with the normal unique event,
- // payment, confirmation and outbox keys. Repeating this function is harmless.
- const unresolved:string[]=[];
- for(const event of journal.stripeEvents){if(!Number.isSafeInteger(event.receivedAt)||event.receivedAt>journal.through||event.receivedAt<control.snapshot_created_at)throw new Error('Event beyond verified watermark.');const state=await receiveStripeEvent(db,event.raw,event.receivedAt);if(state!=='processed')unresolved.push('provider-event-'+state);}
  for(const marker of journal.markers){if(marker.created_at>journal.through||marker.created_at<control.snapshot_created_at)throw new Error('Deletion beyond trusted watermark.');let done=false;let passes=0;
   while(!done&&passes++<100)done=await replayDeletion(db,marker,{isolatedAndPaused:true,verifyCommitted:async m=>journal.markers.some(row=>JSON.stringify(row)===JSON.stringify(m)),reconcile:async()=>{
    const state=JSON.parse(marker.recovery_state_json) as {businessState?:string;version?:number;updatedAt?:number;allocations?:{id:string;state:string}[]};
@@ -79,5 +75,5 @@ export async function reconcileRestore(db:AtomicDatabase,journal:RecoveryJournal
  // No auto-resume: owner must separately reconcile provider dashboards, unresolved
  // operations, expiry and unsent messages, verify photos and fresh usage, then
  // explicitly activate infrastructure. Cooper never gains Tyson authority.
- return {state:'reconciling',through:journal.through,unresolved};
+ return {state:'reconciling',through:journal.through,unresolved: []};
 }

@@ -1,33 +1,32 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdirSync,readFileSync,readdirSync,writeFileSync } from 'node:fs';
-import { fileURLToPath,URL } from 'node:url';
+import { mkdirSync,writeFileSync } from 'node:fs';
+import { URL } from 'node:url';
 import worker from '../src/index.ts';
-import { getPlatformProxy,unstable_splitSqlQuery as split } from 'wrangler';
+import { localD1 } from './d1-fixture.ts';
+import { unstable_splitSqlQuery as split } from 'wrangler';
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import { dailyBackup,backupStatus,recoveryPaused,snapshotData } from '../src/backups.ts';
 import { restoreSnapshot,reconcileRestore,journalSignature } from '../src/recovery.ts';
 import type { RecoveryJournal } from '../src/recovery.ts';
-import { receiveStripeEvent } from '../src/stripe-webhook.ts';
 import { reviewDeletion,deleteReviewedRecord } from '../src/record-privacy.ts';
 import type { DeletionMarker } from '../src/record-privacy.ts';
 import { localBudgetSql } from '../scripts/local-intake-budget.ts';
-import { digest } from '../src/stripe.ts';
+import { hashToken as digest } from '../src/staff-auth.ts';
 import { setupCheckout } from './checkout-fixture.ts';
-import { completion } from './deposit-fixture.ts';
+import { paid } from './deposit-fixture.ts';
 import { fixture } from './sqlite-fixture.ts';
 import { schemaOf } from './backup-fixture.ts';
 import { APPROVAL_NOW as NOW } from './approval-fixture.ts';
 
-test('actual isolated D1 and R2: private snapshot, new database restore, later authoritative fixture payment twice and measured envelope',async t=>{
+test('actual isolated D1 and R2: private snapshot, new database restore, retained historical payment and later deletion and measured envelope',async t=>{
  process.env.WRANGLER_SEND_METRICS='false';process.env.CLOUDFLARE_CF_FETCH_ENABLED='false';
- const options={configPath:fileURLToPath(new URL('../wrangler.jsonc',import.meta.url)),environment:'preview',persist:false as const,remoteBindings:false,envFiles:[]};
- const source=await getPlatformProxy<{DB:D1Database;MEDIA:R2Bucket}>(options);t.after(source.dispose);
- const target=await getPlatformProxy<{DB:D1Database}>(options);t.after(target.dispose);
- const directory=new URL('../migrations/',import.meta.url);for(const name of readdirSync(directory).filter(n=>n.endsWith('.sql')).sort())await source.env.DB.batch(split(readFileSync(new URL(name,directory),'utf8')).map(sql=>source.env.DB.prepare(sql)));
+ const source=await localD1(t);
+ const target=await localD1(t, false);
+
  let backupQueries=0;const rawDb=atomicDatabaseForD1(source.env.DB);
  const photoBytes=new Uint8Array([1,2,3,4]);const photoChecksum=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',photoBytes)),n=>n.toString(16).padStart(2,'0')).join('');
- const db={prepare:(sql:string)=>{backupQueries++;return rawDb.prepare(sql);},batch:rawDb.batch};const restoreDb=atomicDatabaseForD1(target.env.DB);const checkout=await setupCheckout(db);
+ const db={prepare:(sql:string)=>{backupQueries++;return rawDb.prepare(sql);},batch:rawDb.batch};const restoreDb=atomicDatabaseForD1(target.env.DB);const checkout=await setupCheckout(db);await paid(db,checkout);
  // Account-wide synthetic local envelopes; no claim of a provider measurement.
  for(const [id,resource,limit,headroom] of [['media-r2-storage','r2-storage',6000000000,3000000000],['media-r2-writes','r2-class-a',100,2],['media-r2-reads','r2-class-b',10000000,10]] as const)
   await db.prepare("INSERT INTO usage_budgets(id,resource,window_start_at,window_end_at,measured_at,fresh_until_at,used,reserved,limit_units,backup_headroom,state,version) VALUES(?,?,?,?,?,?,0,0,?,?,'fresh',1)").bind(id,resource,NOW-1,NOW+86400000,NOW,NOW+300000,limit,headroom).run();
@@ -40,13 +39,10 @@ test('actual isolated D1 and R2: private snapshot, new database restore, later a
  const schemaFixture=fixture();t.after(schemaFixture.close);const restoreStart=performance.now();const restoreCpuStart=process.cpuUsage();
  await restoreSnapshot(restoreDb,text,status.success!.checksum!,schemaOf(schemaFixture.db),NOW);
  const restoreCpu=process.cpuUsage(restoreCpuStart);assert.equal(await recoveryPaused(restoreDb),true);
- const raw=completion([...checkout.provider.sessions.values()][0]!,'evt_actual_isolated_later',NOW+1000);const ownerKey='synthetic-off-provider-owner-key-'.repeat(3);
- const journal:RecoveryJournal={version:1,snapshotChecksum:status.success!.checksum!,through:NOW+2000,markers:[],stripeEvents:[{raw,receivedAt:NOW+1000}]};const signature=await journalSignature(journal,ownerKey);
+ const ownerKey='synthetic-off-provider-owner-key-'.repeat(3);
+ const journal:RecoveryJournal={version:1,snapshotChecksum:status.success!.checksum!,through:NOW+2000,markers:[],stripeEvents:[]};const signature=await journalSignature(journal,ownerKey);
  await reconcileRestore(restoreDb,journal,signature,ownerKey,journal.snapshotChecksum,NOW+2000);await reconcileRestore(restoreDb,journal,signature,ownerKey,journal.snapshotChecksum,NOW+2000);
  assert.equal((await restoreDb.prepare('SELECT count(*) n FROM payments').first<{n:number}>())!.n,1);assert.equal((await restoreDb.prepare('SELECT count(*) n FROM deposit_confirmations').first<{n:number}>())!.n,1);
- // Genuine later source payment + completed trip + reviewed deletion. Restore
- // must reconcile the old active snapshot through both authoritative witnesses.
- await receiveStripeEvent(db,raw,NOW+1000);
  const later=Number((await db.prepare('SELECT end_at FROM approvals').first<{end_at:number}>())!.end_at)+1;
  await source.env.DB.batch(split(localBudgetSql(later,0)).map(sql=>source.env.DB.prepare(sql)));
  await db.prepare("UPDATE inquiries SET business_state='completed',version=version+1,updated_at=? WHERE id='REQUEST-A'").bind(later-1).run();
@@ -62,7 +58,7 @@ test('actual isolated D1 and R2: private snapshot, new database restore, later a
  assert.deepEqual((await restoreDb.prepare('PRAGMA foreign_key_check').all()).results,[]);
  const isolatedEnv={APP_ENV:'preview',PROVIDER_MODE:'disabled',DB:target.env.DB,ASSETS:{fetch:async()=>new Response('static')}};
  for(const path of ['/guide','/guide/requests','/private/full/opaque','/request-received','/recommendation-received'])assert.equal((await worker.fetch(new Request('https://preview.invalid'+path),isolatedEnv)).status,503,path);
- for(const path of ['/book-a-trip/half-day','/api/stripe/webhook','/api/resend/webhook'])assert.equal((await worker.fetch(new Request('https://preview.invalid'+path,{method:'POST'}),isolatedEnv)).status,503,path);
+ for(const path of ['/book-a-trip/half-day','/api/stripe/webhook','/api/webhooks/resend'])assert.equal((await worker.fetch(new Request('https://preview.invalid'+path,{method:'POST'}),isolatedEnv)).status,503,path);
  assert.equal((await worker.fetch(new Request('https://preview.invalid/'),isolatedEnv)).status,200);
  const report={scope:'isolated local workerd D1/R2; synthetic provider authority; host-process CPU includes emulator/IPC, not provider Worker billed CPU',bytes:status.success!.bytes,records:status.success!.record_count,backupMs,backupCpuMicros:backupCpu,restoreMs:performance.now()-restoreStart,restoreCpuMicros:restoreCpu,backupD1StatementsIncludingOuterGate:queryCount+1,r2SnapshotPuts:1,r2SnapshotGets:1,manifest:status.success,providerCalls:0};
  mkdirSync(new URL('../../.codex/ralph/logs/us024/',import.meta.url),{recursive:true});

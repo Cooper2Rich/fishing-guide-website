@@ -949,26 +949,12 @@ See [VERIFICATION.md](VERIFICATION.md) for the P-004–P-030 acceptance map, rep
 ## Offline launch preparation
 
 [Launch/account register](LAUNCH.md) records exact owner/provider/migration gates
-and `npm --prefix production run readiness` / `readiness:check` evidence commands.
+for release verification.
 [Operational rollback](ROLLBACK.md) preserves current D1/R2 and new production
 records; isolated disaster recovery remains separate in [RECOVERY.md](RECOVERY.md).
 Passing offline checks cannot approve launch. US-026 private preservation/isolated staging are authorized; production promotion needs separate review; US-028 remains deferred
 for further authorization; final activation remains original US-029.
 
-## Private legacy inventory and migration
+## Legacy data
 
-Item26 now has owner authorization for private preservation, routine selection and
-isolated staging. See [migration commands, selection, exclusions and evidence limits](MIGRATION.md).
-The offline tool preserves all source bytes and only imports the exact approved
-plan into a new private staging SQLite file; it has no provider or activation path.
-Historical volatile inquiry custody remains unknown because the source demo was
-already stopped. Acceptance review, US-028 authorization/proof and final US-029
-launch approval remain separate.
-
-Public read-only owner review release: see [PUBLIC-REVIEW.md](PUBLIC-REVIEW.md) for the separate provider-disabled entry, remote ZIP build, validation and Pages publication/rollback boundary.
-
-## Website photos
-
-The guide workspace includes **Photos** for replacing page images and shared logo/favicon branding. See [Website image management](PHOTOS.md) for cropping, restoration, storage, and recovery.
-See the [photo release and rollback handoff](PHOTO-RELEASE.md) for integrated
-verification and the safe Windows packaging command when existing output is locked.
+See the [historical Java import runbook](MIGRATION.md).

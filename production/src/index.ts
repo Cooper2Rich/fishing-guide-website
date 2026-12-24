@@ -14,16 +14,6 @@ import type { Readiness } from './readiness.ts';
 import { currentPrices } from './prices.ts';
 import { atomicDatabaseForD1 } from './storage/repositories.ts';
 import type { PriceVersion } from './domain/quotes.ts';
-import { stripeWebhookRoute } from './stripe-webhook.ts';
-import { Approvals } from './approval.ts';
-import { Stripe, stripeConfig } from './stripe.ts';
-import { CheckoutLifecycle } from './checkout-lifecycle.ts';
-import { recoverDeposits } from './deposits.ts';
-import { recoverRefunds } from './change-money.ts';
-import { resendWebhookRoute } from './resend-webhook.ts';
-import { Resend, resendConfig } from './resend.ts';
-import { MailDelivery } from './mail-delivery.ts';
-import { scheduleReminder, releaseMailEnvelope } from './mail-schedule.ts';
 import { testimonialRoute } from './testimonial-http.ts';
 import { testimonials } from './testimonials.ts';
 import { testimonialGallery } from './testimonial-view.ts';
@@ -38,10 +28,14 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const discovery = searchDiscovery(request, env.APP_ENV);
   if (discovery) return discovery;
   if(env.DB && !['/guide/login','/guide/logout','/guide/auth/google','/guide/backups','/api/health'].includes(path) && (request.method!=='GET' && request.method!=='HEAD' || path==='/guide' || path.startsWith('/guide/') || path.startsWith('/private/') || ['/request-received','/recommendation-received'].includes(path)) && await recoveryPaused(atomicDatabaseForD1(env.DB))) return json({error:'isolated_recovery',message:'Recovery is isolated. Booking and payment actions are paused. Call Tyson at (903) 286-3878.'},503);
-  const resendWebhook = await resendWebhookRoute(request, env);
-  if (resendWebhook) return resendWebhook;
-  const stripeWebhook = await stripeWebhookRoute(request, env);
-  if (stripeWebhook) return stripeWebhook;
+  if (path === '/api/webhooks/resend') {
+    return request.method === 'POST' ? json({ error: 'unavailable' }, 503)
+      : json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+  }
+  if (path === '/api/stripe/webhook') {
+    return request.method === 'POST' ? json({ error: 'unavailable', message: 'Online payment is unavailable. Call Tyson at (903) 286-3878.' }, 503)
+      : json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+  }
   // Legacy public links carry no record data and retain their safe destinations.
   const legacy = ['GET', 'HEAD'].includes(request.method) ? publicRedirect(path) : undefined;
   if (legacy) return new Response(null, { status: 308, headers: { Location: legacy } });
@@ -98,21 +92,7 @@ export default {
     try {
       // One indexed preflight selects the work before any provider call. No
       // empty maintenance phases consume the selected phase's statement envelope.
-      const now=Date.now();
-      const phase=await scheduledPlan(db,now);
-      if(!phase)return;
-      const mailConfig=resendConfig(env);
-      if(phase.reminder && mailConfig){await scheduleReminder(db,now);await new MailDelivery(db,new Resend(mailConfig),env.CUSTOMER_ACCESS_SECRET??'').run();return;}
-      const config=stripeConfig(env);const stripe=new Stripe(config);
-      if(phase.phase!==0 && phase.deposit && config){await recoverDeposits(db,now);return;}
-      switch(phase?.phase??0){
-        case 0: if(env.MEDIA)await dailyBackup(db,env.MEDIA,Date.now());break;
-        case 1: if(config)await recoverRefunds(db,stripe,Date.now());break;
-        case 2: if(config)await new CheckoutLifecycle(db,stripe).recover(1);break;
-        case 3: if(config)await new Approvals(db,stripe,env.CUSTOMER_ACCESS_SECRET??'').recover(Date.now(),1);break;
-        case 4: if(mailConfig){await scheduleReminder(db,Date.now());await releaseMailEnvelope(db);}break;
-        case 5: if(mailConfig){await new MailDelivery(db,new Resend(mailConfig),env.CUSTOMER_ACCESS_SECRET??'').run();await releaseMailEnvelope(db);}break;
-      }
+      if ((await scheduledPlan(db))?.phase === 0 && env.MEDIA) await dailyBackup(db,env.MEDIA,Date.now());
     } catch(error) {
       if(error instanceof ScheduledBudgetExhausted)return;
       // Durable states retain failures and unknown outcomes. Never log private data.

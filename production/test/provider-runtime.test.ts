@@ -10,7 +10,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
 const run = promisify(execFile);
-test('real workerd default provider transports accept bounded success and reject redirects without a second hop', { timeout: 120_000 }, async () => {
+test('real workerd Google transport accept bounded success and reject redirects without a second hop', { timeout: 120_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'tyson-provider-runtime-'));
   let runtime: Miniflare | undefined;
   try {
@@ -25,14 +25,7 @@ test('real workerd default provider transports accept bounded success and reject
     const token = await new SignJWT({ nonce: 'runtime-nonce' }).setProtectedHeader({ alg: 'RS256', kid: 'runtime-key' })
       .setSubject('runtime-subject').setIssuer('https://accounts.google.com').setAudience('runtime-audience')
       .setIssuedAt().setExpirationTime('5m').sign(privateKey);
-    const session = { id: 'cs_test_runtime', object: 'checkout.session', livemode: false, mode: 'payment', currency: 'usd', amount_total: 7500,
-      client_reference_id: 'runtime-booking', metadata: { booking: 'runtime-booking', approval: 'runtime-approval',
-        attempt: 'runtime-attempt', generation: '1', environment: 'preview' }, payment_method_types: ['card'],
-      payment_link: null, recovered_from: null, after_expiration: null, status: 'open', payment_status: 'unpaid',
-      created: 1_900_000_000, expires_at: 1_900_003_600, payment_intent: null, url: 'https://checkout.stripe.com/c/pay/runtime' };
-    const payloads: Record<string, unknown> = { 'api.stripe.com': session,
-      'api.resend.com': { id: '00000000-0000-4000-8000-000000000001' },
-      'connect.squareup.com': { object: { id: 'runtime-item' } }, 'www.googleapis.com': { keys: [jwk] } };
+    const payload = { keys: [jwk] };
     let redirect = false;
     const requests: { host: string; authorization: string | null }[] = [];
     runtime = new Miniflare(convertV4MiniflareOptions({ modules: true,
@@ -43,13 +36,13 @@ test('real workerd default provider transports accept bounded success and reject
         requests.push({ host, authorization: request.headers.get('Authorization') });
         // The target is deliberately reachable with a valid-looking success payload.
         // Following the redirect must fail the hop-count assertion, even if credentials are stripped.
-        if (host === 'redirect-target.example') return Response.json(payloads['api.stripe.com']);
-        assert.ok(Object.hasOwn(payloads, host), 'Unexpected outbound host.');
+        if (host === 'redirect-target.example') return Response.json(payload);
+        assert.ok(host === 'www.googleapis.com', 'Unexpected outbound host.');
         return redirect ? new Response(null, { status: 302, headers: { Location: 'https://redirect-target.example/success' } })
-          : Response.json(payloads[host], { headers: { 'Cache-Control': 'max-age=300' } });
+          : Response.json(payload, { headers: { 'Cache-Control': 'max-age=300' } });
       },
     }));
-    for (const provider of ['stripe', 'resend', 'square', 'google']) {
+    const provider = 'google';
       for (const redirected of [false, true]) {
         redirect = redirected; requests.length = 0;
         const response = await runtime.dispatchFetch('https://runtime.example/' + provider, { headers: { 'X-Test-Token': token } });
@@ -59,7 +52,6 @@ test('real workerd default provider transports accept bounded success and reject
         assert.notEqual(requests[0]?.host, 'redirect-target.example');
         assert.equal(requests.filter(request => request.host === 'redirect-target.example' && request.authorization).length, 0);
       }
-    }
   } finally {
     await runtime?.dispose();
     await rm(directory, { recursive: true, force: true });

@@ -1,6 +1,6 @@
 import type { AllocationRow, AuditRow } from './storage/records.ts';
 import type { AtomicDatabase, PreparedDatabase, SqlValue } from './storage/repositories.ts';
-import { hashToken, StaffAuthError } from './staff-auth.ts';
+import { hashToken } from './staff-auth.ts';
 import { calendarDate, calendarInterval, chicagoDay, chicagoTime } from './calendar-time.ts';
 
 export type CalendarRow = AllocationRow & { block_purpose: string | null; label: string; notes: string; reference: string | null; archived: number | null; mode: string | null };
@@ -58,31 +58,5 @@ export async function saveBlock(db: AtomicDatabase, id: string, actor: string, e
   try { await db.batch([mutation, db.prepare(`INSERT INTO audit_entries(id,actor_id,actor_kind,action,operation_key,detail_json,created_at)
     SELECT ?,?,'administrator',?,?,?,? WHERE changes() = 1`).bind(crypto.randomUUID(), actor, `calendar.block.${edit.action}`, key, JSON.stringify({ fingerprint, allocation: id, fromVersion: edit.action === 'create' ? 0 : edit.version }), now)]); }
   catch (error) { if (String(error).includes('calendar interval conflicts')) throw await conflictError(db, edit.start, edit.end, now, edit.action === 'create' ? '' : id); throw error; }
-  return auditResult(db, key, fingerprint, actor);
-}
-
-export type BookingAllocation = { id: string; inquiryId: string; approvalId: string | null; kind: 'provisional' | 'hold' | 'reservation'; start: number; end: number; expiresAt: number | null; operation: string };
-/** Internal allocation seam for later approval/phone workflows, with no HTTP
- * confirmation bypass. Caller must persist the approved quote/arrangements first.
- * This records capacity only; it never claims a payment or confirms an inquiry. */
-export async function allocateBookingInterval(db: AtomicDatabase, actor: string, input: BookingAllocation, now: number): Promise<'saved' | 'stale' | 'conflict'> {
-  calendarInterval(input.start, input.end);
-  if (!/^[a-f0-9-]{36}$/.test(input.operation) || !input.id || input.id.length > 100 || !input.inquiryId || input.inquiryId.length > 100 || !['provisional', 'hold', 'reservation'].includes(input.kind)
-    || input.kind !== 'provisional' && !input.approvalId || input.kind === 'provisional' && input.approvalId !== null
-    || input.kind === 'reservation' && input.expiresAt !== null
-    || input.kind !== 'reservation' && (!Number.isSafeInteger(input.expiresAt) || input.expiresAt! <= now || input.expiresAt! > input.start)
-    || input.kind === 'provisional' && input.expiresAt! > now + 300000) throw new RangeError('Review the allocation, actual times and expiry (provisional maximum five minutes).');
-  const owner = await db.prepare("SELECT id FROM administrators WHERE id = ? AND enabled = 1 AND role = 'tyson'").bind(actor).first();
-  if (!owner) throw new StaffAuthError(403);
-  const key = `allocation:${input.operation}`; const fingerprint = await hashToken(JSON.stringify({ actor, ...input }));
-  try { await db.batch([
-    db.prepare(`INSERT INTO calendar_allocations(id,resource,inquiry_id,approval_id,kind,state,start_at,end_at,expires_at,operation_key,created_by,created_at)
-      SELECT ?,'tyson',?,?,?,'active',?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM audit_entries WHERE operation_key = ?)
-      AND EXISTS (SELECT 1 FROM administrators WHERE id = ? AND enabled = 1 AND role = 'tyson')
-      AND (? = 'provisional' OR EXISTS (SELECT 1 FROM approvals WHERE id = ? AND inquiry_id = ? AND start_at = ? AND end_at = ? AND (? = 'reservation' OR booking_deadline_at = ?)))`)
-      .bind(input.id, input.inquiryId, input.approvalId, input.kind, input.start, input.end, input.expiresAt, key, actor, now, key, actor, input.kind, input.approvalId, input.inquiryId, input.start, input.end, input.kind, input.expiresAt),
-    db.prepare(`INSERT INTO audit_entries(id,actor_id,actor_kind,inquiry_id,action,operation_key,detail_json,created_at) SELECT ?,?,'administrator',?,'calendar.allocate',?,?,? WHERE changes() = 1`)
-      .bind(crypto.randomUUID(), actor, input.inquiryId, key, JSON.stringify({ fingerprint, allocation: input.id }), now),
-  ]); } catch (error) { if (String(error).includes('calendar interval conflicts')) throw await conflictError(db, input.start, input.end, now); throw error; }
   return auditResult(db, key, fingerprint, actor);
 }

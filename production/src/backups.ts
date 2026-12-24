@@ -2,7 +2,7 @@ import type { AtomicDatabase, SqlValue } from './storage/repositories.ts';
 import type { BackupRow } from './storage/records.ts';
 import { Capacity, DAY, HOUR } from './storage/capacity.ts';
 import { mediaDeadline } from './media-deadline.ts';
-import { digest } from './stripe.ts';
+import { hashToken as digest } from './staff-auth.ts';
 
 export const BACKUP_VERSION = 20;
 export const MAX_BACKUP_BYTES = 262144;

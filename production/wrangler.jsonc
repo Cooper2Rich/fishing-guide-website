@@ -14,12 +14,12 @@
     "run_worker_first": true,
     "not_found_handling": "none"
   },
-  "vars": { "APP_ENV": "unconfigured", "PROVIDER_MODE": "disabled", "GOOGLE_AUTH_ENABLED": "false", "STRIPE_SANDBOX_ENABLED": "false", "RESEND_SANDBOX_ENABLED": "false", "SQUARE_CATALOG_ENABLED": "false" },
+  "vars": { "APP_ENV": "unconfigured", "PROVIDER_MODE": "disabled", "GOOGLE_AUTH_ENABLED": "false" },
   "env": {
     "preview": {
       "name": "tyson-rich-outdoors-preview",
       "triggers": { "crons": ["* * * * *"] },
-      "vars": { "APP_ENV": "preview", "PROVIDER_MODE": "disabled", "GOOGLE_AUTH_ENABLED": "false", "STRIPE_SANDBOX_ENABLED": "false", "RESEND_SANDBOX_ENABLED": "false", "SQUARE_CATALOG_ENABLED": "false" },
+      "vars": { "APP_ENV": "preview", "PROVIDER_MODE": "disabled", "GOOGLE_AUTH_ENABLED": "false" },
       "d1_databases": [{
         "binding": "DB",
         "database_name": "tyson-preview-local",
@@ -35,7 +35,7 @@
     },
     "live": {
       "name": "tyson-rich-outdoors-live-unconfigured",
-      "vars": { "APP_ENV": "live", "PROVIDER_MODE": "disabled", "GOOGLE_AUTH_ENABLED": "false", "STRIPE_SANDBOX_ENABLED": "false", "RESEND_SANDBOX_ENABLED": "false", "SQUARE_CATALOG_ENABLED": "false" }
+      "vars": { "APP_ENV": "live", "PROVIDER_MODE": "disabled", "GOOGLE_AUTH_ENABLED": "false" }
     }
   }
 }

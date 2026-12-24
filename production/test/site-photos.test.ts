@@ -7,14 +7,9 @@ import { staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 import { jpegPhoto, memoryMedia, photoBudgets, pngPhoto, STORY_ID, storyFields } from './testimonial-fixture.ts';
 import { saveTestimonial, stagePhoto, testimonial, testimonialEdit } from '../src/testimonials.ts';
 import { inspectPhoto } from '../src/testimonial-images.ts';
-import { refreshFeature, saveFeature } from '../src/merchandise.ts';
-import { merchFields, merchPolicy, MERCH_ID, squarePayload } from './merchandise-fixture.ts';
 import worker from '../src/index.ts';
 import type { MediaBucket } from '../src/testimonials.ts';
 import { secureResponse } from '../src/http.ts';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
-import { URL } from 'node:url';
 
 function post(path: string, cookie: string, fields: Record<string,string>, photo?: Uint8Array, origin = 'https://preview.invalid') {
   const form = new FormData(); for (const [key,value] of Object.entries(fields)) form.set(key,value);
@@ -135,16 +130,14 @@ test('page photo HTTP rejects unauthorized, forged, invalid and capacity-blocked
 
 test('production booking forms and populated testimonial/merchandise pages retain independent image editors',async t=>{
   const now=Date.now();const f=await staffFixture(now);t.after(f.close);f.db.exec(photoBudgets(now));const m=memoryMedia();const login=await f.login();
-  const env={...staffEnv,DB:f.port as unknown as D1Database,MEDIA:m.bucket as R2Bucket,INTAKE_SECRET:'c'.repeat(64),SQUARE_STORE_ORIGIN:merchPolicy.origin,SQUARE_ONLINE_CHANNEL:merchPolicy.channel,SQUARE_CATALOG_ENABLED:'true',SQUARE_ACCESS_TOKEN:'synthetic-offline-fixture-only'};
+  const env={...staffEnv,DB:f.port as unknown as D1Database,MEDIA:m.bucket as R2Bucket,INTAKE_SECRET:'c'.repeat(64) };
   const story={...storyFields(),visibility:'published',permission:'1'};
   const storyAsset=await stagePhoto(f.port,m.bucket,'owner-fixture',STORY_ID,'preview',story.operation,await inspectPhoto(pngPhoto()),now);
   await saveTestimonial(f.port,'owner-fixture',STORY_ID,'preview',testimonialEdit(story,'preview'),storyAsset,now);
-  await saveFeature(f.port,'owner-fixture',MERCH_ID,merchFields(),merchPolicy,now);
-  assert.equal(await refreshFeature(f.port,'owner-fixture',MERCH_ID,1,crypto.randomUUID(),merchPolicy,{enabled:true,retrieve:async()=>squarePayload()},now),'refreshed');
   const imageTags=async(path:string)=>(await (await worker.fetch(staffRequest(path),env)).text()).match(/<img\b[^>]*>/g);
   const gallery=await imageTags('/testimonials'),merch=await imageTags('/merch');
   assert.ok(gallery?.some(tag=>tag.includes(`/media/testimonials/${STORY_ID}/photo/${storyAsset}`)));
-  assert.ok(merch?.some(tag=>tag.includes('offline-actual-photo')));
+  assert.ok(merch?.some(tag=>tag.includes('brand-logo')));
   const path='/book-a-trip/half-day';const slot=photoSlots.find(s=>s.path===path)!;
   const editor=`/guide/photos/${slot.key}`;const fields={csrf:login.csrf,operation:crypto.randomUUID(),version:'0',action:'save',alt:'Booking form only',permission:'1'};
   assert.equal((await worker.fetch(post(editor,login.cookie,fields,pngPhoto()),env)).status,303);
@@ -190,34 +183,4 @@ test('unknown page upload retains reservation and supports checked same-key reco
   const row=f.db.prepare('SELECT asset_id,state FROM testimonial_uploads WHERE operation=?').get(fields.operation)!;assert.equal(row.state,'stored');assert.equal(reserved(),0);
   const editor=await sitePhotoRoute(staffRequest(`${path}?upload=${fields.operation}`,login.cookie),env,f.deps);assert.equal(editor?.status,200);assert.match(await editor!.text(),new RegExp(`name="staged" value="${row.asset_id}"`));
   assert.equal((await sitePhotoRoute(post(path,login.cookie,{...fields,staged:String(row.asset_id)}),env,f.deps))?.status,303);assert.equal(puts,1);
-});
-
-test('crop editor prepares the selected region as a PNG and submits through the native form',async()=>{
-  type Event = { preventDefault(): void; submitter: object };
-  class Control {
-    value=''; hidden=false; textContent=''; files:File[]=[]; width=0; height=0;
-    listeners:Record<string,(event:Event)=>unknown>={};
-    addEventListener(name:string,listener:(event:Event)=>unknown){this.listeners[name]=listener;}
-  }
-  const selectors=['[type=file]','[data-crop-preview]','[data-crop-controls]','[data-photo-status]','[data-crop-shape]','[data-crop-zoom]','[data-crop-x]','[data-crop-y]'];
-  const elements=Object.fromEntries(selectors.map(s=>[s,new Control()]));
-  const element=(s:string)=>elements[s]!;
-  let region:unknown[]=[];let requested=0;let mime='';
-  const canvas=Object.assign(element('[data-crop-preview]'),{getContext:()=>({drawImage:(...args:unknown[])=>{region=args;}}),toBlob:(callback:(blob:Blob)=>void,type:string)=>{mime=type;callback(new Blob([pngPhoto()],{type}));}});
-  const form=Object.assign(new Control(),{querySelector:(selector:string)=>element(selector),requestSubmit:(submitter:object)=>{requested++;return form.listeners.submit!({preventDefault(){},submitter});}});
-  class Transfer { files:File[]=[];items={add:(file:File)=>this.files.push(file)}; }
-  class PreviewImage { naturalWidth=400;naturalHeight=200;src='';decode(){return Promise.resolve();} }
-  runInNewContext(readFileSync(new URL('../public/assets/site-photos.js',import.meta.url),'utf8'),{document:{querySelector:()=>form,createElement:()=>canvas},URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL(){}},Image:PreviewImage,DataTransfer:Transfer,File});
-  const file=element('[type=file]');file.files=[new File([pngPhoto()],'source.png',{type:'image/png'})];
-  let prevented=0;const event={preventDefault(){prevented++;},submitter:{}};
-  await file.listeners.change!(event);
-  await form.listeners.submit!(event);
-  assert.equal(prevented,0,'an unchanged ready file uses the original native submit event');
-  assert.equal(requested,0,'never reenter requestSubmit synchronously for an unchanged file');
-  assert.equal(file.files[0]!.name,'source.png');
-  element('[data-crop-shape]').value='1';element('[data-crop-zoom]').value='2';element('[data-crop-x]').value='1';
-  element('[data-crop-y]').value='0.5';
-  await form.listeners.submit!(event);
-  assert.deepEqual(region.slice(1,5),[300,50,100,100]);assert.equal(canvas.width,100);assert.equal(canvas.height,100);
-  assert.equal(mime,'image/png');assert.equal(file.files[0]!.name,'photo.png');assert.equal(requested,1);
 });

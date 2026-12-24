@@ -90,15 +90,7 @@ independent of the provider account and snapshot. Lost or incomplete later
 journals require provider-dashboard reconciliation and must not be treated as
 proof of no later payments/deletions.
 
-Normal financial ingestion replays later authoritative Stripe events using unique
-event/payment/confirmation keys, without making provider calls or duplicate
-financial effects. Failed or ignored financial outcomes are reported as unresolved.
-Deletion markers retain bounded non-sensitive state/version/allocation witnesses
-captured at the genuine reviewed deletion boundary. Trusted later witnesses can
-reconcile an old active version; all ordinary financial/deletion eligibility
-checks still apply. Older markers with no witness cannot resolve an active
-restored record automatically. Missing later authority, marker conflicts or
-unresolved finances keep recovery isolated.
+The current tool restores stored historical payment records. Use the archived isolated recovery tool at commit `c555706` to reconcile sandbox Stripe events after a snapshot. The current tool rejects journals containing those events before making recovery changes.
 
 Before any explicit infrastructure activation, the owner must verify all later
 provider events/payments/refunds, pending operations, expiry, photo checksums,

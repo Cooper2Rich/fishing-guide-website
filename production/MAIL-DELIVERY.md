@@ -1,4 +1,6 @@
-# Transactional email operations
+# Mail delivery history
+
+The Resend sandbox implementation is available at commit `c555706`. The current Worker keeps the queue, delivery history, and authenticated status controls. Email delivery is disabled.
 
 US-020 implements local sender behavior. No real Resend request, domain setup,
 account provisioning or customer message was performed. Actual verified-domain

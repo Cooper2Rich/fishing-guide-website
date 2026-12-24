@@ -5,10 +5,8 @@ import { publicPaths } from '../src/public-pages.ts';
 import { BRAND_SOURCE, photoSlots, sitePhotoId } from '../src/site-photos.ts';
 import { inspectPhoto } from '../src/testimonial-images.ts';
 import { saveTestimonial, stagePhoto, testimonial, testimonialEdit } from '../src/testimonials.ts';
-import { refreshFeature, saveFeature } from '../src/merchandise.ts';
 import { staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 import { memoryMedia, photoBudgets, pngPhoto, STORY_ID, storyFields } from './testimonial-fixture.ts';
-import { merchFields, merchPolicy, MERCH_ID, squarePayload } from './merchandise-fixture.ts';
 import type { RuntimeEnv } from '../src/env.ts';
 
 const editor = '/guide/photos/site-brand';
@@ -35,19 +33,17 @@ async function inventory(env: RuntimeEnv) {
 test('both administrators replace and restore shared branding through Worker across the complete active public inventory', async t => {
   const now = Date.now(); const f = await staffFixture(now); t.after(f.close); f.db.exec(photoBudgets(now));
   const m = memoryMedia();
-  const env = { ...staffEnv, DB: f.port as unknown as D1Database, MEDIA: m.bucket as R2Bucket, INTAKE_SECRET: 'c'.repeat(64), SQUARE_STORE_ORIGIN: merchPolicy.origin, SQUARE_ONLINE_CHANNEL: merchPolicy.channel, SQUARE_CATALOG_ENABLED: 'true', SQUARE_ACCESS_TOKEN: 'synthetic-offline-fixture-only' };
+  const env = { ...staffEnv, DB: f.port as unknown as D1Database, MEDIA: m.bucket as R2Bucket, INTAKE_SECRET: 'c'.repeat(64) };
   const story = { ...storyFields(), visibility: 'published', permission: '1' };
   const storyAsset = await stagePhoto(f.port, m.bucket, 'owner-fixture', STORY_ID, 'preview', story.operation, await inspectPhoto(pngPhoto()), now);
   await saveTestimonial(f.port, 'owner-fixture', STORY_ID, 'preview', testimonialEdit(story, 'preview'), storyAsset, now);
-  await saveFeature(f.port, 'owner-fixture', MERCH_ID, merchFields(), merchPolicy, now);
-  assert.equal(await refreshFeature(f.port, 'owner-fixture', MERCH_ID, 1, crypto.randomUUID(), merchPolicy, { enabled: true, retrieve: async () => squarePayload() }, now), 'refreshed');
   // A saved page photo must survive both brand replacement and restoration.
   const owner = await f.login(); const slot = photoSlots.find(s => s.path === '/' && s.key !== 'site-brand')!;
   assert.equal((await worker.fetch(post(`/guide/photos/${slot.key}`, owner.cookie, { ...fields(owner.csrf), alt: 'Independent home photo' }, pngPhoto()), env)).status, 303);
   const original = await inventory(env); const live = await inventory({ ...env, APP_ENV: 'live' });
   for (const path of ['/book-a-trip/half-day', '/book-a-trip/full-day', '/book-a-trip/electronics-setup', '/lakes/other-texas']) assert.match(original.get(path)!, /<form[^>]*method="post"/, path);
   assert.match(original.get('/testimonials')!, new RegExp(`/media/testimonials/${STORY_ID}/photo/${storyAsset}`));
-  assert.match(original.get('/merch')!, /offline-actual-photo/);
+  assert.match(original.get('/merch')!, /MERCH COMING SOON/);
   assert.ok(original.has('/privacy') && original.has('/booking-terms'));
   const id = await sitePhotoId('site-brand', 'preview'); let version = 0; const revoked: string[] = [];
   for (const subject of [staffEnv.GOOGLE_TYSON_SUBJECT!, staffEnv.GOOGLE_COOPER_SUBJECT!]) {

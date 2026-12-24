@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath, URL } from 'node:url';
-import { getPlatformProxy, unstable_splitSqlQuery as split } from 'wrangler';
+import { localD1 } from './d1-fixture.ts';
+import { unstable_splitSqlQuery as split } from 'wrangler';
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import { deleteReviewedRecord, deletionJob, reviewDeletion } from '../src/record-privacy.ts';
 import { reviewedExport } from '../src/record-export.ts';
@@ -12,9 +11,9 @@ import type { StaffActor } from '../src/staff-auth.ts';
 
 test('actual isolated D1: selected CSV, large bounded deletion, current-auth continuation CAS and final FK integrity', async t => {
  process.env.WRANGLER_SEND_METRICS='false';process.env.CLOUDFLARE_CF_FETCH_ENABLED='false';
- const platform=await getPlatformProxy<{DB:D1Database}>({configPath:fileURLToPath(new URL('../wrangler.jsonc',import.meta.url)),environment:'preview',persist:false,remoteBindings:false,envFiles:[]});t.after(platform.dispose);
+ const platform=await localD1(t);
  const db=platform.env.DB;const port=atomicDatabaseForD1(db);const now=Date.UTC(2026,9,19,12);
- const directory=new URL('../migrations/',import.meta.url);for(const name of readdirSync(directory).filter(n=>n.endsWith('.sql')).sort())await db.batch(split(readFileSync(new URL(name,directory),'utf8')).map(sql=>db.prepare(sql)));
+
  await db.prepare("INSERT INTO administrators(id,google_subject,role,created_at) VALUES('owner-fixture','synthetic-owner','tyson',?)").bind(now).run();
  const actor:StaffActor={id:'owner-fixture',role:'tyson',authenticatedAt:now,csrf:'c'.repeat(64),tokenHash:'a'.repeat(64)};
  await db.prepare('INSERT INTO sessions(token_hash,csrf_hash,administrator_id,created_at,authenticated_at,last_seen_at,expires_at) VALUES(?,?,?,?,?,?,?)').bind(actor.tokenHash,'b'.repeat(64),actor.id,now,now,now,now+3600000).run();

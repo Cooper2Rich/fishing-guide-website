@@ -1,13 +1,10 @@
-import type { AtomicDatabase, PreparedQuery } from './storage/repositories.ts';
+import type { AtomicDatabase } from './storage/repositories.ts';
 import type { StaffActor } from './staff-auth.ts';
 import { StaffAuthError, hashToken, RECENT_AGE, IDLE_AGE } from './staff-auth.ts';
 import { approvedAccess } from './customer-access.ts';
 import { changePolicy, currentGuideCancellation } from './changes.ts';
 import type { ChangeReceipt } from './changes.ts';
 import { Capacity, DAY } from './storage/capacity.ts';
-import { StripeOperations } from './stripe-operations.ts';
-import type { RefundResult, Stripe } from './stripe.ts';
-import { CheckoutLifecycle } from './checkout-lifecycle.ts';
 import { Outbox } from './storage/outbox.ts';
 
 export type Resolution = {operation:string;request:string;approval:string;version:number;action:'cancel'|'retain'|'refund'|'transfer';start:number;end:number};
@@ -30,7 +27,7 @@ const safeMoney=`NOT EXISTS(SELECT 1 FROM checkout_attempts x WHERE x.inquiry_id
  AND NOT EXISTS(SELECT 1 FROM payments x WHERE x.inquiry_id=i.id AND x.state IN ('pending','unknown','succeeded') AND x.kind='deposit' AND x.id IS NOT p.id)
  AND NOT EXISTS(SELECT 1 FROM verified_checkout_events v WHERE v.inquiry_id=i.id AND (v.paid=1 OR v.status='complete') AND NOT EXISTS(SELECT 1 FROM deposit_confirmations d WHERE d.payment_id=p.id AND d.approval_id=v.approval_id))`;
 
-export async function resolveChange(db:AtomicDatabase,id:string,actor:StaffActor,edit:Resolution,now:number,stripe?:Stripe,clock:()=>number=Date.now):Promise<string> {
+export async function resolveChange(db:AtomicDatabase,id:string,actor:StaffActor,edit:Resolution,now:number):Promise<string> {
  if(!uuid.test(edit.operation)||!['cancel','retain','refund','transfer'].includes(edit.action)||!Number.isSafeInteger(edit.version))throw new RangeError('Review the resolution form.');
  await authorized(db,actor,now,edit.action);
  const key=`resolve:${edit.operation}`;const fingerprint=await hashToken(JSON.stringify({id,actor:actor.id,...edit}));
@@ -44,10 +41,6 @@ export async function resolveChange(db:AtomicDatabase,id:string,actor:StaffActor
  const eligible=['refund-eligible','transfer-eligible','guide-choice'].includes(policy);
  if(edit.action==='refund'&&!['refund-eligible','guide-choice'].includes(policy)||edit.action==='transfer'&&!['transfer-eligible','guide-choice'].includes(policy)||edit.action==='retain'&&policy!=='guide-choice')throw new RangeError('This policy does not authorize the selected financial action.');
  if(edit.action==='transfer'&&(!Number.isSafeInteger(edit.start)||!Number.isSafeInteger(edit.end)||edit.start<=now||edit.end<=edit.start||edit.end-edit.start>24*3600000))throw new RangeError('Choose a future replacement interval of at most 24 hours.');
- // Only the authenticated, current cancellation command may close an unpaid
- // native checkout. Unknown/busy/paid outcomes remain protected by safeMoney
- // inside the resolution transaction; no closure observation releases a slot.
- if(edit.action==='cancel'&&access.approval.mode==='online'&&stripe)await new CheckoutLifecycle(db,stripe,clock).closeForResolution(id);
  const payment=await db.prepare(`SELECT p.id FROM payments p WHERE p.id=COALESCE((SELECT original_payment_id FROM credits WHERE current_approval_id=? AND (forfeited_at IS NULL OR ?<>'') AND state='available'),(SELECT payment_id FROM deposit_confirmations WHERE approval_id=?)) AND p.provider='stripe' AND p.environment='preview' AND p.state='succeeded' AND p.kind='deposit' AND p.amount_cents=7500 AND p.currency='USD'`).bind(access.approval.id,guide?.id??'',access.approval.id).first<{id:string}>();
  if(edit.action==='refund'&&!payment)throw new RangeError('No verified refundable $75 Stripe deposit exists. Manual phone collections cannot be refunded as a Stripe deposit.');
  if(edit.action==='cancel'&&eligible&&payment)throw new RangeError('Keep the refundable credit, transfer it, or request its full refund.');
@@ -84,42 +77,4 @@ export async function resolveChange(db:AtomicDatabase,id:string,actor:StaffActor
   ...costs.map(c=>capacity.finishStatement(key,c.budgetId,'settled')),
  ]);}catch(error){if(await prior())return refund??key;if(String(error).includes('calendar interval conflicts'))throw new RangeError('Replacement conflicts with the calendar. Existing reservation is still protected.',{cause:error});throw error;}
  return refund??key;
-}
-
-/** Verified refund results alone consume the reserved position. Failed and
- * unknown outcomes remain claimed for reconciliation; never free it to transfer. */
-export function refundResultStatements(db:AtomicDatabase,id:string,result:RefundResult,now:number,event:string|null=null):PreparedQuery[] {
- const state=result.status==='succeeded'?'succeeded':['failed','canceled'].includes(result.status)?'failed':'pending';
- return [
-  db.prepare(`UPDATE refunds SET provider_refund_id=COALESCE(provider_refund_id,?),state=CASE WHEN state='succeeded' OR state='failed' AND ?<>'succeeded' THEN state ELSE ? END,provider_event_id=COALESCE(?,provider_event_id),occurred_at=COALESCE(occurred_at,?),version=version+1 WHERE id=? AND (provider_refund_id IS NULL OR provider_refund_id=?) AND EXISTS(SELECT 1 FROM payments p JOIN credits c ON c.original_payment_id=p.id WHERE p.id=refunds.payment_id AND p.provider_payment_id=? AND c.state IN ('refund-pending','refunded'))`).bind(result.id,state,state,event,result.created,id,result.id,result.payment),
-  db.prepare(`UPDATE credits SET state='refunded',updated_at=?,version=version+1 WHERE state='refund-pending' AND original_payment_id IN(SELECT payment_id FROM refunds WHERE id=? AND provider_refund_id=? AND state='succeeded')`).bind(now,id,result.id),
-  refundNotification(db,id,now),
- ];
-}
-export function refundEventStatements(db:AtomicDatabase,event:string,now:number):PreparedQuery[] {
- // All fields here were validated by the authenticated inbox's scope trigger.
- return [db.prepare(`UPDATE refunds SET provider_refund_id=COALESCE(provider_refund_id,(SELECT json_extract(verified_json,'$.id') FROM stripe_event_details WHERE event_id=?)),
- state=CASE WHEN state='succeeded' THEN state WHEN (SELECT json_extract(verified_json,'$.status') FROM stripe_event_details WHERE event_id=?)='succeeded' THEN 'succeeded' WHEN (SELECT json_extract(verified_json,'$.status') FROM stripe_event_details WHERE event_id=?) IN ('failed','canceled') THEN 'failed' ELSE state END,
- provider_event_id=?,occurred_at=COALESCE(occurred_at,(SELECT json_extract(verified_json,'$.created') FROM stripe_event_details WHERE event_id=?)),version=version+1
- WHERE id IN(SELECT refund_id FROM stripe_event_details WHERE event_id=?) AND (provider_refund_id IS NULL OR provider_refund_id=(SELECT json_extract(verified_json,'$.id') FROM stripe_event_details WHERE event_id=?))`).bind(event,event,event,event,event,event,event),
- db.prepare(`UPDATE credits SET state='refunded',updated_at=?,version=version+1 WHERE state='refund-pending' AND original_payment_id IN(SELECT r.payment_id FROM refunds r JOIN stripe_event_details d ON d.refund_id=r.id WHERE d.event_id=? AND r.state='succeeded')`).bind(now,event),
- db.prepare(`UPDATE provider_events SET state='processed',processed_at=?,exception_code=NULL,next_attempt_at=NULL WHERE id=? AND EXISTS(SELECT 1 FROM stripe_event_details d JOIN refunds r ON r.id=d.refund_id WHERE d.event_id=provider_events.id AND r.provider_refund_id=json_extract(d.verified_json,'$.id'))`).bind(now,event),
- db.prepare(`INSERT INTO outbox(id,inquiry_id,event_key,recipient_key,template,payload_json,state,next_attempt_at,retry_until_at,created_at,updated_at) SELECT 'refunded-'||r.id,p.inquiry_id,r.id||':succeeded','customer:'||p.inquiry_id,'customer-refund-succeeded',json_object('refund',r.id,'amountCents',7500),'pending',?,?,?,? FROM refunds r JOIN payments p ON p.id=r.payment_id JOIN stripe_event_details d ON d.refund_id=r.id WHERE d.event_id=? AND r.state='succeeded' ON CONFLICT DO NOTHING`).bind(now,now+DAY,now,now,event)];
-}
-function refundNotification(db:AtomicDatabase,id:string,now:number):PreparedQuery {
- return db.prepare(`INSERT INTO outbox(id,inquiry_id,event_key,recipient_key,template,payload_json,state,next_attempt_at,retry_until_at,created_at,updated_at) SELECT 'refunded-'||r.id,p.inquiry_id,r.id||':succeeded','customer:'||p.inquiry_id,'customer-refund-succeeded',json_object('refund',r.id,'amountCents',7500),'pending',?,?,?,? FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE r.id=? AND r.state='succeeded' ON CONFLICT DO NOTHING`).bind(now,now+DAY,now,now,id);
-}
-export async function progressRefund(db:AtomicDatabase,stripe:Stripe,id:string,now:number):Promise<void> {
- const row=await db.prepare(`SELECT r.*,p.provider_payment_id,p.inquiry_id FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE r.id=?`).bind(id).first<{id:string;operation_key:string;state:string;provider_refund_id:string|null;provider_payment_id:string;inquiry_id:string}>();
- if(!row||row.state==='succeeded')return;
- if(row.provider_refund_id){try{const result=await stripe.refund(row.provider_refund_id,row.provider_payment_id,row.inquiry_id,id);await db.batch(refundResultStatements(db,id,result,now));}catch{/* Still reserved; next bounded pass or operator reconciliation. */}return;}
- const operations=new StripeOperations(db,stripe);await operations.createRefund(id,now);const op=await operations.get(row.operation_key);
- if(op?.state==='succeeded'&&op.result_json)await db.batch(refundResultStatements(db,id,JSON.parse(op.result_json) as RefundResult,now));
- else if(op?.state==='failed'||op?.state==='reconcile')await db.prepare("UPDATE refunds SET state=?,version=version+1 WHERE id=? AND state<>'succeeded'").bind(op.state==='failed'?'failed':'unknown',id).run();
-}
-/** One refund per pass, durable backlog. Combined cron free-plan fit is US-025. */
-export async function recoverRefunds(db:AtomicDatabase,stripe:Stripe,now:number):Promise<void> {
- if(!stripe.config)return;
- const row=await db.prepare(`SELECT r.id FROM refunds r LEFT JOIN stripe_operations o ON o.operation_key=r.operation_key WHERE r.state IN ('pending','unknown') AND (o.operation_key IS NULL OR o.state='succeeded' OR o.next_attempt_at<=?) ORDER BY r.received_at,r.id LIMIT 1`).bind(now).first<{id:string}>();
- if(row)await progressRefund(db,stripe,row.id,now);
 }

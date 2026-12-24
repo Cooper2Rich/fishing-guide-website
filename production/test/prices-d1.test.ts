@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath, URL } from 'node:url';
 import { test } from 'node:test';
-import { getPlatformProxy, unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
+import { localD1 } from './d1-fixture.ts';
+import { unstable_splitSqlQuery as splitSqlQuery } from 'wrangler';
 import { currentPrices, priceEdit, savePrices } from '../src/prices.ts';
 import { INITIAL_PRICES, createRequestQuote } from '../src/domain/quotes.ts';
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
@@ -14,10 +13,8 @@ import { STAFF_NOW } from './staff-fixture.ts';
 
 test('real D1 price CAS race, idempotency, late rollback, request race and immutable request/approval/paid references', async t => {
   process.env.WRANGLER_SEND_METRICS = 'false'; process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false';
-  const platform = await getPlatformProxy<{ DB: D1Database }>({ configPath: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)), environment: 'preview', persist: false, remoteBindings: false, envFiles: [] });
-  t.after(platform.dispose); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
-  const directory = new URL('../migrations/', import.meta.url);
-  for (const name of readdirSync(directory).filter(name => name.endsWith('.sql')).sort()) await db.batch(splitSqlQuery(readFileSync(new URL(name, directory), 'utf8')).map(sql => db.prepare(sql)));
+  const platform = await localD1(t); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
+
   for (const [id, role] of [['owner-fixture', 'tyson'], ['admin-fixture', 'cooper']]) await db.prepare('INSERT INTO administrators(id,google_subject,role,created_at) VALUES (?,?,?,?)').bind(id!, `synthetic-${role}`, role!, STAFF_NOW).run();
   await seedWorkspace(port, STAFF_NOW);
   await db.batch(splitSqlQuery(localBudgetSql(STAFF_NOW, 0)).map(sql => db.prepare(sql)));

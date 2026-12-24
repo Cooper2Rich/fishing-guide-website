@@ -13,7 +13,7 @@ import { APPROVAL_NOW as NOW,APPROVAL_SECRET } from './approval-fixture.ts';
 import { customerRoute } from '../src/customer-http.ts';
 import { workspaceRoute } from '../src/workspace-http.ts';
 import { staffRoute } from '../src/staff-http.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { secureResponse } from '../src/http.ts';
 
 const f=await staffFixture(NOW);const checkout=await setupCheckout(f.port);await paid(f.port,checkout);

@@ -28,14 +28,3 @@ be applied to the public templates for release.
 This separate loopback server renders informational pages without database or
 provider access. Bookings and mutations are disabled. It does not change the
 existing app, public deployment, photos or business records.
-
-## Shareable image guide
-
-Run `npm --prefix production run photo:export` on Windows (Node and Windows
-PowerShell are required; no extra packages). It creates both
-`dist/photo-review/tyson-photo-guide.png` and `dist/photo-review/tyson-photo-guide.jpg`.
-Every thumbnail includes its ID, page name, route, photo position and source
-filename. Original photo credits appear at the bottom. Use the PNG/JPEG download
-links in the local review toolbar to save and share the generated files.
-Rerun the export after changing replacements; the files are snapshots, not live
-documents. Restart an already running review server after installing this update.

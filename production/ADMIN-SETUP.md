@@ -27,7 +27,7 @@ Normal deploys of this administrator preview must use its explicit configuration
 
 ```powershell
 $env:WRANGLER_SEND_METRICS='false'
-node production/node_modules/wrangler/bin/wrangler.js deploy --config production/wrangler.admin.jsonc
+node production/node_modules/wrangler/bin/wrangler.js deploy --cwd production --config wrangler.admin.jsonc
 ```
 
 Do not deploy the default/unconfigured or old enrollment entry by accident.

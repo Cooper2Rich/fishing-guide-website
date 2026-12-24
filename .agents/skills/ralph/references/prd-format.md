@@ -38,8 +38,8 @@ Before saving, add the actual repository check commands and expected outcomes to
 Validate with an available Python 3 interpreter (the helper uses only the standard library):
 
 ```text
-python <skill-directory>/scripts/prd.py <ralph-directory>/prd.json
-python <skill-directory>/scripts/prd.py <ralph-directory>/prd.json --active US-001
+node <skill-directory>/scripts/prd.ts <ralph-directory>/prd.json
+node <skill-directory>/scripts/prd.ts <ralph-directory>/prd.json --active US-001
 ```
 
 Exit 0 returns `ready` and the full selected story, or `all_passed`. Exit 2 returns `invalid` or `blocked` with a reason. The helper is read-only: it validates structure and dependencies, not semantics, repository identity, or completion evidence. Inspect those yourself.

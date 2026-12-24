@@ -345,7 +345,6 @@ be restored while new production writes are paused and reconciled. Roll back
 routing/application code without deleting or replacing the production D1/R2
 data; preserve new records for reconciliation. This is the required boundary,
 not a claim that a production deployment or recovery procedure already exists.
-The existing root `run.ps1` continues to run the local Java demo independently.
 
 Configuration references: [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/),
 [local binding modes](https://developers.cloudflare.com/workers/local-development/bindings-per-env/),

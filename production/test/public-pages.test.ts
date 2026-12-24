@@ -92,7 +92,6 @@ test('approved real photos and logo are intact copies; every source, license and
     assert.equal(createHash('sha256').update(bytes).digest('hex'), photo.sha256);
     for (const text of [photo.source.replaceAll('&', '&amp;'), photo.licenseUrl]) assert.ok(home.includes(text));
   }
-  assert.deepEqual(readFileSync(new NodeURL('../public/assets/tyson-rich-outdoors-logo.png', import.meta.url)), readFileSync(new NodeURL('../../src/main/resources/assets/tyson-rich-outdoors-logo.png', import.meta.url)));
   assert.match(home, /responsive display crops only/);
   assert.match(home, /Location unspecified; representative family image/);
 });

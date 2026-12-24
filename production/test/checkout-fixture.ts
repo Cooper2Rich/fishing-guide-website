@@ -5,7 +5,7 @@ import { APPROVAL_NOW as NOW, APPROVAL_SECRET, approvalInput, seedApproval, synt
 import { reconstructCustomerLink } from '../src/customer-access.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
 import type { ApprovalInput } from '../src/approval.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 export async function setupCheckout(db:AtomicDatabase,patch:Partial<ApprovalInput>={}) {
  let now=NOW; await seedApproval(db,['REQUEST-A']); const provider=syntheticApprovalStripe(()=>now);
  const input=approvalInput(patch); assert.equal(await new Approvals(db,provider.stripe,APPROVAL_SECRET,()=>now).approve('REQUEST-A','owner-fixture',input),'approved');

@@ -16,7 +16,7 @@ import { renderPublicPage } from '../src/public-pages.ts';
 import { bookingRoute, isBookingFormPath } from '../src/booking-http.ts';
 import { currentReadiness } from '../src/readiness.ts';
 import { currentPrices } from '../src/prices.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 
 const f = await staffFixture(Date.now()); let clock = Date.now(); let missing = false; let noScript = false;
 await seedCustomerAccess(f.port, clock);

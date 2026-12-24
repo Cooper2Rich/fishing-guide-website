@@ -15,12 +15,6 @@ const server = createServer(async (request, response) => {
   }
   try {
     const path = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
-    if (['/photo-sheet.png', '/photo-sheet.jpg'].includes(path)) {
-      const extension = path.endsWith('.png') ? 'png' : 'jpg';
-      const bytes = await readFile(new URL(`../dist/photo-review/tyson-photo-guide.${extension}`, import.meta.url));
-      response.writeHead(200, { 'Content-Type': mimeTypes[extension]!, 'Content-Disposition': `attachment; filename="tyson-photo-guide.${extension}"` }).end(request.method === 'HEAD' ? undefined : bytes);
-      return;
-    }
     const html = renderPhotoReview(path);
     if (html) {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(request.method === 'HEAD' ? undefined : html);

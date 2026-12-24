@@ -8,7 +8,7 @@ import { recommendationRoute, isRecommendationFormPath } from '../src/recommenda
 import { secureResponse } from '../src/http.ts';
 import { renderPublicPage } from '../src/public-pages.ts';
 import { bookingFixture } from './booking-fixture.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import type { RuntimeEnv } from '../src/env.ts';
 
 let f = bookingFixture(Date.now());

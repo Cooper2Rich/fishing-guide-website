@@ -9,7 +9,7 @@ import { blocksFinancialDeletion,resolveChange,progressRefund,refundResultStatem
 import { Stripe,STRIPE_VERSION } from '../src/stripe.ts';
 import { STRIPE_CONFIG } from './stripe-fixture.ts';
 import { receiveStripeEvent } from '../src/stripe-webhook.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { setupCheckout } from './checkout-fixture.ts';
 import { seedChange } from './change-fixture.ts';
 import type { StaffActor } from '../src/staff-auth.ts';

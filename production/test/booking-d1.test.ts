@@ -8,7 +8,7 @@ import { saveRecommendation } from '../src/recommendation-store.ts';
 import { createRequestQuote, INITIAL_PRICES } from '../src/domain/quotes.ts';
 import { validateBooking, validateRecommendation } from '../src/domain/validation.ts';
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { NOW } from './booking-fixture.ts';
 
 test('actual isolated D1 intake commits one concurrent winner and rolls back late failures and stale-price races', async t => {

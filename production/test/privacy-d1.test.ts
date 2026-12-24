@@ -7,7 +7,7 @@ import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import { deleteReviewedRecord, deletionJob, reviewDeletion } from '../src/record-privacy.ts';
 import { reviewedExport } from '../src/record-export.ts';
 import { seedWorkspace } from './workspace-fixture.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import type { StaffActor } from '../src/staff-auth.ts';
 
 test('actual isolated D1: selected CSV, large bounded deletion, current-auth continuation CAS and final FK integrity', async t => {

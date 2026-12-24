@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { fixture } from './sqlite-fixture.ts';
 import { seedApproval,approvalInput,APPROVAL_NOW as NOW,APPROVAL_SECRET } from './approval-fixture.ts';
 import { phoneFields } from './phone-fixture.ts';

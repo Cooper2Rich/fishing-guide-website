@@ -11,7 +11,7 @@ import type { RecoveryJournal } from '../src/recovery.ts';
 import { receiveStripeEvent } from '../src/stripe-webhook.ts';
 import { reviewDeletion,deleteReviewedRecord } from '../src/record-privacy.ts';
 import type { DeletionMarker } from '../src/record-privacy.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { digest } from '../src/stripe.ts';
 import { setupCheckout } from './checkout-fixture.ts';
 import { completion } from './deposit-fixture.ts';

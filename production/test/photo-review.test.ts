@@ -33,8 +33,6 @@ test('index includes thumbnails, empty pages and links; live pages stay unchange
   const html = renderPhotoReview('/photo-map')!;
   assert.ok(html.includes('1A'));
   assert.ok(html.includes('No photos on this page.'));
-  assert.ok(html.includes('href="/photo-sheet.png" download'));
-  assert.ok(html.includes('href="/photo-sheet.jpg" download'));
   assert.ok(html.includes('href="/#photo-1A"'));
   assert.equal(renderPhotoReview('/guide'), undefined);
   assert.equal(renderPhotoReview('/not-a-page'), undefined);

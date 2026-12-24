@@ -9,7 +9,7 @@ import { requireAdmin } from '../src/staff-auth.ts';
 import { workspaceRoute } from '../src/workspace-http.ts';
 import { approvedAccess } from '../src/customer-access.ts';
 import { Outbox } from '../src/storage/outbox.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { STAFF_NOW as NOW, staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 import { fixture } from './sqlite-fixture.ts';
 import { setupCheckout } from './checkout-fixture.ts';

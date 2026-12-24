@@ -74,7 +74,7 @@ it must never be attached to live traffic.
 For a local, owner-controlled off-provider exercise:
 
 ```sh
-node production/scripts/isolated-recovery.mjs SNAPSHOT CHECKSUM TRUSTED-JOURNAL SIGNATURE
+node production/scripts/isolated-recovery.ts SNAPSHOT CHECKSUM TRUSTED-JOURNAL SIGNATURE
 ```
 
 The independent owner-held `OWNER_RECOVERY_KEY` must be supplied through the

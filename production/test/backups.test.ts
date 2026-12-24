@@ -93,7 +93,7 @@ test('oversized backup fails visibly without truncating or deleting live history
 test('old active trip restored, trusted later completed-state deletion marker reconciles eligibility then removes personal history',async t=>{
  const {staffFixture,staffEnv}=await import('./staff-fixture.ts');const {seedWorkspace}=await import('./workspace-fixture.ts');
  const {requireAdmin}=await import('../src/staff-auth.ts');const {staffRequest}=await import('./staff-fixture.ts');
- const {reviewDeletion,deleteReviewedRecord}=await import('../src/record-privacy.ts');const {localBudgetSql}=await import('../scripts/local-intake-budget.mjs');
+ const {reviewDeletion,deleteReviewedRecord}=await import('../src/record-privacy.ts');const {localBudgetSql}=await import('../scripts/local-intake-budget.ts');
  const live=await staffFixture();t.after(live.close);await seedWorkspace(live.port,NOW);live.db.exec(photoBudgets());const session=await live.login();
  const actor=await requireAdmin(staffRequest('/guide',session.cookie),staffEnv,'',live.deps);
  const input=await snapshotData(live.port,'active-trip-before-deletion',NOW);const checksum=await digest(input.text);const schema=schemaOf(live.db);

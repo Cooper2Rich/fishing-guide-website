@@ -11,7 +11,7 @@ import { bookingRoute } from '../src/booking-http.ts';
 import { renderPublicPage } from '../src/public-pages.ts';
 import { saveBooking } from '../src/booking-store.ts';
 import { STAFF_NOW, staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
 import { readableDetails } from '../src/workspace-view.ts';
 

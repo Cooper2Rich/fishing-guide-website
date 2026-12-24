@@ -8,7 +8,7 @@ import { INITIAL_PRICES, createRequestQuote } from '../src/domain/quotes.ts';
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import { saveBooking } from '../src/booking-store.ts';
 import { validateBooking } from '../src/domain/validation.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { seedWorkspace } from './workspace-fixture.ts';
 import { STAFF_NOW } from './staff-fixture.ts';
 

@@ -29,14 +29,6 @@ updates:
           - "@cloudflare/*"
           - miniflare
           - wrangler
-  - package-ecosystem: maven
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-      time: "06:00"
-      timezone: America/Chicago
-    open-pull-requests-limit: 10
   - package-ecosystem: github-actions
     directory: /
     schedule:

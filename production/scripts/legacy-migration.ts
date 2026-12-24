@@ -212,7 +212,7 @@ async function main(){
   const [command,name,input]=process.argv.slice(2);if(process.argv.length!==5||!['inventory','dry-run','import'].includes(command??'')||!name||!/^[a-z0-9][a-z0-9-]{0,60}$/.test(name))fail();
   const root=evidenceRoot();const run=resolve(root,name);
   if(command==='inventory'){
-    const catalog=resolve(dirname(fileURLToPath(import.meta.url)),'../../src/main/resources/content.properties');
+    const catalog=resolve(dirname(fileURLToPath(import.meta.url)),'legacy-catalog.properties');
     const manifest=backup(resolve(input!),catalog,run);console.log(json({operation:'private-backup',files:manifest.files.length,bytes:manifest.files.reduce((n,f)=>n+f.bytes,0),sourceSha256:manifest.sourceSha256}));return;
   }
   if(command==='dry-run'){

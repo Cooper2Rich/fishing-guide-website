@@ -34,7 +34,7 @@ module and Chromium with its system dependencies. On Linux with an X display:
 
 ```sh
 PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs \
-  xvfb-run -a -s "-screen 0 1920x1200x24" node production/scripts/verify-preview.mjs
+  xvfb-run -a -s "-screen 0 1920x1200x24" node production/scripts/verify-preview.ts
 ```
 
 The script owns loopback Wrangler on 8787 and each disposable fixture on 8788,

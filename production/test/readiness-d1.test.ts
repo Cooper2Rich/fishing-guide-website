@@ -7,7 +7,7 @@ import { currentReadiness, readinessEdit, saveReadiness } from '../src/readiness
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
 import { bookingRoute } from '../src/booking-http.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { seasonalDraft } from './readiness-fixture.ts';
 import { STAFF_NOW, staffEnv } from './staff-fixture.ts';
 

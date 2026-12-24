@@ -1,4 +1,4 @@
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { SQUARE_IMAGE_ORIGIN } from '../src/square.ts';
 import type { SquarePolicy } from '../src/square.ts';
 export const MERCH_NOW=Date.UTC(2026,9,19,12);

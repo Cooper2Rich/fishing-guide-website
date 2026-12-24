@@ -18,9 +18,9 @@ type Evidence = { status: 'missing' | 'invalid' | 'stale' | 'mismatched' | 'fail
 // traverse .data, .wrangler, env files, exports, private evidence or credential bindings.
 function publicInput(path: string): boolean {
   return /^[A-Za-z0-9_./-]+$/.test(path) && (
-    /^(production\/(src|test|scripts|migrations|public)\/|src\/)/.test(path)
-    || /^production\/(package(-lock)?\.json|wrangler\.jsonc|tsconfig\.json|eslint\.config\.mjs|[A-Z][A-Z-]*\.md|\.dev\.vars\.example)$/.test(path)
-    || ['pom.xml', 'README.md', '.gitignore', 'docs/PRODUCTION-WEBSITE-PRD.md'].includes(path)
+    /^(production\/(src|test|scripts|migrations|public|browser)\/)/.test(path)
+    || /^production\/(package(-lock)?\.json|wrangler(?:\.launch|\.admin|\.public-review)?\.jsonc|tsconfig(?:\.browser)?\.json|eslint\.config\.ts|[A-Z][A-Z-]*\.md|\.dev\.vars\.example)$/.test(path)
+    || ['README.md', '.gitignore', 'docs/PRODUCTION-WEBSITE-PRD.md'].includes(path)
   );
 }
 async function regularBytes(path: string, max = Number.MAX_SAFE_INTEGER): Promise<Buffer> {
@@ -35,11 +35,11 @@ export async function sourceSnapshot(root: string): Promise<Snapshot> {
   const git = (args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   const revision = git(['rev-parse', 'HEAD']);
   if (!REVISION.test(revision)) throw new Error('Invalid Git revision.');
-  const paths = [...new Set(git(['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'production', 'src', 'pom.xml', 'README.md', '.gitignore', 'docs/PRODUCTION-WEBSITE-PRD.md']).split('\0').filter(publicInput))].sort();
+  const paths = [...new Set(git(['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'production', 'README.md', '.gitignore', 'docs/PRODUCTION-WEBSITE-PRD.md']).split('\0').filter(publicInput))].sort();
   const files: Record<string, string> = {};
   for (const path of paths) files[path] = sha256(await regularBytes(resolve(root, path)));
-  const changed = git(['diff', '--name-only', '--no-renames', 'HEAD', '-z', '--', 'production', 'src', 'pom.xml', 'README.md', '.gitignore', 'docs/PRODUCTION-WEBSITE-PRD.md']).split('\0').some(publicInput)
-    || git(['ls-files', '--others', '--exclude-standard', '-z', '--', 'production', 'src', 'pom.xml', 'README.md', '.gitignore', 'docs/PRODUCTION-WEBSITE-PRD.md']).split('\0').some(publicInput);
+  const changed = git(['diff', '--name-only', '--no-renames', 'HEAD', '-z', '--', 'production', 'README.md', '.gitignore', 'docs/PRODUCTION-WEBSITE-PRD.md']).split('\0').some(publicInput)
+    || git(['ls-files', '--others', '--exclude-standard', '-z', '--', 'production', 'README.md', '.gitignore', 'docs/PRODUCTION-WEBSITE-PRD.md']).split('\0').some(publicInput);
   return { revision, inputSha256: sha256(JSON.stringify(files)), files, sourceState: changed ? 'working-tree-candidate' : 'committed-inputs' };
 }
 const validDate = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;

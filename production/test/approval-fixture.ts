@@ -1,7 +1,7 @@
 import { Repositories } from '../src/storage/repositories.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
 import { INITIAL_PRICES, createRequestQuote } from '../src/domain/quotes.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import type { ApprovalInput } from '../src/approval.ts';
 import { Stripe } from '../src/stripe.ts';
 import { STRIPE_CONFIG, STRIPE_NOW } from './stripe-fixture.ts';

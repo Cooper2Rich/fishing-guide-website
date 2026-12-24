@@ -4,7 +4,7 @@ import { bookingRoute } from '../src/booking-http.ts';
 import { INITIAL_PRICES } from '../src/domain/quotes.ts';
 import type { RuntimeEnv } from '../src/env.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 import { bookingFixture, NOW } from './booking-fixture.ts';
 
 const ORIGIN = 'https://preview.invalid';

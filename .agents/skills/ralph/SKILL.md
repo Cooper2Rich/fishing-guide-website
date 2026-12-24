@@ -27,7 +27,7 @@ Keep run artifacts out of implementation commits unless the repository tracks th
 
 ## Run the loop
 
-1. **Select.** Validate the PRD with `scripts/prd.py` and choose the lowest numeric priority unfinished story whose dependencies pass; ties follow file order. Pin an unfinished active story across retries. Confirm the requested branch and previous accepted commits are present.
+1. **Select.** Validate the PRD with `scripts/prd.ts` and choose the lowest numeric priority unfinished story whose dependencies pass; ties follow file order. Pin an unfinished active story across retries. Confirm the requested branch and previous accepted commits are present.
 2. **Dispatch.** Persist the incremented launch count and active story before launching. Give exactly one fresh worker the absolute repository and state paths, selected story's complete contract, relevant source pointers, baseline/unrelated changes, required checks, and [worker instructions](references/worker.md). Pass only useful progress entries and reusable learnings, not the orchestration chat or the whole backlog.
 3. **Wait.** Let that worker implement and validate the selected story. Continue within this iteration while useful; milestones do not require resets. Keep raw logs in run files. Poll at sensible intervals and report meaningful progress.
 4. **Check.** Inspect the final diff and worker evidence against every criterion. Confirm required local checks ran against the current candidate, including browser verification for UI behavior. Reuse valid evidence; rerun only invalidated checks or checks the repository requires at this boundary. A success phrase or process exit code is not evidence.
@@ -38,6 +38,6 @@ If commit hooks or integration change tested inputs, rerun affected gates before
 
 ## Finish
 
-Report **complete** only after every in-scope story passes and all required run-level gates pass at the required revision. `scripts/prd.py` reporting `all_passed` is a status check, not proof. Emit `RALPH_COMPLETE` only then.
+Report **complete** only after every in-scope story passes and all required run-level gates pass at the required revision. `scripts/prd.ts` reporting `all_passed` is a status check, not proof. Emit `RALPH_COMPLETE` only then.
 
 Otherwise report `RALPH_BLOCKED`, `RALPH_LIMIT_REACHED`, or `RALPH_CONFIGURATION_UNSUPPORTED` with the active story, exact cause, remaining work, state path, and next action. Partial progress remains resumable. Pushes, tracker mutations, deployment, and new user-facing chats require authorization from the request or repository workflow.

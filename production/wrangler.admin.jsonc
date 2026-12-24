@@ -16,6 +16,7 @@
       "custom_domain": true
     }
   ],
+  "build": { "command": "node node_modules/typescript/bin/tsc -p tsconfig.browser.json", "watch_dir": "browser" },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

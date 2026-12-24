@@ -66,7 +66,7 @@ const styles = `<style>
 </style>`;
 
 function toolbar(page?: typeof photoPages[number]): string {
-  return `<aside class="photo-review-bar" aria-label="Photo review"><strong>PHOTO REWORK · ${page ? `Page ${page.number}: ${page.title}` : 'Photo index'}</strong> · <a href="/photo-map">All photos &amp; page numbers</a> · <a href="/photo-sheet.png" download>Download PNG guide</a> · <a href="/photo-sheet.jpg" download>Download JPEG guide</a><details><summary>Jump to a numbered page</summary><nav class="photo-review-pages" aria-label="Numbered pages">${photoPages.map(entry => `<a href="${entry.path}"${entry === page ? ' aria-current="page"' : ''}>${entry.number}. ${entry.title}</a>`).join('')}</nav></details></aside>`;
+  return `<aside class="photo-review-bar" aria-label="Photo review"><strong>PHOTO REWORK · ${page ? `Page ${page.number}: ${page.title}` : 'Photo index'}</strong> · <a href="/photo-map">All photos &amp; page numbers</a> ·  · <details><summary>Jump to a numbered page</summary><nav class="photo-review-pages" aria-label="Numbered pages">${photoPages.map(entry => `<a href="${entry.path}"${entry === page ? ' aria-current="page"' : ''}>${entry.number}. ${entry.title}</a>`).join('')}</nav></details></aside>`;
 }
 
 const labels = `<script>

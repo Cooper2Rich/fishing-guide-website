@@ -8,7 +8,7 @@ import { seedWorkspace } from './workspace-fixture.ts';
 import { staffRoute } from '../src/staff-http.ts';
 import { workspaceRoute } from '../src/workspace-http.ts';
 import { secureResponse } from '../src/http.ts';
-import { localBudgetSql } from '../scripts/local-intake-budget.mjs';
+import { localBudgetSql } from '../scripts/local-intake-budget.ts';
 const f=await staffFixture();await seedWorkspace(f.port,NOW);f.db.exec(localBudgetSql(NOW,0));
 f.db.prepare('UPDATE inquiries SET name=?,notes=? WHERE id=?').run('=Synthetic CSV formula','@Synthetic note','PAGE-07');
 createServer(async(incoming,outgoing)=>{

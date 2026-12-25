@@ -70,7 +70,7 @@ test('CSP allows only local presentation assets and optional local gallery enhan
 });
 
 test('optional gallery respects motion, hover/focus, explicit pause and background tabs with any slide count', () => {
-  const script = readFileSync(new NodeURL('../public/assets/gallery.js', import.meta.url), 'utf8');
+  const script = readFileSync(new NodeURL('../dist/worker-assets/assets/gallery.js', import.meta.url), 'utf8');
   function galleryFixture(reduced: boolean, length = 3) {
     type Event = { key?: string; relatedTarget?: unknown; preventDefault(): void };
     function element() {

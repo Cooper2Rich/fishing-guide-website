@@ -41,7 +41,7 @@ function fixture() {
     constructor() { fail('transfer'); }
     files: File[] = []; items = { add: (file: File) => this.files.push(file) };
   }
-  runInNewContext(readFileSync(new URL('../public/assets/site-photos.js', import.meta.url), 'utf8'), {
+  runInNewContext(readFileSync(new URL('../dist/worker-assets/assets/site-photos.js', import.meta.url), 'utf8'), {
     document: { querySelector: () => form, createElement() { fail('create'); return output; } },
     URL: { createObjectURL() { fail('url'); return 'blob:fixture'; }, revokeObjectURL(url: string) { state.revoked.push(url); } },
     Image: PreviewImage, DataTransfer: Transfer, File,

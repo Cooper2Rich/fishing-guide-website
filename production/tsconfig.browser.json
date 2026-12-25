@@ -8,7 +8,7 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "rootDir": "browser",
-    "outDir": "public/assets",
+    "outDir": "dist/worker-assets/assets",
     "noEmitOnError": true
   },
   "include": ["browser/**/*.ts"]

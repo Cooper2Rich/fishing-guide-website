@@ -18,6 +18,34 @@ test('actual PNG/JPEG signatures, metadata, framing, dimensions and 8MB bounds; 
   for(const [format,bytes]of [['png',bigPng],['jpeg',bigJpeg]] as const){const samples:number[]=[];for(let i=0;i<6;i++){const start=performance.now();await inspectPhoto(bytes);samples.push(performance.now()-start);}console.log(JSON.stringify({profile:'US021 structural validation and SHA256',format,bytes:bytes.length,wallMs:samples,warning:'Node wall time only; deployed Worker CPU/free fit remains US025 gate'}));assert.ok(bytes.length<=MAX_PHOTO_BYTES);}
 });
 function multipart(fields:Record<string,string>,files:Uint8Array[]=[],cookie='',path=`/guide/testimonials/${ID}`){const form=new FormData();for(const[k,v]of Object.entries(fields))form.append(k,v);for(const file of files)form.append('photo',new Blob([new Uint8Array(file)],{type:'text/html'}),'../../fake.svg');return new Request('https://preview.invalid'+path,{method:'POST',headers:{Cookie:cookie,Origin:'https://preview.invalid'},body:form});}
+test('testimonial list publication and reviewed removal use the saved version and retain the photo',async t=>{
+  const f=await staffFixture();t.after(f.close);f.db.exec(photoBudgets());
+  const media=memoryMedia();const env={...staffEnv,MEDIA:media.bucket as R2Bucket};
+  const owner=await f.login();const cooper=await f.login(staffEnv.GOOGLE_COOPER_SUBJECT!);
+  const action=(name:string,csrf:string,version:number,extra:Record<string,string>={})=>multipart({csrf,version:String(version),operation:crypto.randomUUID(),...extra},[],csrf===owner.csrf?owner.cookie:cooper.cookie,`/guide/testimonials/${ID}/${name}`);
+  const route=(req:Request)=>testimonialRoute(req,env,f.deps);
+  const draft={...storyFields(),csrf:owner.csrf,permission:'',title:'Saved story for list'};
+  assert.equal((await route(multipart(draft,[pngPhoto()],owner.cookie)))?.status,303);
+  const needsPermission=(await route(action('publish',cooper.csrf,1)))!;
+  assert.equal(needsPermission.status,400);
+  assert.match(await needsPermission.text(),/Publishing requires/);
+  assert.equal((await route(multipart({...draft,operation:crypto.randomUUID(),version:'1',permission:'1'},[],owner.cookie)))?.status,303);
+  assert.equal((await route(action('publish',cooper.csrf,2)))?.status,303);
+  const story=(await testimonial(f.port,ID,'preview'))!;
+  const image=`/media/testimonials/${ID}/photo/${story.asset_id}`;
+  assert.equal((await route(staffRequest(image,'','HEAD')))?.status,200);
+  assert.equal((await route(action('unpublish',owner.csrf,2)))?.status,409);
+  const removal=action('remove',owner.csrf,3,{confirm:'remove'});
+  const replay=removal.clone();
+  assert.equal((await route(removal))?.status,303);
+  assert.equal((await route(replay))?.status,303);
+  assert.equal((await route(staffRequest(image,'','HEAD')))?.status,404);
+  for(const tab of ['published','unpublished']){
+    assert.doesNotMatch(await (await route(staffRequest('/guide/testimonials?tab='+tab,owner.cookie)))!.text(),/Saved story for list/);
+  }
+  assert.equal(media.objects.size,1);
+  assert.equal((await testimonials(f.port,'live',true)).length,0);
+});
 test('bounded multipart rejects duplicate photos/fields, unsafe type, oversized and stalled streams',async()=>{
   assert.ok((await photoForm(multipart({},[pngPhoto()]))).file);
   await assert.rejects(photoForm(multipart({},[pngPhoto(),pngPhoto()])),RangeError);

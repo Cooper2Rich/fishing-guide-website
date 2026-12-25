@@ -169,3 +169,11 @@ native provider proof still needs further authorization; final cutover stays blo
 ## Owner acceptance — November 3, 2026
 
 The owner accepts the previously reported final counts and exclusions: 2 preserved files (483,257 bytes), 6 source default-rate fields represented by 1 isolated price schedule, 2 demo testimonials excluded, and 1 orphan image retained privately and excluded from publication. No genuine client stories/photos or persisted historical order rows were available in that report; historical volatile-inquiry custody remains unknown. This accepts the reported private migration result, not independent re-verification of absent private evidence or authorization to invent missing records. No testimonials are to be published at launch.
+
+## Workspace and trip catalog migration
+
+In an isolated copy, apply `0023_workspace_follow_up.sql` and `0024_trip_offerings.sql` through the normal migration command. The first migration computes the inbox follow-up count. The second copies the four current trip offerings from the saved price and seasonal readiness pointers. On an empty database it inserts the approved starting rates, with seasonal services closed for approval until configured.
+
+Before and after migration, compare exported historical request and approval quotes, service names, prices, eligible lakes, and readiness. Verify both roles in Trips offered. Tyson alone can change season settings. With providers disabled, publish a synthetic trip, submit a public request, and review the saved quote and Tyson’s approval controls. The four migrated offerings use existing attributed website photos.
+
+A current backup includes the catalog, its offering revisions, and referenced photo objects. When using a snapshot made before these migrations, restore it with the matching schema in an isolated database, then apply the two migrations to that copy and compare the catalog with the source records. See [Recovery](RECOVERY.md) and [Rollback](ROLLBACK.md).

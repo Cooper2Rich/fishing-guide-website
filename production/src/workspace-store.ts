@@ -3,12 +3,41 @@ import type { AuditRow, InquiryRow } from './storage/records.ts';
 import { hashToken } from './staff-auth.ts';
 
 export const WORKSPACE_PAGE_SIZE = 25;
-export type WorkspaceFilter = { archive: 'active' | 'archived' | 'all'; kind: '' | InquiryRow['kind']; search: string; cursor?: Cursor };
+const followUp = "(business_state = 'requested' AND trim(follow_up) = '')";
+type CustomerLink = Pick<InquiryRow, 'id' | 'name' | 'reference'> & { needs_follow_up: number };
+export type WorkspaceNavigation = { customers: CustomerLink[]; total: number; more: boolean; recordsAttention: boolean };
+
+export async function workspaceNavigation(db: PreparedDatabase, now: number): Promise<WorkspaceNavigation | null> {
+  try {
+    const [count, customers] = await Promise.all([
+      db.prepare(`SELECT total, (
+          NOT EXISTS(SELECT 1 FROM backup_manifests WHERE state='complete' AND created_at>=?)
+          OR (SELECT state FROM backup_manifests ORDER BY created_at DESC LIMIT 1) IN ('failed','pending')
+          OR EXISTS(SELECT 1 FROM backup_alerts WHERE state<>'healthy')
+          OR EXISTS(SELECT 1 FROM provider_events WHERE state='failed')
+          OR EXISTS(SELECT 1 FROM checkout_lifecycles WHERE exception_code IS NOT NULL)
+          OR EXISTS(SELECT 1 FROM approval_preparations WHERE state IN ('preparing','abandoning'))
+          OR EXISTS(SELECT 1 FROM stripe_operations WHERE state IN ('failed','unknown','reconcile'))
+          OR NOT EXISTS(SELECT 1 FROM usage_budgets)
+          OR EXISTS(SELECT 1 FROM operational_circuits WHERE paused=1)
+          OR EXISTS(SELECT 1 FROM usage_budgets WHERE state<>'fresh' OR measured_at>? OR measured_at<? OR fresh_until_at<?
+            OR window_start_at>? OR window_end_at<=? OR used+reserved+backup_headroom>=limit_units*.75)
+        ) AS attention FROM workspace_follow_up WHERE singleton = 1`)
+        .bind(now-26*3600000,now,now-300000,now,now,now).first<{ total: number; attention: number }>(),
+      db.prepare(`SELECT id, name, reference, ${followUp} AS needs_follow_up FROM inquiries
+        WHERE archived = 0 AND NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=inquiries.id)
+        ORDER BY ${followUp} DESC, created_at DESC, id DESC LIMIT 26`).all<CustomerLink>(),
+    ]);
+    return count ? { customers: customers.results.slice(0, WORKSPACE_PAGE_SIZE), total: count.total, more: customers.results.length > WORKSPACE_PAGE_SIZE, recordsAttention: Boolean(count.attention) } : null;
+  } catch { return null; }
+}
+
+export type WorkspaceFilter = { archive: 'active' | 'archived' | 'all' | 'follow-up'; kind: '' | InquiryRow['kind']; search: string; cursor?: Cursor };
 export function workspaceFilter(params: URLSearchParams, history = false): WorkspaceFilter {
   for (const [key] of params) if (!['archive', 'kind', 'q', 'before', 'id'].includes(key) || params.getAll(key).length !== 1) throw new RangeError('Invalid filter.');
   const archive = params.get('archive') ?? (history ? 'all' : 'active'); const kind = params.get('kind') ?? '';
   const search = (params.get('q') ?? '').trim().toLowerCase();
-  if (!['active', 'archived', 'all'].includes(archive) || !['', 'fishing', 'electronics', 'recommendation'].includes(kind) || search.length > 100) throw new RangeError('Invalid filter.');
+  if (!['active', 'archived', 'all', 'follow-up'].includes(archive) || !['', 'fishing', 'electronics', 'recommendation'].includes(kind) || search.length > 100) throw new RangeError('Invalid filter.');
   const before = params.get('before'); const id = params.get('id');
   if ((before === null) !== (id === null) || before !== null && (!/^\d{1,15}$/.test(before) || Number(before) > 253402300799999 || !id || id.length > 100)) throw new RangeError('Invalid cursor.');
   return { archive: archive as WorkspaceFilter['archive'], kind: kind as WorkspaceFilter['kind'], search,
@@ -22,10 +51,13 @@ export async function workspaceList(db: PreparedDatabase, filter: WorkspaceFilte
   for (const archived of filter.archive === 'all' ? [0, 1] : [filter.archive === 'archived' ? 1 : 0]) {
     for (const column of filter.search ? ['name', 'email', 'reference'] : ['']) {
       const values: SqlValue[] = [archived]; let where = '';
+      if (filter.archive === 'follow-up') where += ` AND ${followUp} = 1`;
       if (column) { where += ` AND lower(${column}) >= ? AND lower(${column}) < ?`; values.push(filter.search, filter.search + '\uffff'); }
       if (filter.kind) { where += ' AND kind = ?'; values.push(filter.kind); }
       if (filter.cursor) { where += ' AND (created_at, id) < (?, ?)'; values.push(filter.cursor.createdAt, filter.cursor.id); }
-      const result = await db.prepare(`SELECT * FROM inquiries WHERE archived = ?${where} ORDER BY created_at DESC, id DESC LIMIT 26`).bind(...values).all<InquiryRow>();
+      const result = await db.prepare(`SELECT * FROM inquiries WHERE archived = ?${where}
+        AND NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=inquiries.id)
+        ORDER BY created_at DESC, id DESC LIMIT 26`).bind(...values).all<InquiryRow>();
       for (const row of result.results) rows.set(row.id, row);
     }
   }

@@ -35,8 +35,9 @@ test('unknown, stale, threshold and revoked-session reviews cannot reopen circui
 });
 test('status shows lower preview thresholds, unknown usage, all ten owner gates, backup, reservations and no spending promises',async t=>{
  const f=await setup();t.after(f.close);f.db.exec("UPDATE usage_budgets SET limit_units=10,used=8 WHERE id='intake-requests';UPDATE usage_budgets SET state='unknown' WHERE id='intake-mail-day'");
- const html=await serviceStatus(f.port,'synthetic',NOW);assert.match(html,/paused/);assert.match(html,/unknown/);assert.match(html,/5 \/ 7.5 \/ 10/);assert.match(html,/Last successful snapshot/);assert.match(html,/Outstanding reservations/);assert.match(html,/Native account\/CPU\/traffic proof/);
- assert.equal(OWNER_GATES.length,10);for(const[gate]of OWNER_GATES)assert.ok(html.includes(gate.replaceAll('&','&amp;')));
+ const html=await serviceStatus(f.port,'synthetic',NOW,'limits');assert.match(html,/paused/);assert.match(html,/unknown/);assert.match(html,/5 \/ 7.5 \/ 10/);assert.match(html,/Backup and recovery controls/);assert.match(html,/Outstanding reservations/);assert.match(html,/Native account\/CPU\/traffic proof/);
+ const checklist=await serviceStatus(f.port,'synthetic',NOW,'launch');
+ assert.equal(OWNER_GATES.length,10);for(const[gate]of OWNER_GATES)assert.ok(checklist.includes(gate.replaceAll('&','&amp;')));
 });
 test('scheduler counts gates, reads, writes and whole batches; refuses transaction before dispatch and never exceeds fifty',async t=>{
  const f=fixture();t.after(f.close);const {db,used}=scheduledBudget(f.port,50);

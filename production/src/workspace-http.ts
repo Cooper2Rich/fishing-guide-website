@@ -2,52 +2,99 @@ import { backupBody } from './backup-view.ts';
 import { recoveryPaused } from './backups.ts';
 import type { RuntimeEnv } from './env.ts';
 import type { AuthDependencies } from './staff-auth.ts';
-import { requireAdmin, requireTyson, staffSetup, StaffAuthError } from './staff-auth.ts';
+import { requireAdmin, staffSetup, StaffAuthError } from './staff-auth.ts';
 import { boundedFields } from './intake-http.ts';
 import { quoteHistory } from './storage/repositories.ts';
 import type { InquiryRow } from './storage/records.ts';
-import { detailBody, listBody, recordPath, workspacePage } from './workspace-view.ts';
-import { saveWorkspaceEdit, workspaceEdit, workspaceFilter, workspaceList, workspaceRecord } from './workspace-store.ts';
-import { currentPrices, priceEdit, savePrices } from './prices.ts';
-import { priceBody } from './prices-view.ts';
-import { currentReadiness, readinessEdit, saveReadiness } from './readiness.ts';
-import { readinessBody } from './readiness-view.ts';
+import { listBody, manageRecordBody, quoteRecordBody, recordPath, recordTabPath, recordTabs, tripRecordBody, workspacePage } from './workspace-view.ts';
+import type { RecordTab } from './workspace-view.ts';
+import { saveWorkspaceEdit, workspaceEdit, workspaceFilter, workspaceList, workspaceNavigation, workspaceRecord } from './workspace-store.ts';
+import { json } from './http.ts';
 import { calendarWorkspace } from './calendar-http.ts';
 import { customerAccessControls, customerAdminAction } from './customer-admin.ts';
-import { approvalControls, phoneConfirmationRoute } from './approval-http.ts';
+import { approvalAvailability, approvalControls, phoneConfirmationRoute } from './approval-http.ts';
 import { checkoutControls } from './checkout-admin.ts';
 import { paymentControls,unavailablePaymentDraft } from './payment-view.ts';
 import { phoneDraftRoute } from './phone-http.ts';
 import { balanceEdit,recordBalance } from './balance.ts';
 import { staffChangeRoute } from './change-http.ts';
 import { changeMoneyRoute,changeMoneyControls } from './change-money-http.ts';
-import { serviceStatus, reviewCapacity } from './service-status.ts';
+import { serviceStatus, statusTabs, reviewCapacity } from './service-status.ts';
+import { intakeCapacityAvailable } from './booking-store.ts';
 import { resumeMail } from './mail-status.ts';
 import { deletionJob } from './record-privacy.ts';
-import { privacyRoute, privacyControls, exportForm } from './privacy-http.ts';
+import { privacyRoute, privacyControls, historyTabs } from './privacy-http.ts';
 
 export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}): Promise<Response | null> {
   const url = new URL(request.url); const path = url.pathname;
   if (path !== '/guide' && !path.startsWith('/guide/')) return null;
   if (['/guide/login', '/guide/logout', '/guide/auth/google'].includes(path)) return null;
+  let page: ((title: string, body: string, status?: number) => Response) | undefined;
   try {
     let fields: Record<string, string> = {};
-    if (request.method === 'POST') { try { fields = await boundedFields(request); } catch { throw new StaffAuthError(400); } }
+    if (request.method === 'POST') { try { fields = await boundedFields(request, path === '/guide/exports' ? 38 : 24); } catch { throw new StaffAuthError(400); } }
     const actor = await requireAdmin(request, env, fields.csrf, deps); const { db } = await staffSetup(env, deps);
-    const page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status);
+    let navigation: Awaited<ReturnType<typeof workspaceNavigation>> = null;
+    page = (title: string, body: string, status = 200) => workspacePage(title, body, actor, env, path, status, navigation);
+    const paused = await recoveryPaused(db);
+    if (!paused && path === '/guide/jump' && ['GET','HEAD'].includes(request.method)) {
+      const filter = workspaceFilter(url.searchParams);
+      const matches = filter.search ? (await workspaceList(db, { ...filter, archive: 'all' })).records.slice(0, 8) : [];
+      return json(matches.map(row => ({ name: row.name, reference: row.reference, href: recordPath(row.id) })), 200, { 'Cache-Control': 'private, no-store' });
+    }
+    if (!paused) navigation = await workspaceNavigation(db, deps.now ?? Date.now());
     if(path==='/guide/backups' && ['GET','HEAD'].includes(request.method))return page('Backups and recovery',await backupBody(db,deps.now??Date.now()));
-    if(await recoveryPaused(db))return page('Recovery isolated','<p>Private records, booking and payment actions are paused until owner recovery review.</p><a href="/guide/backups">Backup status</a>',503);
+    if(paused)return page('Recovery isolated','<p>Private records, booking and payment actions are paused until owner recovery review.</p><a href="/guide/backups">Backup status</a>',503);
+    const record = /^\/guide\/requests\/([^/]+)(?:\/(.*))?$/.exec(path);
+    let row: InquiryRow | null = null;
+    let tab: RecordTab = 'trip';
+    if (record) {
+      const id = decodeURIComponent(record[1]!);
+      if (!id || id.length > 100) throw new RangeError('Invalid reference.');
+      const section = record[2] ?? '';
+      const quarantined = await deletionJob(db,id);
+      if (quarantined && section !== 'delete') {
+        return page('Deletion pending',`<p>This record is quarantined for confirmed deletion.</p><p><a href="${recordPath(id)}/delete">Continue deletion</a></p>`,409);
+      }
+      if (section === 'delete' && (quarantined || request.method === 'POST')) {
+        return await privacyRoute(request,db,actor,fields,deps.now??Date.now(),page);
+      }
+      row = await workspaceRecord(db, id);
+      if (!row) return page('Record unavailable', '<p>Return to Requests or search History.</p>', 404);
+      const requestedTab = url.searchParams.get('tab');
+      if (requestedTab && !['trip', 'payment', 'changes', 'manage'].includes(requestedTab)) throw new RangeError('Invalid record tab.');
+      tab = section.startsWith('changes') ? 'changes' : ['balance','checkout'].includes(section) ? 'payment' :
+        ['access','delete'].includes(section) || fields.action === 'archive' || fields.action === 'unarchive' ? 'manage' :
+          requestedTab === 'payment' || !requestedTab && url.searchParams.has('before') ? 'payment' : requestedTab === 'manage' ? 'manage' : 'trip';
+      const attention = new Set<RecordTab>();
+      const flags = await db.prepare(`SELECT
+        (EXISTS(SELECT 1 FROM checkout_lifecycles WHERE inquiry_id=? AND exception_code IS NOT NULL) OR
+         EXISTS(SELECT 1 FROM checkout_attempts WHERE inquiry_id=? AND state IN ('unknown','expiry-pending')) OR
+         EXISTS(SELECT 1 FROM provider_events e JOIN stripe_event_details d ON d.event_id=e.id
+           LEFT JOIN checkout_attempts c ON c.id=d.checkout_id WHERE e.state='failed'
+           AND (c.inquiry_id=? OR json_extract(d.verified_json,'$.booking')=?))) AS payment,
+        EXISTS(SELECT 1 FROM change_requests WHERE inquiry_id=? AND state IN ('requested','reviewing')) AS changes`)
+        .bind(id,id,id,id,id).first<{payment:number;changes:number}>();
+      if (flags?.payment) attention.add('payment');
+      if (flags?.changes) attention.add('changes');
+      const base = page;
+      page = (title, body, status = 200) => base(title, recordTabs(row!, tab, attention) + body, status);
+      if (requestedTab === 'changes' && !section && ['GET','HEAD'].includes(request.method)) {
+        return new Response(null,{status:303,headers:{Location:recordTabPath(id,'changes')}});
+      }
+    }
     const privacy=await privacyRoute(request,db,actor,fields,deps.now??Date.now(),page);
     if(privacy)return privacy;
-    const quarantined=/^\/guide\/requests\/([^/]+)/.exec(path);
-    if(quarantined&&await deletionJob(db,decodeURIComponent(quarantined[1]!)))return page('Deletion pending',`<p>This record is quarantined for confirmed deletion.</p><p><a href="${recordPath(decodeURIComponent(quarantined[1]!))}/delete">Continue deletion</a></p>`,409);
     if(path==='/guide/status'){
       if(request.method==='POST'){
-        try{if(fields.action==='resume-mail')await resumeMail(db,actor,fields,deps.now??Date.now());else await reviewCapacity(db,actor,fields,deps.now??Date.now());return new Response(null,{status:303,headers:{Location:'/guide/status'}});}
-        catch{return page('Service status','<p role="alert">Circuit review was not accepted. Reload fresh trusted usage and provider status before retrying.</p>'+await serviceStatus(db,actor.csrf,deps.now??Date.now()),409);}
+        try{if(fields.action==='resume-mail')await resumeMail(db,actor,fields,deps.now??Date.now());else await reviewCapacity(db,actor,fields,deps.now??Date.now());return new Response(null,{status:303,headers:{Location:'/guide/status?tab=limits'}});}
+        catch{return page('Service status','<p role="alert">Circuit review was not accepted. Reload fresh trusted usage and provider status before retrying.</p>'+await serviceStatus(db,actor.csrf,deps.now??Date.now(),'limits'),409);}
       }
       if(!['GET','HEAD'].includes(request.method))return page('Service status','<p>Use the mail review form.</p>',405);
-      return page('Service status',await serviceStatus(db,actor.csrf,deps.now??Date.now()));
+      const tab = statusTabs.find(([key]) => key === url.searchParams.get('tab'))?.[0] ?? 'overview';
+      const intakeConfigured = /^[a-f0-9]{64,128}$/.test(env.INTAKE_SECRET ?? '') || env.MANAGED_INTAKE_ENABLED === 'true';
+      const requestsOn = tab === 'overview' && intakeConfigured && await intakeCapacityAvailable(db,deps.now??Date.now());
+      return page('Service status',await serviceStatus(db,actor.csrf,deps.now??Date.now(),tab,requestsOn));
     }
     const moneyAction=/^\/guide\/requests\/([^/]+)\/changes\/resolve(?:\/(review|progress))?$/.exec(path);
     if(moneyAction){
@@ -66,7 +113,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
       let error='';let status=409;
       try {
         const result=await recordBalance(db,id,actor.id,balanceEdit(fields,deps.now??Date.now()),deps.now??Date.now());
-        if(result==='saved')return new Response(null,{status:303,headers:{Location:recordPath(id)}});
+        if(result==='saved')return new Response(null,{status:303,headers:{Location:recordTabPath(id,'payment')}});
         error=result==='conflict'?'This operation was already used for different collection details. Review the audit history.':'Collection could not be recorded: the approval, balance, administrator or trip state changed.';
       }catch(failure){status=failure instanceof RangeError?400:503;error=failure instanceof RangeError?failure.message:'Collection could not be verified. Retry the same operation after reviewing the audit history.';}
       try{return page('Direct balance collection',await paymentControls(db,id,actor.csrf,fields,error),status);}
@@ -79,6 +126,9 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
     if (approvalAction) {
       const id=decodeURIComponent(approvalAction[1]!); if(!id || id.length>100) throw new RangeError('Invalid reference.');
       if (actor.role !== 'tyson') throw new StaffAuthError(403);
+      if (['GET','HEAD'].includes(request.method)) {
+        return page('Trip approval review', '<p>Online booking and payment are unavailable. Review current arrangements and call the customer.</p>' + await approvalAvailability(db,id));
+      }
       return page('Online booking unavailable','<p>Unpaid request intake remains open. No checkout or deposit was created. Call Tyson at (903) 286-3878 for arrangements.</p>',503);
     }
     const accessAction = /^\/guide\/requests\/([^/]+)\/access$/.exec(path);
@@ -88,65 +138,61 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
       return await customerAdminAction(request, db, env, actor, id, fields, deps.now ?? Date.now(), page);
     }
     if (path === '/guide/calendar' || path.startsWith('/guide/calendar/')) return await calendarWorkspace(request, db, actor, deps.now ?? Date.now(), fields, page);
-    if (path === '/guide/services') {
-      if (!['GET', 'HEAD', 'POST'].includes(request.method)) return page('Method unavailable', '<p>Use the visible service form.</p>', 405);
-      if (request.method === 'POST') await requireTyson(request, env, fields.csrf, deps);
-      let readiness;
-      try { readiness = await currentReadiness(db); } catch { return page('Seasonal readiness', readinessBody(null, actor.csrf, actor.role === 'tyson', deps.now ?? Date.now(), fields, 'Current readiness is unavailable. Your draft is preserved; reload and review before saving.'), 503); }
-      let error = ''; let status = 200;
-      if (request.method === 'POST') {
-        try {
-          const result = await saveReadiness(db, actor.id, readinessEdit(fields), deps.now ?? Date.now());
-          if (result === 'saved') return new Response(null, { status: 303, headers: { Location: '/guide/services' } });
-          status = 409; error = result === 'stale' ? 'Tyson changed the service configuration in another session. Review current settings before saving again.' : 'This operation key was used for a different edit. Reload and review.';
-        } catch (failure) { status = failure instanceof RangeError ? 400 : 503; error = failure instanceof RangeError ? failure.message : 'The save could not be verified. Your draft is preserved; reload and review before retrying.'; }
-        try { readiness = await currentReadiness(db); } catch { status = 503; error += ' Current settings could not be refreshed; the last successful read is shown.'; }
-      }
-      return page('Seasonal readiness', readinessBody(readiness, actor.csrf, actor.role === 'tyson', deps.now ?? Date.now(), fields, error), status);
+    if (path === '/guide/prices' || path === '/guide/services') {
+      return ['GET','HEAD'].includes(request.method)
+        ? new Response(null,{ status:303, headers:{ Location:'/guide/trips' } })
+        : page('Trips offered','<p>This form moved. <a href="/guide/trips">Open the trip editor</a> to review the current trip before saving.</p>',409);
     }
-    if (path === '/guide' && ['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 303, headers: { Location: '/guide/requests' } });
+    if (path === '/guide' && ['GET', 'HEAD'].includes(request.method)) return page('Guide workspace', '<p>Choose an area to get started.</p><p><a href="/guide/requests">Open the Requests inbox</a></p>');
     const detail = /^\/guide\/requests\/([^/]+)$/.exec(path);
-    if (!['GET', 'HEAD'].includes(request.method) && !((detail || path === '/guide/prices') && request.method === 'POST')) return page('Method unavailable', '<p>Use the visible workspace forms.</p>', 405);
-    if (path === '/guide/prices') {
-      let prices;
-      try { prices = await currentPrices(db); } catch { return page('Trip prices', priceBody(null, actor.csrf, fields, 'Current rates are unavailable. Your entered draft is preserved; reload and review before saving.'), 503); }
-      let error = ''; let status = 200;
-      if (request.method === 'POST') {
-        try {
-          const result = await savePrices(db, actor.id, priceEdit(fields), deps.now ?? Date.now());
-          if (result === 'saved') return new Response(null, { status: 303, headers: { Location: '/guide/prices' } });
-          status = 409; error = result === 'stale' ? 'Another administrator changed the rates. Review current rates before saving again.' : 'This operation key was used for a different edit. Reload and review.';
-        } catch (failure) { status = failure instanceof RangeError ? 400 : 503; error = failure instanceof RangeError ? failure.message : 'The save could not be verified. Your draft is preserved; reload and review before retrying.'; }
-        try { prices = await currentPrices(db); } catch { status = 503; error += ' Current rates could not be refreshed; the last successful read is shown.'; }
-      }
-      return page('Trip prices', priceBody(prices, actor.csrf, fields, error), status);
-    }
+    if (!['GET', 'HEAD'].includes(request.method) && !(detail && request.method === 'POST')) return page('Method unavailable', '<p>Use the visible workspace forms.</p>', 405);
     if (path === '/guide/requests' || path === '/guide/history') {
-      const filter = workspaceFilter(url.searchParams, path === '/guide/history');
-      return page(path === '/guide/history' ? 'History/Exports' : 'Requests', listBody(await workspaceList(db, filter), filter, path)+(path==='/guide/history'?exportForm(actor.csrf):''));
+      const params = new URLSearchParams(url.searchParams);
+      if (path === '/guide/requests' && !params.has('archive')) params.set('archive', params.size ? 'active' : 'follow-up');
+      const filter = workspaceFilter(params, path === '/guide/history');
+      return page(path === '/guide/history' ? 'History and exports' : 'Requests',
+        (path === '/guide/requests' ? '<p class="workspace-notice">Check Requests daily while email alerts are off. A request does not hold a date. Online booking and payment are unavailable.</p>' : historyTabs(false)) +
+        listBody(await workspaceList(db, filter), filter, path, navigation?.total));
     }
     if (!detail) return page('Workspace page unavailable', '<p><a href="/guide/requests">Return to Requests</a></p>', 404);
     let id: string; try { id = decodeURIComponent(detail[1]!); } catch { throw new RangeError('Invalid reference.'); }
     if (!id || id.length > 100) throw new RangeError('Invalid reference.');
-    let row = await workspaceRecord(db, id); if (!row) return page('Record unavailable', '<p>Return to Requests or search History.</p>', 404);
-    const cursor = workspaceFilter(url.searchParams).cursor;
-    const quotes = await quoteHistory(db, id, 25, cursor);
-    const linked = await db.prepare('SELECT * FROM inquiries WHERE source_recommendation_id = ? ORDER BY created_at DESC, id DESC LIMIT 26').bind(id).all<InquiryRow>();
+    if (!row) return page('Record unavailable', '<p>Return to Requests or search History.</p>', 404);
     let error = ''; let status = 200;
     if (request.method === 'POST') {
       try {
         const edit = workspaceEdit(fields); const result = await saveWorkspaceEdit(db, id, actor.id, edit, deps.now ?? Date.now());
-        if (result === 'saved') return new Response(null, { status: 303, headers: { Location: recordPath(id) } });
+        if (result === 'saved') return new Response(null, { status: 303, headers: { Location: recordTabPath(id, tab) } });
         status = 409; error = result === 'stale' ? 'Another administrator changed this record. Review the current values before saving again.' : 'This operation key has already been used for a different edit. Reload and review.';
       } catch (failure) { status = failure instanceof RangeError ? 400 : 503; error = failure instanceof RangeError ? failure.message : 'The save could not be verified. Your draft is preserved; reload and review before retrying.'; }
       try { row = await workspaceRecord(db, id) ?? row; } catch { status = 503; error += ' Current values could not be refreshed; displayed values are from the last successful read. Your entered draft is preserved.'; }
     }
-    let accessControls: string;
-    try { accessControls = await customerAccessControls(db, id, actor.csrf, env, deps.now ?? Date.now()); }
-    catch { status = 503; accessControls = '<h2>Customer private links</h2><p>Private link eligibility could not be verified. Reload the record before managing access.</p>'; }
-    return page(row.reference, detailBody(row, quotes, linked.results, actor.csrf, fields, error) + `<p><a href="${recordPath(id)}/changes">Review change / cancellation requests</a></p>` + await paymentControls(db,id,actor.csrf) + await approvalControls(db,id,actor.csrf,actor.role==='tyson') + accessControls + await checkoutControls(db,id,actor.csrf)+privacyControls(id,actor.csrf), status);
+    if (tab === 'payment') {
+      const params = new URLSearchParams(url.searchParams);
+      params.delete('tab');
+      const quotes = await quoteHistory(db, id, 25, workspaceFilter(params).cursor);
+      return page(row.reference, await paymentControls(db,id,actor.csrf) + await checkoutControls(db,id,actor.csrf) + quoteRecordBody(row, quotes), status);
+    }
+    if (tab === 'manage') {
+      let accessControls: string;
+      try { accessControls = await customerAccessControls(db, id, actor.csrf, env, deps.now ?? Date.now()); }
+      catch { status = 503; accessControls = '<h2>Customer private links</h2><p>Private link eligibility could not be verified. Reload the record before managing access.</p>'; }
+      return page(row.reference, manageRecordBody(row, actor.csrf, fields, error) + accessControls + privacyControls(id,actor.csrf), status);
+    }
+    const linked = await db.prepare('SELECT * FROM inquiries WHERE source_recommendation_id = ? ORDER BY created_at DESC, id DESC LIMIT 26').bind(id).all<InquiryRow>();
+    const trip = tripRecordBody(row, linked.results, actor.csrf, fields, error);
+    const phone = row.business_state === 'requested' && row.kind !== 'recommendation' &&
+      await db.prepare("SELECT id FROM audit_entries WHERE inquiry_id=? AND action='phone.draft' LIMIT 1").bind(id).first();
+    if (phone && actor.role === 'tyson') {
+      return phoneConfirmationRoute(new Request(request.url), db, actor, id, {}, deps.now ?? Date.now(),
+        (_title, body, formStatus = 200) => page!(row!.reference, body + trip, status === 200 ? formStatus : status));
+    }
+    const next = await approvalControls(db,id,actor.csrf,actor.role==='tyson');
+    return page(row.reference, (phone ? '<p>Only Tyson can confirm a phone booking.</p>' : next) + trip, status);
   } catch (error) {
     const status = error instanceof StaffAuthError ? error.status : error instanceof RangeError ? 400 : 503;
+    if (path === '/guide' && status === 401) return null;
+    if (page) return page(status === 400 ? 'Invalid workspace filter or form' : 'Workspace page unavailable', '<p>Return to the workspace areas and try again.</p>', status);
     return new Response(`<h1>${status === 400 ? 'Invalid workspace filter or form' : 'Workspace access unavailable'}</h1><p>No record data is shown.</p><p><a href="/guide/login">Sign in again</a></p>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }
 }

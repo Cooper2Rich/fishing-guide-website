@@ -7,6 +7,9 @@ import type { Readiness } from './readiness-policy.ts';
 import { templates } from './public-templates.ts';
 import { bookingTerms, cancellationTerms, privacyTerms } from './booking-policy.ts';
 import { canonicalLink } from './search-discovery.ts';
+import { publishedTrips, tripPath, tripPhotoPath } from './domain/trip-offerings.ts';
+import type { TripCatalog, TripOffering } from './domain/trip-offerings.ts';
+import { chicagoDate } from './readiness-policy.ts';
 
 const phone = '(903) 286-3878';
 const phoneLink = 'tel:+19032863878';
@@ -124,6 +127,95 @@ export function renderPublicPage(path: string, prices: PriceVersion | null = INI
   if (path !== '/about/seasonal-trips' && publicPricePaths.includes(path)) body += '<section class="container public-bottom"><p><a href="/about/seasonal-trips">Current seasonal dates, approach and equipment</a>. Call or request a preferred date; Tyson confirms seasonal availability before booking.</p></section>';
   if (publicReview) body = body.replaceAll('Book online', 'Explore trips');
   return layout(path, title, body.replaceAll('<br>', '<br> '), publicReview);
+}
+
+const fishingLengths = (trip: TripOffering) => ([['half-day','Half-day',trip.halfDay],['full-day','Full-day',trip.fullDay]] as const).filter(row => row[2] !== null);
+const requestLink = (trip: TripOffering, route: string, lake = '') => '/book-a-trip/' + route + '?' + new URLSearchParams({ trip:trip.id, ...(lake ? { lake } : {}) });
+function tripPrices(catalog: TripCatalog | null, trips: readonly TripOffering[]): string {
+  if (!catalog) return rateUnavailable;
+  if (!trips.length) return '<p>No trips are currently listed here. Call Tyson to discuss availability.</p>';
+  const rows = trips.flatMap<readonly [string,number|null,number|null]>(trip => trip.kind === 'electronics' ? [[trip.name,trip.appointment,null] as const] :
+    fishingLengths(trip).map(([,label,amount]) => [trip.name + ' · ' + label,amount,amount!+catalog.thirdAnglerCents] as const));
+  return `<div class="rate-table-wrap"><table class="rate-table"><caption>Trip totals · USD</caption><thead><tr><th scope="col">Trip</th><th scope="col">Base</th><th scope="col">3 anglers</th></tr></thead><tbody>
+    ${rows.map(([name,base,third]) => `<tr><th scope="row">${escape(name)}</th><td>${base === null ? 'Call' : money(base)}</td><td>${third === null ? 'Not applicable' : money(third)}</td></tr>`).join('')}</tbody></table></div>
+    ${trips.some(trip => trip.kind === 'fishing') ? `<p>Fishing prices include up to two anglers. Add a third for ${money(catalog.thirdAnglerCents)}.</p>` : ''}`;
+}
+
+function tripCard(trip: TripOffering, now: number): string {
+  const today = chicagoDate(now);
+  const windows = trip.seasons.filter(season => season.open && season.endsOn >= today);
+  const lakeNames = trip.lakes.map(lake => lakes.some(page => page.slug === lake.id) ? link('/lakes/' + lake.id,lake.name) : escape(lake.name));
+  const photo = trip.photo ? `<figure class="trip-card-photo"><img src="${escape(tripPhotoPath(trip))}" alt="${escape(trip.photo.alt)}" loading="lazy" width="480" height="300"><figcaption>${escape(trip.photo.credit)}</figcaption></figure>` : '';
+  return `<article class="seasonal-trip-card" id="${escape(trip.id)}">${photo}<h3>${link(tripPath(trip.id),trip.name)}</h3><p>${escape(trip.description)}</p>
+    ${trip.kind === 'electronics' ? `<p>${escape(trip.meetingArea)} · ${money(trip.appointment!)} per appointment</p>` :
+      `<p>${lakeNames.join(' · ')}</p><p>${fishingLengths(trip).map(([,label,amount]) => escape(label) + ' ' + money(amount!)).join(' · ')}</p>
+       ${trip.seasonMode === 'year-round' ? '' : !windows.length ? '<p>Call or send a request to discuss dates. Tyson has not opened a current season.</p>' :
+        `<details><summary>Season dates, approach and equipment</summary>${windows.map(season => `<p><strong>${escape(trip.lakes.find(lake => lake.id === season.lake)?.name ?? season.lake)}</strong> · ${escape(season.startsOn)} through ${escape(season.endsOn)}, inclusive.</p>
+          <p>${escape(season.approach)}</p><p>${escape(season.equipment)}</p>`).join('')}</details>`}`}
+    <p>${link(tripPath(trip.id),'View trip')}</p></article>`;
+}
+const tripList = (trips: readonly TripOffering[], now: number) => trips.length
+  ? `<div class="trip-grid trip-catalog-grid">${trips.map(trip => tripCard(trip,now)).join('')}</div>`
+  : '<p>No trips are currently listed here. Call Tyson to discuss arrangements.</p>';
+
+export function isCatalogPage(path: string): boolean {
+  return publicPricePaths.includes(path) || /^\/book-a-trip\/trips\/[a-z0-9-]{1,40}$/.test(path)
+    || lakes.some(lake => lake.slug !== 'other-texas' && path === '/lakes/' + lake.slug);
+}
+export function renderCatalogPage(path: string, catalog: TripCatalog | null, now = Date.now(), requested = '', formAvailable = false): { html: string; status: number } {
+  const trips = publishedTrips(catalog);
+  const catalogSection = (offers: readonly TripOffering[] = trips) =>
+    `<section class="container public-bottom"><h2>Trips offered</h2>${tripList(offers,now)}${catalog ? tripPrices(catalog,offers) : rateUnavailable}</section>`;
+  const unavailable = () => layout(path,'Trip availability',heading('Current trip availability',catalog ? 'This trip is currently unavailable.' : 'Current trip offerings are unavailable. Call Tyson for current rates and arrangements.')
+    + `<section class="container public-bottom">${call} ${link('/book-a-trip','See current trips')}</section>`);
+  if (path.startsWith('/book-a-trip/trips/') || path === '/about/bass-fishing') {
+    const id = path === '/about/bass-fishing' ? 'bass' : path.split('/').at(-1);
+    const trip = trips.find(item => item.id === id);
+    if (!trip) return { html:unavailable(), status:catalog ? 404 : path === '/about/bass-fishing' ? 200 : 503 };
+    const choices = trip.kind === 'electronics'
+      ? [link(requestLink(trip,'electronics-setup'),'Request appointment')]
+      : fishingLengths(trip).map(([route,label]) => link(requestLink(trip,route),'Request ' + label.toLowerCase()));
+    return { html:layout(path,trip.name,heading(escape(trip.name),escape(trip.description)) +
+      `<section class="container public-bottom">${tripCard(trip,now)}<div class="button-row">${choices.join(' ')} ${call}</div><p>A request does not hold a date. Online booking and payment are unavailable.</p></section>`), status:200 };
+  }
+  if (path === '/about/seasonal-trips') {
+    const seasonal = trips.filter(trip => trip.kind === 'fishing' && trip.seasonMode === 'seasonal');
+    return { html:layout(path,'Seasonal trips',heading('Seasonal trips','Call or send a request to discuss fishing dates and gear.', 'SEASONS ON THE WATER',lakePhoto('other-texas'))
+      + catalogSection(seasonal) + `<section class="container public-bottom">${call}</section>`), status:200 };
+  }
+  if (path === '/book-a-trip/half-day' || path === '/book-a-trip/full-day' || path === '/book-a-trip/electronics-setup') {
+    const duration = path.split('/').at(-1);
+    const matches = trips.filter(trip => (requested ? trip.id === requested : true) &&
+      (duration === 'electronics-setup' ? trip.kind === 'electronics' : trip.kind === 'fishing' && (duration === 'half-day' ? trip.halfDay : trip.fullDay) !== null));
+    if (requested && !matches.length || !catalog) return { html:unavailable(), status:catalog ? 404 : requested ? 503 : 200 };
+    return { html:layout(path,'Request a trip',heading('Let’s talk about your trip.',formAvailable ? 'Choose a trip or call Tyson.' : 'Online requests are temporarily unavailable. Call Tyson to discuss availability and arrangements.', 'YOUR NEXT GOOD DAY',lakePhoto('cedar-creek'))
+      + catalogSection(matches) + `<section class="container public-bottom">${call} ${link('/book-a-trip','See all trips')}</section>`), status:200 };
+  }
+  if (path === '/book-a-trip') {
+    const html = layout(path,'Book a trip',heading('Book a trip.', 'Choose an offered trip or call Tyson to discuss availability.', 'YOUR NEXT GOOD DAY',lakePhoto('lake-athens')) +
+      catalogSection() + `<section class="container public-bottom"><p>${link('/lakes/other-texas','Recommend another East Texas lake')}</p>${call}${sequence()}</section>`);
+    return { html,status:200 };
+  }
+  const lake = lakes.find(item => path === '/lakes/' + item.slug);
+  if (lake) {
+    const offered = trips.filter(trip => trip.lakes.some(item => item.id === lake.slug));
+    const overview = lake.overview.split('. ')[0]! + '.';
+    const photos = `<figure class="public-lake-photo">${image(lake.slug,lake.alt,true)}<figcaption>${lake.name}, Texas</figcaption></figure>`;
+    return { html:layout(path,lake.name,heading(lake.name,overview,lake.location,photos) +
+      `<section class="container public-bottom"><h2>Trips on ${escape(lake.name)}</h2>${offered.length ?
+        `<ul>${offered.map(trip => `<li>${link(tripPath(trip.id),trip.name)} · ${fishingLengths(trip).map(([duration,label]) => link(requestLink(trip,duration,lake.slug),label)).join(' · ')}</li>`).join('')}</ul>` :
+        '<p>No current trips are listed for this lake. Call Tyson about availability.</p>'}${tripPrices(catalog,offered)}${call}</section>
+        <section class="container lake-rules"><h2>Licenses, access and lake rules</h2>${license}<p>${link(lake.info,'Official TPWD lake information')}</p>${legalGate}</section>`), status:200 };
+  }
+  const base = renderPublicPage(path,null)!;
+  if (path === '/') return { html:base.replace(/<section class="section experience-section" id="trip-options">[\s\S]*?<\/section>/, () => catalogSection()).replace('Request → Tyson approval → $75 deposit → confirmed reservation.','Tyson confirms availability and final trip arrangements.'),status:200 };
+  if (path === '/faq') {
+    const html = base.replace(/<details><summary>What are the Seasonal Trips\?[\s\S]*?<\/details>/, '<details><summary>What are the Seasonal Trips?</summary><p><a href="/about/seasonal-trips">See current season dates and arrangements.</a></p></details>')
+      .replace(/<details><summary>(When can I book a crappie trip|Can I fish another East Texas lake|What is an electronics set-up trip)[\s\S]*?<\/details>/g,'')
+      .replace(rateUnavailable,() => tripPrices(catalog,trips));
+    return { html,status:200 };
+  }
+  return { html:base,status:200 };
 }
 
 const redirects: Record<string, string> = {

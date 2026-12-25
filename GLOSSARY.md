@@ -2,6 +2,12 @@
 
 Language for the guide's trips and merchandise business.
 
+## Guided trips
+
+**Trip offering**:
+A fishing trip or appointment the business configures with prices and places. A published offering can be selected for a trip request.
+_Avoid_: Trip request, reservation
+
 ## Website images
 
 **Website image**:

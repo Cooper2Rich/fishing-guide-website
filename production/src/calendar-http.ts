@@ -31,5 +31,5 @@ export async function calendarWorkspace(request: Request, db: AtomicDatabase, ac
     catch { status = 503; error += ' Current intervals could not be refreshed; the last successful read is shown.'; }
   }
   return row ? page(row.label || row.reference || 'Calendar interval', calendarDetail(row, actor.csrf, now, fields, error), status)
-    : page('Calendar', calendarBody(range!, list!, actor.csrf, now, fields, error), status);
+    : page('Calendar', calendarBody(range!, list!, actor.csrf, now, fields, error, url.searchParams.get('block') === '1'), status);
 }

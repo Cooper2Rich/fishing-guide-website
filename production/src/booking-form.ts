@@ -5,17 +5,18 @@ import type { FieldErrors, ServiceSelection } from './domain/services.ts';
 import type { QuoteBreakdown } from './domain/quotes.ts';
 import type { SafeReceipt } from './booking-store.ts';
 import { formatUsd as money } from './domain/money.ts';
+import { publishedTrips } from './domain/trip-offerings.ts';
 
 export const escapeHtml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 export function breakdownHtml(b: QuoteBreakdown): string {
   const selection = b.selection;
   const lakes: Record<string, string> = { 'lake-athens': 'Lake Athens', 'purtis-creek': 'Purtis Creek', 'cedar-creek': 'Cedar Creek', discussion: 'Discussion / no preference' };
-  const service = selection.kind === 'electronics' ? 'Electronics set-up · Athens area'
-    : `${selection.species === 'crappie' ? 'Crappie' : selection.species === 'white-bass-hybrids' ? 'White Bass / Hybrids' : 'Bass fishing'} · ${selection.duration === 'half-day' ? 'Half-day' : 'Full-day'} · ${lakes[selection.lake]} · ${selection.partySize} ${selection.partySize === 1 ? 'angler' : 'anglers'}`;
+  const service = selection.kind === 'electronics' ? `${selection.tripName ?? 'Electronics set-up'} · ${selection.meetingArea ?? 'Athens area'}`
+    : `${selection.tripName ?? (selection.species === 'crappie' ? 'Crappie' : selection.species === 'white-bass-hybrids' ? 'White Bass / Hybrids' : 'Bass fishing')} · ${selection.duration === 'half-day' ? 'Half-day' : 'Full-day'} · ${selection.lakeName ?? lakes[selection.lake] ?? selection.lake} · ${selection.partySize} ${selection.partySize === 1 ? 'angler' : 'anglers'}`;
   return `<div class="quote-summary"><h2>Trip estimate</h2><p>${escapeHtml(service)}</p><dl><dt>Base service</dt><dd>${money(b.baseCents)}</dd><dt>Additional anglers (${b.additionalAnglers})</dt><dd>${money(b.surchargeCents)}</dd><dt>Estimated total · USD</dt><dd><strong>${money(b.totalCents)}</strong></dd><dt>Future online deposit (if used)</dt><dd>${money(b.depositCents)}</dd><dt>Remaining balance</dt><dd>${money(b.balanceCents)}</dd></dl><p>No payment is collected with this request.</p></div>`;
 }
 export function selectionFromInputs(inputs: Readonly<Record<string, string>>): ServiceSelection {
-  return inputs.kind === 'electronics' ? { kind: 'electronics', location: 'athens-area' }
+  return inputs.kind === 'electronics' ? { kind: 'electronics', location: 'athens-area', ...(inputs.tripId && inputs.tripId !== 'electronics' ? { tripId:inputs.tripId } : {}) }
     : { kind: 'fishing', species: inputs.species, lake: inputs.lake, duration: inputs.duration, partySize: Number(inputs.partySize) } as ServiceSelection;
 }
 
@@ -23,6 +24,8 @@ export function bookingForm(path: string, inputs: Readonly<Record<string, string
   token: string, estimateToken: string, estimate?: QuoteBreakdown, notice = '', available = true, context: ServiceContext = {}): string {
   const e = escapeHtml;
   const electronic = inputs.kind === 'electronics';
+  const offered = publishedTrips(context.catalog).filter(trip => trip.kind === inputs.kind);
+  const chosen = offered.find(trip => trip.id === (electronic ? inputs.tripId || 'electronics' : inputs.species));
   const fieldError = (key: string) => errors[key] ? `<p class="field-error" id="${key}-error">${e(errors[key]!)}</p>` : '';
   const attrs = (key: string) => `id="${key}" name="${key}"${errors[key] ? ` aria-invalid="true" aria-describedby="${key}-error"` : ''}`;
   const input = (key: string, label: string, type: string, max: number, required = true) => `<div class="form-field"><label for="${key}">${label}${required ? ' (required)' : ''}</label><input ${attrs(key)} type="${type}" value="${e(inputs[key] ?? '')}" maxlength="${max}"${required ? ' required' : ''}>${fieldError(key)}</div>`;
@@ -34,23 +37,27 @@ export function bookingForm(path: string, inputs: Readonly<Record<string, string
     : key === 'duration' ? value === 'full-day' && inputs.species === 'white-bass-hybrids'
       : key === 'lake' && value !== 'discussion' && inputs.species !== 'bass'
         && (context.requestOnly ? value === 'purtis-creek' || inputs.species === 'white-bass-hybrids' && value !== 'cedar-creek' : !context.seasonalWindows?.some(window => window.species === inputs.species && window.lake === value));
-  const select = (key: string, label: string, options: readonly (readonly [string, string])[]) => `<div class="form-field"><label for="${key}">${label}</label><select ${attrs(key)}>${options.map(([value, text]) => `<option value="${value}"${inputs[key] === value ? ' selected' : ''}${disabledOption(key, value) ? ' disabled' : ''}>${text}</option>`).join('')}</select>${fieldError(key)}</div>`;
+  const select = (key: string, label: string, options: readonly (readonly [string, string])[]) => `<div class="form-field"><label for="${key}">${label}</label><select ${attrs(key)}>
+    ${context.catalog && inputs[key] && !options.some(([value]) => value === inputs[key]) ? '<option selected disabled>Previous choice is unavailable</option>' : ''}
+    ${options.map(([value, text]) => `<option value="${e(value)}"${inputs[key] === value ? ' selected' : ''}${!context.catalog && disabledOption(key, value) ? ' disabled' : ''}>${e(text)}</option>`).join('')}</select>${fieldError(key)}</div>`;
   const hidden = (key: string, value: string) => `<input type="hidden" name="${key}" value="${e(value)}">`;
   const errorList = Object.entries(errors).length ? `<div class="form-notice" role="alert"><h2>Check your request</h2><ul>${Object.entries(errors).map(([key, value]) => `<li><a href="#${key}">${e(value)}</a></li>`).join('')}</ul></div>` : '';
-  const fishing = select('species', 'Experience', [['bass', 'Bass fishing'], ['crappie', seasonalAvailable('crappie') ? 'Crappie · request availability' : 'Crappie · call-only'], ['white-bass-hybrids', seasonalAvailable('white-bass-hybrids') ? 'White Bass / Hybrids · request availability' : 'White Bass / Hybrids · call-only']])
-    + select('duration', 'Trip package', [['half-day', 'Half-day'], ['full-day', 'Full-day']])
-    + select('lake', 'Lake or discussion preference', [['discussion', 'Discussion / no preference'], ['lake-athens', 'Lake Athens'], ['purtis-creek', 'Purtis Creek'], ['cedar-creek', 'Cedar Creek']])
+  const durations = ([['half-day','Half-day'],['full-day','Full-day']] as const).filter(([id]) => !chosen || (id === 'half-day' ? chosen.halfDay : chosen.fullDay) !== null);
+  const fishing = select('species', 'Experience', context.catalog ? offered.map(trip => [trip.id,trip.name]) : [['bass', 'Bass fishing'], ['crappie', seasonalAvailable('crappie') ? 'Crappie · request availability' : 'Crappie · call-only'], ['white-bass-hybrids', seasonalAvailable('white-bass-hybrids') ? 'White Bass / Hybrids · request availability' : 'White Bass / Hybrids · call-only']])
+    + select('duration', 'Trip package', durations)
+    + select('lake', 'Lake or discussion preference', [['discussion', 'Discussion / no preference'], ...(context.catalog ? chosen?.lakes.map(lake => [lake.id,lake.name] as const) ?? [] : [['lake-athens', 'Lake Athens'], ['purtis-creek', 'Purtis Creek'], ['cedar-creek', 'Cedar Creek']] as const)])
     + select('partySize', 'Anglers', [['1', '1 angler'], ['2', '2 anglers'], ['3', '3 anglers']])
     + select('equipment', 'Gear arrangements', [['provided', inputs.species === 'bass' ? 'Use provided rods, tackle and artificial lures' : 'Use equipment in current seasonal arrangements'], ['personal', 'Request permission to bring personal equipment']])
     + `<p>For personal gear, describe what you want to bring below. I must approve it before it comes aboard.</p>`
     + area('equipmentNotes', 'Personal equipment details (used only for personal gear)');
-  const seasonal = inputs.species !== 'bass' && !electronic;
-  const details = seasonal ? (context.seasonalWindows ?? []).filter(w => w.species === inputs.species && (inputs.lake === 'discussion' || w.lake === inputs.lake)).map(w => `<div class="content-rule"><h2>Current seasonal arrangements</h2><p>${e(w.lake === 'lake-athens' ? 'Lake Athens' : 'Cedar Creek')}: ${e(w.startsOn)} through ${e(w.endsOn)} (inclusive).</p><p>Approach: ${e(w.approach)}</p><p>Equipment: ${e(w.equipment)}</p></div>`).join('') : '';
-  const body = `<section class="page-heading page-split container"><div class="hero-copy"><p class="eyebrow">YOUR NEXT GOOD DAY</p><h1>${electronic ? 'Electronics set-up.' : 'Request a fishing trip.'}</h1><p class="page-description">${electronic ? 'Your boat. Your electronics. A personal Athens-area appointment.' : 'Choose an experience, lake and preferred date. Seasonal dates, conditions, approach and equipment require Tyson’s confirmation; a request does not guarantee availability.'}</p></div>${lakePhoto('cedar-creek')}</section>
+  const seasonal = !electronic && (context.catalog ? chosen?.seasonMode !== 'year-round' : inputs.species !== 'bass');
+  const windows = context.catalog ? chosen?.seasons.filter(w => w.open && (!context.today || w.endsOn >= context.today)) ?? [] : (context.seasonalWindows ?? []).filter(w => w.species === inputs.species);
+  const details = seasonal ? windows.filter(w => inputs.lake === 'discussion' || w.lake === inputs.lake).map(w => `<div class="content-rule"><h2>Current seasonal arrangements</h2><p>${e(chosen?.lakes.find(lake => lake.id === w.lake)?.name ?? (w.lake === 'lake-athens' ? 'Lake Athens' : 'Cedar Creek'))}: ${e(w.startsOn)} through ${e(w.endsOn)} (inclusive).</p><p>Approach: ${e(w.approach)}</p><p>Equipment: ${e(w.equipment)}</p></div>`).join('') : '';
+  const body = `<section class="page-heading page-split container"><div class="hero-copy"><p class="eyebrow">YOUR NEXT GOOD DAY</p><h1>${chosen ? e(chosen.name) : electronic ? 'Request an appointment' : 'Request a fishing trip.'}</h1><p class="page-description">${chosen ? e(chosen.description) : electronic ? 'Your boat. Your electronics. A personal Athens-area appointment.' : 'Choose an experience, lake and preferred date. Seasonal dates, conditions, approach and equipment require Tyson’s confirmation; a request does not guarantee availability.'}</p></div>${lakePhoto('cedar-creek')}</section>
     ${notice || errorList ? `<section class="container">${notice ? `<div class="form-notice" role="status">${e(notice)}</div>` : ''}${errorList}</section>` : ''}
     <section class="container request-layout"><div>
     <form action="${e(path)}" method="post" novalidate>${hidden('intent', token)}${hidden('estimate', estimateToken)}${hidden('kind', inputs.kind ?? 'fishing')}
-    <h2>Your request</h2><p>Unpaid requests are open. Online booking and payment are unavailable. Tyson checks requests daily; no customer email or staff email alert is sent while email is disabled. Call <a href="tel:+19032863878">(903) 286-3878</a> for booking and payment arrangements. Sending this form does not reserve a date.</p>${electronic ? '<p>Electronics set-up has no fishing-party surcharge. Review the current estimate below. I confirm appointment length and Athens-area meeting arrangements.</p>' : fishing}
+    <h2>Your request</h2><p>Unpaid requests are open. Online booking and payment are unavailable. Tyson checks requests daily; no customer email or staff email alert is sent while email is disabled. Call <a href="tel:+19032863878">(903) 286-3878</a> for booking and payment arrangements. Sending this form does not reserve a date.</p>${electronic ? (context.catalog ? select('tripId','Appointment',offered.map(trip => [trip.id,trip.name])) + `<p>Meeting area: ${e(chosen?.meetingArea ?? 'Ask Tyson')}. Tyson will confirm the appointment arrangements.</p>` : '<p>Electronics set-up has no fishing-party surcharge. Review the current estimate below. I confirm appointment length and Athens-area meeting arrangements.</p>') : fishing}
     ${input('date', 'Preferred date', 'date', 10)}<p>A preferred date does not reserve a calendar slot.</p>
     <h2>How I can reach you</h2>${input('name', 'Name', 'text', 100)}${input('email', 'Email', 'email', 254)}${input('phone', 'Callback phone', 'tel', 40)}
     ${electronic ? area('appointmentNotes', 'Boat, electronics makes/models and Athens-area meeting notes (optional)') : ''}${area('notes', 'Other notes (optional)')}

@@ -6,8 +6,9 @@ import { inspectPhoto, photoForm } from './testimonial-images.ts';
 import { mediaAsset, recoverPhoto, reserveMediaRead, saveTestimonial, stagedAsset, stagePhoto, testimonial, testimonialEdit, testimonialId, testimonials, uploadReceipt } from './testimonials.ts';
 import type { AssetRow } from './storage/records.ts';
 import type { Testimonial } from './testimonials.ts';
-import { testimonialEditor, testimonialList } from './testimonial-view.ts';
+import { testimonialEditor, testimonialList, testimonialRemoveReview } from './testimonial-view.ts';
 import { workspacePage } from './workspace-view.ts';
+import { workspaceNavigation } from './workspace-store.ts';
 import { cancelLateMedia,mediaDeadline } from './media-deadline.ts';
 
 export async function testimonialRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}): Promise<Response | null> {
@@ -43,7 +44,7 @@ export async function testimonialRoute(request: Request, env: RuntimeEnv, deps: 
       return new Response(object.body,{headers});
     }
     if (!actor) return unavailable(404);
-    const page = (body: string,status = 200) => workspacePage('Testimonials',body,actor,env,path,status);
+    const page = async (body: string,status = 200) => workspacePage('Testimonials',body,actor,env,path,status,await workspaceNavigation(db,deps.now ?? Date.now()));
     const recoveryAction = /^\/guide\/testimonials\/recover\/([^/]+)$/.exec(path);
     if (recoveryAction) {
       if(request.method!=='POST'||!env.MEDIA)return unavailable(405);
@@ -56,14 +57,48 @@ export async function testimonialRoute(request: Request, env: RuntimeEnv, deps: 
       if (!['GET','HEAD'].includes(request.method)) return unavailable(405);
       const before = url.searchParams.get('before'); if (before && !/^\d{1,16}$/.test(before)) throw new RangeError('Invalid page.');
       const cursorId = url.searchParams.get('id'); if (cursorId) testimonialId(cursorId);
-      const rows = await testimonials(db,environment,false,before ? Number(before) : undefined,cursorId ?? undefined);
+      const tab = url.searchParams.get('tab') === 'unpublished' ? 'unpublished' : 'published';
+      const rows = await testimonials(db,environment,false,before ? Number(before) : undefined,cursorId ?? undefined,tab);
       const recovery = (await db.prepare("SELECT operation,state,bytes,content_id,actor_id FROM testimonial_uploads WHERE state IN ('reserved','stored') AND environment=? AND object_key LIKE 'testimonials/%' ORDER BY created_at,operation LIMIT 25").bind(environment).all<{operation:string;state:string;bytes:number;content_id:string;actor_id:string}>()).results;
-      return page(testimonialList(rows,recovery,actor.csrf,actor.id));
+      return page(testimonialList(rows,recovery,actor.csrf,actor.id,tab));
+    }
+    const action = /^\/guide\/testimonials\/([^/]+)\/(publish|unpublish|remove)$/.exec(path);
+    if (action) {
+      const id = testimonialId(action[1]!);
+      const row = await testimonial(db,id,environment);
+      const intent = action[2];
+      if (!row) return page('<p>This story could not be found.</p>',404);
+      if (request.method === 'GET' || request.method === 'HEAD') {
+        if (row.removed) return page('<p>This story was removed.</p>',404);
+        return intent === 'remove' ? page(testimonialRemoveReview(row,actor.csrf)) : page('<p>Use the publication buttons in the list or editor.</p>',405);
+      }
+      if (request.method !== 'POST') return page('<p>Use the story action form.</p>',405);
+      const { fields, file } = await photoForm(request);
+      await requireAdmin(request,env,fields.csrf,deps);
+      if (file || Object.keys(fields).some(key => !['operation','version','csrf','confirm'].includes(key)) ||
+          !/^\d{1,9}$/.test(fields.version ?? '')) return page('<p>Reload and use the story action form.</p>',400);
+      if (intent === 'remove' && fields.confirm !== 'remove') return page(testimonialRemoveReview(row,actor.csrf),400);
+      testimonialId(fields.operation ?? '');
+      const edit: Parameters<typeof saveTestimonial>[4] = {
+        operation: fields.operation!, version: Number(fields.version), title: row.title, body: row.body,
+        alt: row.photo_alt, credit: row.credit, permission: row.permission_to_publish, demo: row.is_demo,
+        visibility: intent === 'publish' ? 'published' : 'unpublished',
+        ...(intent === 'remove' ? { removed: true as const } : {}),
+      };
+      if (row.removed && intent !== 'remove') return page('<p>This story was removed.</p>',404);
+      if (intent === 'publish' && (!row.asset_id || !edit.title.trim() || !edit.body.trim() || !edit.alt.trim() || !edit.credit.trim() || !edit.permission)) {
+        return page(testimonialEditor(id,row,actor.csrf,{},'Publishing requires a title, story, photo, photo description, credit and confirmed permission.',environment),400);
+      }
+      if (!row.asset_id) return page('<p>This story has no saved photo. Reopen the editor to review it.</p>',409);
+      const result = await saveTestimonial(db,actor.id,id,environment,edit,row.asset_id,deps.now ?? Date.now());
+      if (result === 'saved') return new Response(null,{status:303,headers:{Location:`/guide/testimonials?tab=${intent === 'publish' ? 'published' : 'unpublished'}`}});
+      return page(testimonialEditor(id,await testimonial(db,id,environment),actor.csrf,{},'The story changed. Review the saved version before trying again.',environment),409);
     }
     const match = /^\/guide\/testimonials\/([^/]+)$/.exec(path); if (!match) return unavailable(404);
     const id = testimonialId(match[1]!); let current: Testimonial | null = null; let initialReadFailed = false;
     try { current = await testimonial(db,id,environment); } catch { initialReadFailed = true; }
     if (['GET','HEAD'].includes(request.method)) {
+      if (current?.removed) return page('<p>This story was removed.</p>',404);
       if(initialReadFailed)return page(testimonialEditor(id,null,actor.csrf,{},'Current saved story could not be read. Reload before editing.',environment),503);
       const upload = url.searchParams.get('upload'); const fields:Record<string,string> = {};
       if(upload){testimonialId(upload);const receipt=await uploadReceipt(db,upload);if(!receipt||receipt.actor_id!==actor.id||receipt.content_id!==id||receipt.environment!==environment||receipt.state==='reserved')throw new RangeError('Retained replacement unavailable.');fields.operation=upload;fields.staged=receipt.asset_id;}
@@ -75,6 +110,7 @@ export async function testimonialRoute(request: Request, env: RuntimeEnv, deps: 
       const parsed = await photoForm(request); fields = parsed.fields;
       await requireAdmin(request,env,fields.csrf,deps);
       if(initialReadFailed)throw new Error('Current story read unavailable.');
+      if(current?.removed)return page('<p>This story was removed.</p>',404);
       const edit = testimonialEdit(fields,environment);
       let asset = await stagedAsset(db,actor.id,id,environment,edit.operation,fields.staged ?? '') ?? current?.asset_id ?? null;
       const accepted = await db.prepare("SELECT detail_json FROM audit_entries WHERE operation_key=? AND actor_id=? AND action='testimonial.save'").bind(`testimonial:${edit.operation}`,actor.id).first<{detail_json:string}>();

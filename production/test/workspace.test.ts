@@ -12,6 +12,57 @@ function post(cookie: string, fields: Record<string, string>, headers: Record<st
   return new Request('https://preview.invalid/guide/requests/TRIP-SAMPLE', { method: 'POST', headers: { Cookie: cookie, Origin: 'https://preview.invalid', 'Content-Type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(fields) });
 }
 
+test('signed-in workspace opens its area list and keeps the current area visible on detail pages', async t => {
+  const f = await staffFixture(); t.after(f.close); await seedWorkspace(f.port, STAFF_NOW);
+  for (const subject of [staffEnv.GOOGLE_TYSON_SUBJECT!, staffEnv.GOOGLE_COOPER_SUBJECT!]) {
+    const { cookie } = await f.login(subject);
+    const root = (await workspaceRoute(staffRequest('/guide', cookie), staffEnv, f.deps))!;
+    assert.equal(root.status, 200);
+    assert.match(await root.text(), /aria-label="Workspace areas"/);
+    const detail = (await workspaceRoute(staffRequest('/guide/calendar/sample-calendar', cookie), staffEnv, f.deps))!;
+    const html = await detail.text();
+    assert.match(html, /href="\/guide\/calendar" aria-current="page"/);
+    assert.match(html, /href="\/guide"[^>]*>.*Workspace areas/);
+    assert.doesNotMatch(html, /class="site-(header|footer)"/);
+  }
+});
+
+test('Requests and Customers share the follow-up count and a follow-up save removes a record from the inbox', async t => {
+  const f = await staffFixture(); t.after(f.close); await seedWorkspace(f.port, STAFF_NOW);
+  const s = await f.login();
+  const get = async (path: string) => (await workspaceRoute(staffRequest(path, s.cookie), staffEnv, f.deps))!.text();
+  const first = await get('/guide/requests');
+  assert.match(first, /Requests.*29 need follow-up/);
+  assert.match(first, /Needs follow-up \(29\)/);
+  assert.match(first, /Next 25 records/);
+  assert.doesNotMatch(first, /\/guide\/requests\/TRIP-SAMPLE/);
+  assert.match(await get('/guide/requests?archive=active'), /\/guide\/requests\/TRIP-SAMPLE/);
+  const edit = { csrf: s.csrf, action: 'follow-up', value: 'Called Tuesday', version: '1', operation: crypto.randomUUID() };
+  const request = new Request('https://preview.invalid/guide/requests/REC-SAMPLE', post(s.cookie, edit));
+  assert.equal((await workspaceRoute(request, staffEnv, f.deps))?.status, 303);
+  assert.match(await get('/guide/requests'), /Needs follow-up \(28\)/);
+});
+
+test('Customers renders at most 25 escaped entries and reports an unavailable read without a zero count', async t => {
+  const f = await staffFixture(); t.after(f.close); await seedWorkspace(f.port, STAFF_NOW);
+  f.db.prepare('UPDATE inquiries SET name=?,version=version+1 WHERE id=?').run('<b>Sample</b>','REC-SAMPLE');
+  const session = await f.login();
+  const html = await (await workspaceRoute(staffRequest('/guide',session.cookie),staffEnv,f.deps))!.text();
+  const customers = html.split('<summary>Customers</summary>')[1]!.split('</details>')[0]!;
+  assert.equal((customers.match(/href="\/guide\/requests\//g)??[]).length,25);
+  assert.match(customers,/&lt;b&gt;Sample&lt;\/b&gt;/);
+  assert.match(customers,/All active requests/);
+  const unavailable = {...f.deps,db:{...f.port,prepare:(sql:string) => {
+    if (sql.includes('AS needs_follow_up')) throw new Error('Synthetic list failure');
+    return f.port.prepare(sql);
+  }}};
+  const response = (await workspaceRoute(staffRequest('/guide/calendar',session.cookie),staffEnv,unavailable))!;
+  assert.equal(response.status,200);
+  const failed = await response.text();
+  assert.match(failed,/Customer list is unavailable/);
+  assert.doesNotMatch(failed,/workspace-count/);
+});
+
 test('workspace indexed prefix searches and keyset pages are bounded, deduplicated and archive/kind aware', async t => {
   const f = await staffFixture(); t.after(f.close); await seedWorkspace(f.port, STAFF_NOW);
   const first = await workspaceList(f.port, filter()); assert.equal(first.records.length, 25); assert.ok(first.next);
@@ -32,11 +83,16 @@ test('both exact approved roles browse native workspace, quotes/linkage/areas an
   const f = await staffFixture(); t.after(f.close); await seedWorkspace(f.port, STAFF_NOW);
   for (const subject of [staffEnv.GOOGLE_TYSON_SUBJECT!, staffEnv.GOOGLE_COOPER_SUBJECT!]) {
     const s = await f.login(subject);
-    for (const path of ['/guide/requests', '/guide/history', '/guide/calendar', '/guide/prices', '/guide/status', '/guide/requests/TRIP-SAMPLE']) {
+    assert.equal((await workspaceRoute(staffRequest('/guide/prices', s.cookie), staffEnv, f.deps))?.headers.get('Location'), '/guide/trips');
+    for (const path of ['/guide/requests', '/guide/history', '/guide/calendar', '/guide/status', '/guide/requests/TRIP-SAMPLE']) {
       const req = staffRequest(path, s.cookie); const response = secureResponse((await workspaceRoute(req, staffEnv, f.deps))!, req);
       assert.equal(response.status, 200); assert.equal(response.headers.get('Cache-Control'), 'private, no-store'); assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
-      const html = await response.text(); assert.match(html, /Sign out/); assert.doesNotMatch(html, /<script/); assert.match(html, /workspace.css/); assert.match(html, /Archive and follow-up never confirm a slot/);
-      if (path.endsWith('TRIP-SAMPLE')) { assert.match(html, /\$375\.00/); assert.match(html, /REC-SAMPLE/); assert.match(html, /&lt;script&gt;unsafe/); assert.doesNotMatch(html, /<script>unsafe/); }
+      const html = await response.text(); assert.match(html, /Sign out/); assert.match(html, /workspace.css/); assert.match(html, /Workspace areas/);
+      if (path.endsWith('TRIP-SAMPLE')) {
+        assert.match(html, /REC-SAMPLE/); assert.match(html, /&lt;script&gt;unsafe/); assert.doesNotMatch(html, /<script>unsafe/);
+        const payment = (await workspaceRoute(staffRequest(path + '?tab=payment', s.cookie), staffEnv, f.deps))!;
+        assert.match(await payment.text(), /\$375\.00/);
+      }
     }
   }
   const s = await f.login();
@@ -79,6 +135,6 @@ test('failed atomic save and subsequent storage reread preserve the entered draf
   }, batch: () => { failed = true; return Promise.reject(new Error('synthetic write outage')); } };
   const response = (await workspaceRoute(post(s.cookie, { csrf: s.csrf, action: 'follow-up', value: '<p>keep this failed draft</p>', version: '1', operation: crypto.randomUUID() }), staffEnv, { ...f.deps, db }))!;
   assert.equal(response.status, 503); const html = await response.text(); assert.match(html, /save could not be verified/); assert.match(html, /displayed values are from the last successful read/); assert.match(html, /&lt;p&gt;keep this failed draft&lt;\/p&gt;/);
-  assert.match(html, /Private link eligibility could not be verified/); assert.ok(!html.includes('Reissue full-record link'));
+  assert.match(html, /\?tab=manage/); assert.ok(!html.includes('Reissue full-record link'));
   assert.equal((await f.repositories.records('inquiries').get({ id: 'TRIP-SAMPLE' }))!.follow_up, '');
 });

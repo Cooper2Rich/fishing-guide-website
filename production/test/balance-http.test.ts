@@ -21,7 +21,7 @@ test('both enabled admins record direct collections through native CSRF forms; s
  assert.equal((await workspaceRoute(post(cooper.cookie,fields),staffEnv,f.deps))!.status,303);
  assert.equal((await workspaceRoute(post(cooper.cookie,fields),staffEnv,f.deps))!.status,303);
  assert.equal((await workspaceRoute(post(tyson.cookie,{...fields,csrf:tyson.csrf,operation:crypto.randomUUID(),amount:'125.00',method:'check'}),staffEnv,f.deps))!.status,303);
- const req=new Request('https://preview.invalid/guide/requests/REQUEST-A',{headers:{Cookie:cooper.cookie}});
+ const req=new Request('https://preview.invalid/guide/requests/REQUEST-A?tab=payment',{headers:{Cookie:cooper.cookie}});
  const res=secureResponse((await workspaceRoute(req,staffEnv,f.deps))!,req);const html=await res.text();assert.equal(res.headers.get('Referrer-Policy'),'no-referrer');
  assert.match(html,/Reservation confirmed/);assert.match(html,/\$225\.00/);assert.match(html,/\$0\.00/);assert.match(html,/recorded by cooper/);assert.match(html,/recorded by tyson/);assert.match(html,/Offline payment/);
  assert.doesNotMatch(html,/Record offline collection<\/button>/);

@@ -34,7 +34,7 @@ export function intakeBrowser(request: Request, secret: string) {
     },
   };
 }
-export async function boundedFields(request: Request): Promise<Record<string, string>> {
+export async function boundedFields(request: Request, maxFields = 24): Promise<Record<string, string>> {
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded') throw new Error('Invalid body.');
   if (Number(request.headers.get('content-length') ?? '0') > 65536) throw new Error('Body too large.');
   const reader = request.body?.getReader();
@@ -53,7 +53,7 @@ export async function boundedFields(request: Request): Promise<Record<string, st
   const params = new URLSearchParams(body);
   const fields: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const [key, value] of params) {
-    if (Object.hasOwn(fields, key) || key.length > 40 || Object.keys(fields).length >= 24) throw new Error('Ambiguous body.');
+    if (Object.hasOwn(fields, key) || key.length > 40 || Object.keys(fields).length >= maxFields) throw new Error('Ambiguous body.');
     fields[key] = value;
   }
   return fields;

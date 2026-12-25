@@ -58,14 +58,14 @@ test('Google callback enters the workspace after the real authentication and wor
   assert.equal(loader.nonce, styleNonce);
   loader.onload!(); assert.ok(callback);
   await callback({ credential: await f.issue(nonce) });
-  assert.deepEqual(chain, ['/guide/auth/google:303', '/guide:303', '/guide/requests:200']);
+  assert.deepEqual(chain, ['/guide/auth/google:303', '/guide:200']);
   assert.equal(f.db.prepare('SELECT count(*) n FROM sessions').get()!.n, 1);
-  assert.deepEqual(navigations, ['/guide/requests']);
+  assert.deepEqual(navigations, ['/guide']);
   assert.doesNotMatch(status.textContent, /could not be verified/);
   for (const [url, httpStatus] of [
-    ['https://preview.invalid/guide/requests', 403],
+    ['https://preview.invalid/guide', 403],
     ['https://preview.invalid/guide/login?expired=1', 200],
-    ['https://untrusted.invalid/guide/requests', 200],
+    ['https://untrusted.invalid/guide', 200],
   ] as const) {
     resultOverride = new Response('', { status: httpStatus });
     Object.defineProperty(resultOverride, 'url', { value: url });

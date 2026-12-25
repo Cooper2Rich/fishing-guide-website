@@ -28,7 +28,7 @@ test('native forms enforce Cooper draft/403 direct confirmation, Tyson exact fin
  const nextEditor=await workspaceRoute(new Request(origin+next+'/phone-confirm',{headers:{Cookie:tyson.cookie}}),staffEnv,f.deps);
  const nextInput={...input,...hidden(await nextEditor!.text()),action:'review'};const nextReview=await workspaceRoute(post(next+'/phone-confirm',tyson.cookie,nextInput),staffEnv,f.deps);
  const rejected=await workspaceRoute(post(next+'/phone-confirm',tyson.cookie,{...nextInput,...hidden(await nextReview!.text()),action:'confirm'}),staffEnv,f.deps);assert.equal(rejected!.status,409);assert.match(await rejected!.text(),/overlaps/);
- const trip=await workspaceRoute(new Request(origin+path,{headers:{Cookie:cooper.cookie}}),staffEnv,f.deps);const saved=await trip!.text();assert.match(saved,/phone arrangement/);assert.match(saved,/\$375\.00/);assert.doesNotMatch(saved,/verified \$75 deposit credited/);
+ const trip=await workspaceRoute(new Request(origin+path+'?tab=payment',{headers:{Cookie:cooper.cookie}}),staffEnv,f.deps);const saved=await trip!.text();assert.match(saved,/phone arrangement/);assert.match(saved,/\$375\.00/);assert.doesNotMatch(saved,/verified \$75 deposit credited/);
  assert.equal(f.db.prepare('SELECT count(*) n FROM approvals').get()!.n,1);assert.equal(f.db.prepare("SELECT count(*) n FROM outbox WHERE template='customer-phone-confirmed'").get()!.n,1);
 });
 test('phone draft save and recovery read failures preserve contact, service and retry operation',async t=>{

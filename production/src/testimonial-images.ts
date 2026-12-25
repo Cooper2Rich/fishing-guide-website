@@ -82,7 +82,7 @@ export async function inspectPhoto(bytes: Uint8Array): Promise<Photo> {
 
 /** Bound bytes BEFORE multipart parsing and stop a stalled body after 10s.
  * At most one compressed copy plus the parser's copy; never decode 20MP pixels. */
-export async function photoForm(request: Request, timeout = 10_000): Promise<{ fields: Record<string,string>; file?: Uint8Array }> {
+export async function photoForm(request: Request, timeout = 10_000, maxParts = 16): Promise<{ fields: Record<string,string>; file?: Uint8Array }> {
   const type = request.headers.get('Content-Type') ?? '';
   if (!/^multipart\/form-data;\s*boundary=[\w'()+_,./:=?" -]{1,100}$/i.test(type)) throw new RangeError('Use the photo editor form.');
   const max = MAX_PHOTO_BYTES + 16_384;
@@ -99,7 +99,7 @@ export async function photoForm(request: Request, timeout = 10_000): Promise<{ f
   const form = await new Request('https://multipart.invalid', { method: 'POST', headers: { 'Content-Type': type }, body: bytes }).formData().catch(() => { throw new RangeError('The upload form was incomplete. Select the photo and retry.'); });
   const fields: Record<string,string> = {}; let file: Uint8Array | undefined; let fileParts = 0; let total = 0;
   for (const [key,value] of form) {
-    if (++total > 16) invalid();
+    if (++total > maxParts) invalid();
     if (typeof value === 'string') { if (Object.hasOwn(fields,key) || value.length > 2000) invalid(); fields[key] = value; }
     else { if (key !== 'photo' || ++fileParts > 1 || value.size > MAX_PHOTO_BYTES) invalid(); if (value.size) file = new Uint8Array(await value.arrayBuffer()); }
   }

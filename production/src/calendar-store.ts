@@ -3,19 +3,31 @@ import type { AtomicDatabase, PreparedDatabase, SqlValue } from './storage/repos
 import { hashToken } from './staff-auth.ts';
 import { calendarDate, calendarInterval, chicagoDay, chicagoTime } from './calendar-time.ts';
 
-export type CalendarRow = AllocationRow & { block_purpose: string | null; label: string; notes: string; reference: string | null; archived: number | null; mode: string | null };
-const selection = 'SELECT a.*, i.reference, i.archived, p.mode FROM calendar_allocations a LEFT JOIN inquiries i ON i.id = a.inquiry_id LEFT JOIN approvals p ON p.id = a.approval_id';
+export type CalendarRow = AllocationRow & { block_purpose: string | null; label: string; notes: string; reference: string | null; customer_name: string | null; archived: number | null; mode: string | null };
+const selection = 'SELECT a.*, i.reference, i.name AS customer_name, i.archived, p.mode FROM calendar_allocations a LEFT JOIN inquiries i ON i.id = a.inquiry_id LEFT JOIN approvals p ON p.id = a.approval_id';
 export const calendarRecord = (db: PreparedDatabase, id: string) => db.prepare(selection + ' WHERE a.id = ?').bind(id).first<CalendarRow>();
-export type CalendarRange = { from: string; to: string; start: number; end: number; after?: { start: number; id: string } };
+export type CalendarRange = { from: string; to: string; start: number; end: number; month?: string; after?: { start: number; id: string } };
+export function shiftMonth(month: string, offset: number): string {
+  const date = new Date(calendarDate(month + '-01'));
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return date.toISOString().slice(0, 7);
+}
 export function calendarRange(params: URLSearchParams, now: number): CalendarRange {
-  for (const [key] of params) if (!['from', 'to', 'after', 'id'].includes(key) || params.getAll(key).length !== 1) throw new RangeError('Invalid calendar range.');
-  const from = params.get('from') ?? chicagoDay(now);
-  const to = params.get('to') ?? new Date(calendarDate(from) + 7 * 86400000).toISOString().slice(0, 10);
-  const days = (calendarDate(to) - calendarDate(from)) / 86400000;
+  for (const [key] of params) if (!['month', 'from', 'to', 'after', 'id', 'block'].includes(key) || params.getAll(key).length !== 1) throw new RangeError('Invalid calendar range.');
+  const custom = params.has('from') || params.has('to');
+  if (custom && params.has('month') || params.has('block') && params.get('block') !== '1') throw new RangeError('Invalid calendar selection.');
+  const currentDay = chicagoDay(now);
+  const month = custom ? '' : params.get('month') ?? currentDay.slice(0, 7);
+  if (!custom) calendarDate(month + '-01');
+  const from = params.get('from') ?? (custom ? currentDay : month + '-01');
+  const to = params.get('to') ?? (custom ? new Date(calendarDate(from) + 7 * 86400000).toISOString().slice(0, 10) : shiftMonth(month, 1) + '-01');
+  const endOfCalendar = to === '2100-01-01';
+  const days = ((endOfCalendar ? Date.UTC(2100,0,1) : calendarDate(to)) - calendarDate(from)) / 86400000;
   if (days < 1 || days > 31) throw new RangeError('Choose a calendar range of 1 to 31 days. The end date is exclusive.');
   const after = params.get('after'); const id = params.get('id');
   if ((after === null) !== (id === null) || after !== null && (!/^\d{1,15}$/.test(after) || Number(after) > 253402300799999 || !id || id.length > 100)) throw new RangeError('Invalid calendar page.');
-  return { from, to, start: chicagoTime(from + 'T00:00'), end: chicagoTime(to + 'T00:00'), ...(after !== null && id ? { after: { start: Number(after), id } } : {}) };
+  return { from, to, start: chicagoTime(from + 'T00:00'), end: endOfCalendar ? Date.UTC(2100,0,1,6) : chicagoTime(to + 'T00:00'),
+    ...(month ? { month } : {}), ...(after !== null && id ? { after: { start: Number(after), id } } : {}) };
 }
 export async function calendarList(db: PreparedDatabase, range: CalendarRange): Promise<{ records: CalendarRow[]; more: boolean }> {
   const values: SqlValue[] = [range.end, range.start];

@@ -130,3 +130,11 @@ local preview databases, credentials and ignored browser evidence have not been
 uploaded to GitHub; the original-data migration remains pending. No laptop
 dependency installation, build, test, data migration or redeployment was performed
 for this storage checkpoint.
+
+## Guide workspace and trip editing
+
+After the administrator signs in, `/guide` opens the workspace areas. Check Requests daily while email alerts are off. Use Calendar to block time and Phone booking to save a draft. A request or draft does not hold a date. Tyson confirms phone bookings.
+
+Both administrators can edit Trips offered, the shared third-angler price, Photos, and Testimonials. Tyson also chooses year-round or seasonal availability and sets the dates, approach, and equipment for each seasonal lake. Season dates include the first and last day. An incomplete season remains available for calls and requests until Tyson configures it for approval.
+
+Trips offered replaces the separate Trip prices and Seasonal readiness screens. Use history export to choose up to ten records, then review the selection before downloading. The service status tabs show current availability, account limits, and the owner launch checklist.

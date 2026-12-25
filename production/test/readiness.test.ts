@@ -1,7 +1,7 @@
 import { seasonalDraft } from './readiness-fixture.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CLOSED_READINESS, currentReadiness, currentServicePolicy, readinessContext, readinessEdit, saveReadiness } from '../src/readiness.ts';
+import { currentReadiness, currentServicePolicy, readinessContext, readinessEdit, saveReadiness } from '../src/readiness.ts';
 import { serviceErrors } from '../src/domain/services.ts';
 import type { ServiceSelection } from '../src/domain/services.ts';
 import { createApprovalQuote, createRequestQuote, INITIAL_PRICES } from '../src/domain/quotes.ts';
@@ -19,7 +19,6 @@ import { readableDetails } from '../src/workspace-view.ts';
 const selection: ServiceSelection = { kind: 'fishing', species: 'crappie', lake: 'lake-athens', duration: 'half-day', partySize: 2 };
 const valid = { kind: 'fishing', species: 'crappie', lake: 'lake-athens', duration: 'half-day', partySize: '2', equipment: 'provided', date: '2026-11-01', name: 'Season Fixture', email: 'season@example.invalid', phone: '9035550123', notes: '<fixture>' };
 const hidden = (html: string) => Object.fromEntries([...html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(m => [m[1]!, m[2]!]));
-const staffPost = (cookie: string, fields: Record<string, string>, headers: Record<string, string> = {}) => new Request('https://preview.invalid/guide/services', { method: 'POST', headers: { Cookie: cookie, Origin: 'https://preview.invalid', 'Content-Type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(fields) });
 
 test('seasonal policy has inclusive actual dates, future windows, expiration and exact approved matrix for requests and approval quotes', () => {
   const readiness = readinessEdit(seasonalDraft()).readiness;
@@ -53,26 +52,14 @@ test('unconfigured seasonal requests persist without bypassing approval or lake 
   assert.equal(validateBooking({ ...valid, date: '2026-10-18' }, { ...context, today: '2026-10-19' }).ok, false);
 });
 
-test('protected native editor uses Tyson guard, bound CSRF/origin, stale CAS and retains drafts on invalid, write and post-write reread failures', async t => {
-  const f = await staffFixture(); t.after(f.close); const tyson = await f.login(); const cooper = await f.login(staffEnv.GOOGLE_COOPER_SUBJECT!);
-  assert.equal((await currentReadiness(f.port)).id, CLOSED_READINESS);
-  const fields = { ...seasonalDraft(), csrf: tyson.csrf };
-  const get = (await workspaceRoute(staffRequest('/guide/services', cooper.cookie), staffEnv, f.deps))!;
-  assert.match(await get.text(), /View only.*Tyson must sign in/s);
-  for (const [cookie, csrf, status] of [['', '', 401], [cooper.cookie, cooper.csrf, 403], [tyson.cookie, 'forged', 403]] as const) assert.equal((await workspaceRoute(staffPost(cookie, { ...fields, csrf }), staffEnv, f.deps))?.status, status);
-  for (const headers of [{ Origin: 'https://hostile.invalid' }, { Origin: 'null' }, { Origin: 'null', 'Sec-Fetch-Site': 'cross-site' }]) assert.equal((await workspaceRoute(staffPost(tyson.cookie, fields, headers), staffEnv, f.deps))?.status, 403);
-  assert.equal((await workspaceRoute(staffPost(tyson.cookie, fields, { Origin: 'null', 'Sec-Fetch-Site': 'same-origin' }), staffEnv, f.deps))?.status, 303);
-  assert.equal((await workspaceRoute(staffPost(tyson.cookie, fields), staffEnv, f.deps))?.status, 303);
-  const stale = (await workspaceRoute(staffPost(tyson.cookie, { ...fields, operation: crypto.randomUUID(), 'crappie-athens-approach': '<draft>' }), staffEnv, f.deps))!;
-  assert.equal(stale.status, 409); assert.match(await stale.text(), /Tyson changed.*&lt;draft&gt;/s);
-  const current = await currentReadiness(f.port); const fresh = { ...seasonalDraft(current.id), csrf: tyson.csrf, 'crappie-athens-equipment': 'Preserved equipment' };
-  const invalid = (await workspaceRoute(staffPost(tyson.cookie, { ...fresh, 'crappie-athens-startsOn': '2026-02-30' }), staffEnv, f.deps))!; assert.equal(invalid.status, 400); assert.match(await invalid.text(), /Preserved equipment/);
-  let reads = 0;
-  const outage: AtomicDatabase = { ...f.port, prepare: sql => { if (sql.includes('LEFT JOIN service_readiness_versions') && ++reads > 1) throw new Error('reread outage'); return f.port.prepare(sql); }, batch: async queries => { await f.port.batch(queries); throw new Error('lost write response'); } };
-  const failed = (await workspaceRoute(staffPost(tyson.cookie, fresh), staffEnv, { ...f.deps, db: outage }))!;
-  assert.equal(failed.status, 503); assert.match(await failed.text(), /could not be refreshed.*Preserved equipment/s);
-  assert.equal((await currentReadiness(f.port)).id, readinessEdit(fresh).readiness.id);
-  assert.equal(f.db.prepare("SELECT count(*) n FROM audit_entries WHERE action='service-readiness.update' AND actor_id <> 'owner-fixture'").get()?.n, 0);
+test('both administrator roles can follow the former Seasonal readiness address', async t => {
+  const f = await staffFixture(); t.after(f.close);
+  for (const subject of [staffEnv.GOOGLE_TYSON_SUBJECT!,staffEnv.GOOGLE_COOPER_SUBJECT!]) {
+    const session = await f.login(subject);
+    const response = (await workspaceRoute(staffRequest('/guide/services',session.cookie),staffEnv,f.deps))!;
+    assert.equal(response.status,303);
+    assert.equal(response.headers.get('Location'),'/guide/trips');
+  }
 });
 
 test('public seasonal cards, form eligibility and customer estimates use current readiness, date boundaries and revised arrangement review', async t => {
@@ -106,7 +93,7 @@ test('public seasonal cards, form eligibility and customer estimates use current
   const current = await currentReadiness(f.port); const expired = renderPublicPage('/about/seasonal-trips', INITIAL_PRICES, current, Date.UTC(2026, 10, 4, 12))!; assert.match(expired, /Season expired/);
 });
 
-test('seasonal closing race revalidates preserved form and rolls back intake; readiness read outages leave bass and electronics usable', async t => {
+test('seasonal closing race rolls back intake and a catalog read outage falls back to the call option', async t => {
   const f = await staffFixture(); t.after(f.close); f.db.exec(localBudgetSql(STAFF_NOW, 0));
   await saveReadiness(f.port, 'owner-fixture', readinessEdit(seasonalDraft()), STAFF_NOW);
   const readiness = await currentReadiness(f.port); const context = readinessContext(readiness, '2026-10-19', valid.date);
@@ -118,7 +105,7 @@ test('seasonal closing race revalidates preserved form and rolls back intake; re
   assert.ok(Object.keys((await currentServicePolicy(f.port, selection, valid.date, STAFF_NOW)).errors).length);
   const outage: AtomicDatabase = { ...f.port, prepare: sql => { if (sql.includes('LEFT JOIN service_readiness_versions')) throw new Error('outage'); return f.port.prepare(sql); } };
   for (const path of ['/book-a-trip/half-day', '/book-a-trip/electronics-setup']) {
-    const response = (await bookingRoute(new Request(`https://preview.invalid${path}`), { ...staffEnv, INTAKE_SECRET: 'c'.repeat(64) }, outage, STAFF_NOW))!; assert.equal(response.status, 200); assert.match(await response.text(), /Trip estimate/);
+    const response = (await bookingRoute(new Request(`https://preview.invalid${path}`), { ...staffEnv, INTAKE_SECRET: 'c'.repeat(64) }, outage, STAFF_NOW))!; assert.equal(response.status, 503); assert.match(await response.text(), /call Tyson/i);
   }
 });
 

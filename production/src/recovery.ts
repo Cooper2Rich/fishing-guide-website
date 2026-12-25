@@ -32,7 +32,7 @@ export async function restoreSnapshot(db:AtomicDatabase,text:string,checksum:str
  if(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' LIMIT 1").first())throw new Error('Restore requires a new isolated database.');
  const tables=schema.filter(s=>s.type==='table');const names=new Set(tables.map(s=>s.name));
  if(!names.has('recovery_control')||!names.has('inquiries')||Object.keys(snapshot.tables).some(n=>!names.has(n)))throw new Error('Snapshot/schema mismatch.');
- const excluded=['backup_manifests','backup_asset_references','backup_alerts','recovery_control'];
+ const excluded=['backup_manifests','backup_asset_references','backup_alerts','recovery_control','workspace_follow_up'];
  for(const name of names)if(!excluded.includes(name)&&!Object.hasOwn(snapshot.tables,name))throw new Error('Incomplete snapshot schema.');
  await db.batch(tables.map(s=>db.prepare(s.sql)));
  // Pause durably before any personal rows are copied. A partial import remains
@@ -45,6 +45,7 @@ export async function restoreSnapshot(db:AtomicDatabase,text:string,checksum:str
    queries.push(db.prepare(`INSERT INTO ${ident(name)}(${keys.map(ident).join(',')}) VALUES(${keys.map(()=>'?').join(',')})`).bind(...keys.map(k=>row[k] as SqlValue)));
   }
  }
+ if(names.has('workspace_follow_up'))queries.push(db.prepare("INSERT INTO workspace_follow_up SELECT 1,count(*) FROM inquiries WHERE archived=0 AND business_state='requested' AND trim(follow_up)=''"));
  queries.push(db.prepare('DELETE FROM sessions'),db.prepare('DELETE FROM staff_login_challenges'),db.prepare('DELETE FROM customer_sessions'),
   db.prepare('DELETE FROM customer_link_issuances'),db.prepare('DELETE FROM private_access'),
   db.prepare("UPDATE usage_budgets SET state='unknown'"),

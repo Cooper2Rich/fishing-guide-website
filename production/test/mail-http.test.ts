@@ -7,7 +7,7 @@ import { workspaceRoute } from '../src/workspace-http.ts';
 test('mail status is private server-rendered content; native circuit review requires origin/CSRF and refreshes its version',async t=>{
  const f=await staffFixture(NOW);t.after(f.close);await seedApproval(f.port,[]);const login=await f.login();const url='https://preview.invalid/guide/status';
  assert.equal((await workspaceRoute(new Request(url),staffEnv,f.deps))!.status,401);
- const response=(await workspaceRoute(new Request(url,{headers:{Cookie:login.cookie}}),staffEnv,f.deps))!;const html=await response.text();
+ const response=(await workspaceRoute(new Request(url+'?tab=limits',{headers:{Cookie:login.cookie}}),staffEnv,f.deps))!;const html=await response.text();
  assert.match(html,/Email delivery is disabled/);assert.match(html,/Pending means queued/);assert.match(html,/never create a replacement send key/);
  const mailForm=[...html.matchAll(/<form[^>]*>([\s\S]*?)<\/form>/g)].find(m=>m[1]!.includes('resume-mail'))![1]!;
  const fields=Object.fromEntries([...mailForm.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(m=>[m[1]!,m[2]!]));fields.action='resume-mail';

@@ -8,6 +8,7 @@ import { recoverPhoto, reserveMediaRead, savePhotoContent, stagedAsset, stagePho
 import { photoSlots, savedPhotos, sitePhotoId } from './site-photos.ts';
 import { sitePhotoEditor, sitePhotoList } from './site-photo-view.ts';
 import { escapeWorkspace as e, workspacePage } from './workspace-view.ts';
+import { workspaceNavigation } from './workspace-store.ts';
 import { cancelLateMedia, mediaDeadline } from './media-deadline.ts';
 
 export async function sitePhotoRoute(request: Request, env: RuntimeEnv, deps: AuthDependencies = {}): Promise<Response | null> {
@@ -43,8 +44,8 @@ export async function sitePhotoRoute(request: Request, env: RuntimeEnv, deps: Au
       return new Response(object.body, { headers });
     }
     if (!actor) return fail(404);
-    const page = (body: string, status = 200) => {
-      const response = workspacePage('Website photos', body, actor, env, '/guide/photos', status);
+    const page = async (body: string, status = 200) => {
+      const response = workspacePage('Website photos', body, actor, env, path, status, await workspaceNavigation(db, deps.now ?? Date.now()));
       // Styles and editor scripts are external to preserve the workspace CSP.
       return response.text().then(html => new Response(html.replace('</head>', '<link rel="stylesheet" href="/assets/site-photos.css"></head>'), { status, headers: response.headers }));
     };

@@ -91,7 +91,7 @@ test('customer capability crypto, protected controls, read-only requests and que
   const cooperRequest = new Request('https://preview.invalid/guide/requests/TRIP-SAMPLE/access', { method: 'POST', headers: { Cookie: cooper.cookie, Origin: 'https://preview.invalid', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf: cooper.csrf, action: 'reissue', scope: 'full-record', operation: crypto.randomUUID() }) });
   assert.equal((await workspaceRoute(cooperRequest, env, f.deps))!.status, 200);
   const removedKey = { ...env, CUSTOMER_ACCESS_SECRET: '' };
-  const controls = await workspaceRoute(staffRequest('/guide/requests/PAY-SAMPLE', cooper.cookie), removedKey, f.deps);
+  const controls = await workspaceRoute(staffRequest('/guide/requests/PAY-SAMPLE?tab=manage', cooper.cookie), removedKey, f.deps);
   const controlsBody = await controls!.text(); assert.match(controlsBody, /Revoke full-record access/); assert.ok(!controlsBody.includes('Reissue full-record link'));
   const revokeNoKey = new Request('https://preview.invalid/guide/requests/TRIP-SAMPLE/access', { method: 'POST', headers: { Cookie: cooper.cookie, Origin: 'https://preview.invalid', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf: cooper.csrf, action: 'revoke', scope: 'full-record', operation: crypto.randomUUID() }) });
   assert.equal((await workspaceRoute(revokeNoKey, removedKey, f.deps))!.status, 200);

@@ -7,7 +7,6 @@ import { workspaceRoute } from '../src/workspace-http.ts';
 import { bookingRoute } from '../src/booking-http.ts';
 import { STAFF_NOW, staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 import { bookingFixture, NOW } from './booking-fixture.ts';
-import { seedWorkspace } from './workspace-fixture.ts';
 import { decimalUsd, formatUsd } from '../src/domain/money.ts';
 import type { AtomicDatabase } from '../src/storage/repositories.ts';
 import worker from '../src/index.ts';
@@ -28,29 +27,16 @@ test('all eight decimal USD inputs parse exactly and reject malformed, negative,
   assert.equal(priceEdit(draftPrices(undefined, { electronics: '75', extraOne: '0', extraTwo: '0' })).prices.rates.base.electronics, 7500);
 });
 
-test('both verified roles edit protected prices; stale/invalid/write/read failures preserve drafts; direct unauthorized writes fail', async t => {
-  const f = await staffFixture(); t.after(f.close); await seedWorkspace(f.port, STAFF_NOW);
-  for (const subject of [staffEnv.GOOGLE_TYSON_SUBJECT!, staffEnv.GOOGLE_COOPER_SUBJECT!]) {
-    const session = await f.login(subject); const current = await currentPrices(f.port); const fields = { ...draftPrices(current.id), csrf: session.csrf };
-    const get = (await workspaceRoute(staffRequest('/guide/prices', session.cookie), staffEnv, f.deps))!;
-    assert.equal(get.status, 200); const html = await get.text(); for (const [key] of PRICE_FIELDS) assert.match(html, new RegExp(`name="${key}"`)); assert.doesNotMatch(html, /<script/);
-    assert.equal((await workspaceRoute(post(session.cookie, fields), staffEnv, f.deps))?.status, 303);
-    assert.equal((await workspaceRoute(post(session.cookie, fields), staffEnv, f.deps))?.status, 303);
-    const stale = (await workspaceRoute(post(session.cookie, { ...fields, operation: crypto.randomUUID(), bassHalf: '999.99' }), staffEnv, f.deps))!;
-    assert.equal(stale.status, 409); assert.match(await stale.text(), /Another administrator.*value="999.99"/s);
-    const invalid = (await workspaceRoute(post(session.cookie, { ...fields, electronics: '0.29' }), staffEnv, f.deps))!;
-    assert.equal(invalid.status, 400); assert.match(await invalid.text(), /value="0.29"/);
-    for (const headers of [{ Origin: 'https://hostile.invalid' }, { Origin: 'null' }, { Origin: 'null', 'Sec-Fetch-Site': 'cross-site' }]) assert.equal((await workspaceRoute(post(session.cookie, fields, headers), staffEnv, f.deps))?.status, 403);
-    assert.equal((await workspaceRoute(post(session.cookie, { ...fields, csrf: 'wrong' }), staffEnv, f.deps))?.status, 403);
-    assert.equal((await workspaceRoute(post('', fields), staffEnv, f.deps))?.status, 401);
-    assert.equal((await currentPrices(f.port)).id, `rates-${fields.operation}`);
+test('old Trip prices addresses lead signed-in administrators to Trips offered', async t => {
+  const f = await staffFixture(); t.after(f.close);
+  for (const subject of [staffEnv.GOOGLE_TYSON_SUBJECT!,staffEnv.GOOGLE_COOPER_SUBJECT!]) {
+    const session = await f.login(subject);
+    const response = (await workspaceRoute(staffRequest('/guide/prices',session.cookie),staffEnv,f.deps))!;
+    assert.equal(response.status,303);
+    assert.equal(response.headers.get('Location'),'/guide/trips');
+    assert.equal((await workspaceRoute(post(session.cookie,{...draftPrices(),csrf:session.csrf}),staffEnv,f.deps))?.status,409);
   }
-  const session = await f.login(); const fields = { ...draftPrices((await currentPrices(f.port)).id), csrf: session.csrf, bassHalf: '888.88' };
-  f.db.exec("CREATE TRIGGER fail_prices BEFORE INSERT ON audit_entries WHEN NEW.action = 'prices.update' BEGIN SELECT RAISE(ABORT,'synthetic late failure'); END");
-  const failed = (await workspaceRoute(post(session.cookie, fields), staffEnv, f.deps))!; assert.equal(failed.status, 503); assert.match(await failed.text(), /value="888.88"/);
-  const unavailable: AtomicDatabase = { ...f.port, prepare: sql => { if (sql.includes('LEFT JOIN price_versions')) throw new Error('fixture read outage'); return f.port.prepare(sql); } };
-  const readFailed = (await workspaceRoute(post(session.cookie, fields), staffEnv, { ...f.deps, db: unavailable }))!; assert.equal(readFailed.status, 503); assert.match(await readFailed.text(), /value="888.88"/);
-  assert.equal((await workspaceRoute(staffRequest('/guide/prices'), staffEnv, f.deps))?.status, 401);
+  assert.equal((await workspaceRoute(staffRequest('/guide/prices'),staffEnv,f.deps))?.status,401);
 });
 
 test('current pointer ignores timestamp order and orphan versions; public rates differ per service and outage hides all unverified rates', async t => {
@@ -89,6 +75,6 @@ test('Worker never reads D1 for assets or unknown paths; photo and price outages
   }
   assert.equal(reads,2); reads=0;
   const response = await worker.fetch(new Request('https://preview.invalid/book-a-trip'), env); assert.equal(response.status, 200);
-  const html = await response.text(); assert.equal(reads, 3); assert.match(html, /Current trip rates are unavailable/); assert.match(html, /Choose your trip/); assert.doesNotMatch(html, /\$300/);
-  const merch=await worker.fetch(new Request('https://preview.invalid/merch'),env);assert.equal(merch.status,200);assert.equal(reads,4);assert.match(await merch.text(),/MERCH COMING SOON/);
+  const html = await response.text(); assert.equal(reads, 2); assert.match(html, /Current trip rates are unavailable/); assert.match(html, /Trips offered/); assert.doesNotMatch(html, /\$300/);
+  const merch=await worker.fetch(new Request('https://preview.invalid/merch'),env);assert.equal(merch.status,200);assert.equal(reads,3);assert.match(await merch.text(),/MERCH COMING SOON/);
 });

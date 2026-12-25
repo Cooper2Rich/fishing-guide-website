@@ -83,14 +83,15 @@ export function validateBooking(fields: Fields, context: ServiceContext & { toda
   let equipment: BookingInput['equipment'] = 'not-applicable';
   let selection: ServiceSelection;
   if (kind === 'electronics') {
-    selection = Object.freeze({ kind: 'electronics', location: 'athens-area' });
+    const tripId = text(fields, 'tripId', inputs, errors, 40);
+    selection = Object.freeze({ kind: 'electronics', location: 'athens-area', ...(tripId ? { tripId } : {}) });
     // Appointment details are notes, with no mandatory lake/duration/party fields.
     for (const key of ['species', 'lake', 'duration', 'partySize', 'equipment']) {
       if (text(fields, key, inputs, errors, 100)) errors[key] = 'This fishing field does not apply to electronics.';
     }
   } else {
     if (kind !== 'fishing') errors.kind = 'Choose fishing or electronics.';
-    const species = text(fields, 'species', inputs, errors, 30) || 'bass';
+    const species = text(fields, 'species', inputs, errors, 40) || 'bass';
     inputs.species = species;
     const duration = text(fields, 'duration', inputs, errors, 30);
     const lake = text(fields, 'lake', inputs, errors, 100);
@@ -101,7 +102,7 @@ export function validateBooking(fields: Fields, context: ServiceContext & { toda
     equipment = gear === 'personal' ? 'personal' : 'provided';
     selection = Object.freeze({ kind: 'fishing', species, duration, lake, partySize: /^[1-3]$/.test(party) ? Number(party) : 0 }) as FishingSelection;
   }
-  Object.assign(errors, serviceErrors(selection, { date: preferredDate, today: context.today, seasonalWindows: context.seasonalWindows ?? [], requestOnly: context.requestOnly === true }));
+  Object.assign(errors, serviceErrors(selection, { ...context, date: preferredDate }));
   return result(inputs, errors, { contact: details, selection, preferredDate, equipment,
     equipmentNotes: equipment === 'personal' ? equipmentNotes : '', appointmentNotes });
 }

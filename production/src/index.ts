@@ -3,17 +3,15 @@ import { dailyBackup, recoveryPaused } from './backups.ts';
 import { previewConfig, PreviewUnavailableError } from './config.ts';
 import type { RuntimeEnv } from './env.ts';
 import { json, secureResponse } from './http.ts';
-import { publicRedirect, renderPublicPage, publicPricePaths, publicPaths } from './public-pages.ts';
+import { isCatalogPage, publicRedirect, renderCatalogPage, renderPublicPage, publicPaths } from './public-pages.ts';
 import { workspaceRoute } from './workspace-http.ts';
+import { tripOfferingRoute } from './trip-offering-http.ts';
 import { customerRoute } from './customer-http.ts';
 import { staffRoute } from './staff-http.ts';
 import { bookingRoute, isBookingFormPath } from './booking-http.ts';
 import { recommendationRoute, isRecommendationFormPath } from './recommendation-http.ts';
-import { currentReadiness, CLOSED_READINESS } from './readiness.ts';
-import type { Readiness } from './readiness.ts';
-import { currentPrices } from './prices.ts';
+import { readTripCatalog } from './trip-offerings.ts';
 import { atomicDatabaseForD1 } from './storage/repositories.ts';
-import type { PriceVersion } from './domain/quotes.ts';
 import { testimonialRoute } from './testimonial-http.ts';
 import { testimonials } from './testimonials.ts';
 import { testimonialGallery } from './testimonial-view.ts';
@@ -22,12 +20,13 @@ import { searchDiscovery } from './search-discovery.ts';
 import { sitePhotoRoute } from './site-photo-http.ts';
 import { applySitePhotos, savedPhotos } from './site-photos.ts';
 
-const routeHandlers = [sitePhotoRoute, merchandiseRoute, customerRoute, testimonialRoute, workspaceRoute, staffRoute, recommendationRoute, bookingRoute];
+const routeHandlers = [sitePhotoRoute, merchandiseRoute, customerRoute, testimonialRoute, tripOfferingRoute, workspaceRoute, staffRoute, recommendationRoute, bookingRoute];
 
 async function route(request: Request, env: RuntimeEnv): Promise<Response> {
   const config = previewConfig(env);
   const path = new URL(request.url).pathname;
-  const discovery = searchDiscovery(request, env.APP_ENV);
+  const catalogFor = () => env.DB ? readTripCatalog(atomicDatabaseForD1(env.DB)).catch(() => null) : Promise.resolve(null);
+  const discovery = searchDiscovery(request, env.APP_ENV, env.APP_ENV === 'live' && path === '/sitemap.xml' && env.DB ? await catalogFor() : undefined);
   if (discovery) return discovery;
   if(env.DB && !['/guide/login','/guide/logout','/guide/auth/google','/guide/backups','/api/health'].includes(path) && (request.method!=='GET' && request.method!=='HEAD' || path==='/guide' || path.startsWith('/guide/') || path.startsWith('/private/') || ['/request-received','/recommendation-received'].includes(path)) && await recoveryPaused(atomicDatabaseForD1(env.DB))) return json({error:'isolated_recovery',message:'Recovery is isolated. Booking and payment actions are paused. Call Tyson at (903) 286-3878.'},503);
   if (path === '/api/webhooks/resend') {
@@ -63,11 +62,11 @@ async function route(request: Request, env: RuntimeEnv): Promise<Response> {
         if (rows.length) return new Response(testimonialGallery(rows),{headers:{'Content-Type':'text/html; charset=utf-8'}});
       } catch { /* Readable empty collection and phone fallback remain available. */ }
     }
-    let prices: PriceVersion | null = null;
-    try { if (env.DB && publicPricePaths.includes(path)) prices = await currentPrices(atomicDatabaseForD1(env.DB)); } catch { /* Static information and phone fallback remain readable. */ }
-    let readiness: Readiness = { id: CLOSED_READINESS, entries: [] };
-    try { if (env.DB && publicPricePaths.includes(path)) readiness = await currentReadiness(atomicDatabaseForD1(env.DB)); } catch { /* Seasonal fails closed. */ }
-    const page = renderPublicPage(path, prices, readiness);
+    if (isCatalogPage(path)) {
+      const page = renderCatalogPage(path,await catalogFor());
+      return new Response(page.html,{ status:page.status, headers:{'Content-Type':'text/html; charset=utf-8'} });
+    }
+    const page = renderPublicPage(path,null);
     if (page) return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     const asset = await env.ASSETS.fetch(request);
     if (asset.status !== 404) return asset;
@@ -110,9 +109,9 @@ export default {
       } catch { /* Bundled originals remain readable during a storage outage. */ }
     }
     const secured = secureResponse(response, request, { googleSignIn: path === '/guide/login' && response.status === 200,
-      nativeForm: (isBookingFormPath(path) || isRecommendationFormPath(path) || path.startsWith('/guide/photos/'))
+      nativeForm: (isBookingFormPath(path) || isRecommendationFormPath(path) || path.startsWith('/guide/photos/') || path.startsWith('/guide/trips/'))
       && response.headers.get('Content-Type')?.startsWith('text/html') === true });
-    if (env.APP_ENV === 'live' && publicPaths.includes(path) && !isBookingFormPath(path) && !isRecommendationFormPath(path) && ['GET', 'HEAD'].includes(request.method) && secured.status === 200 && secured.headers.get('Content-Type')?.startsWith('text/html')) secured.headers.set('X-Robots-Tag', 'index, follow');
+    if (env.APP_ENV === 'live' && (publicPaths.includes(path) || path.startsWith('/book-a-trip/trips/')) && !isBookingFormPath(path) && !isRecommendationFormPath(path) && ['GET', 'HEAD'].includes(request.method) && secured.status === 200 && secured.headers.get('Content-Type')?.startsWith('text/html')) secured.headers.set('X-Robots-Tag', 'index, follow');
     if (env.APP_ENV === 'live' && ['/robots.txt', '/sitemap.xml'].includes(path) && ['GET', 'HEAD'].includes(request.method) && secured.status === 200) secured.headers.delete('X-Robots-Tag');
     return secured;
   },

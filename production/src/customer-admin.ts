@@ -2,7 +2,7 @@ import type { RuntimeEnv } from './env.ts';
 import type { AtomicDatabase } from './storage/repositories.ts';
 import type { StaffActor } from './staff-auth.ts';
 import { approvedAccess, customerSecret, issueCustomerLink, revokeCustomerLinks } from './customer-access.ts';
-import { escapeWorkspace as e, recordPath } from './workspace-view.ts';
+import { escapeWorkspace as e, recordPath, recordTabPath } from './workspace-view.ts';
 
 export async function customerAccessControls(db: AtomicDatabase, id: string, csrf: string, env: RuntimeEnv, now: number) {
   const access = await approvedAccess(db, id);
@@ -15,16 +15,17 @@ export async function customerAccessControls(db: AtomicDatabase, id: string, csr
   }).join('')}`;
 }
 export async function customerAdminAction(request: Request, db: AtomicDatabase, env: RuntimeEnv, actor: StaffActor, id: string, fields: Record<string, string>, now: number, page: (title: string, body: string, status?: number) => Response) {
-  if (request.method !== 'POST') return page('Private link controls', `<p>Use the controls on the <a href="${recordPath(id)}">trip record</a>.</p>`, 405);
+  const manage = recordTabPath(id,'manage');
+  if (request.method !== 'POST') return page('Private link controls', `<p>Use the controls on the <a href="${manage}">Manage tab</a>.</p>`, 405);
   if (!['full-record', 'payment-only'].includes(fields.scope ?? '') || !['reissue', 'revoke'].includes(fields.action ?? '')) return page('Private link unavailable', '<p>Review the trip record and try again.</p>', 400);
   const scope = fields.scope === 'full-record' ? 'full-record' : 'payment-only';
   try {
     if (fields.action === 'revoke') {
       await revokeCustomerLinks(db, id, scope, actor.id, now, fields.operation ?? '');
-      return page('Private access revoked', `<p>The ${scope} link and its sessions no longer grant access.</p><p><a href="${recordPath(id)}">Return to the trip record</a></p>`);
+      return page('Private access revoked', `<p>The ${scope} link and its sessions no longer grant access.</p><p><a href="${manage}">Return to Manage</a></p>`);
     }
     const path = await issueCustomerLink(db, customerSecret(env.CUSTOMER_ACCESS_SECRET), id, scope, fields.operation ?? '', now, actor.id);
     const link = new URL(path, request.url).href;
-    return page('Private link reissued', `<p>This ${scope} link replaces earlier access in the same scope. No email was sent. Share only with the intended customer.</p><p class="workspace-copy"><a href="${e(link)}" rel="noreferrer">${e(link)}</a></p><p>The booking deadline, price, trip state and checkout are unchanged.</p><p><a href="${recordPath(id)}">Return to the trip record</a></p>`);
-  } catch { return page('Private link unavailable', `<p>This trip or scope is not currently eligible, or access could not be verified. Review the approved record and original deadline. No checkout was created or renewed.</p><p><a href="${recordPath(id)}">Return to the trip record</a></p>`, 409); }
+    return page('Private link reissued', `<p>This ${scope} link replaces earlier access in the same scope. No email was sent. Share only with the intended customer.</p><p class="workspace-copy"><a href="${e(link)}" rel="noreferrer">${e(link)}</a></p><p>The booking deadline, price, trip state and checkout are unchanged.</p><p><a href="${manage}">Return to Manage</a></p>`);
+  } catch { return page('Private link unavailable', `<p>This trip or scope is not currently eligible, or access could not be verified. Review the approved record and original deadline. No checkout was created or renewed.</p><p><a href="${manage}">Return to Manage</a></p>`, 409); }
 }

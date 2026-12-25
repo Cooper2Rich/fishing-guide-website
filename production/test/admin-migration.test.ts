@@ -15,6 +15,7 @@ test('migration prefixes are unique and administrator setup follows 0021', () =>
   assert.equal(new Set(others.map(name => name.split('_')[0])).size, others.length);
   assert.ok(names.includes('0020_private_recovery.sql'));
   assert.ok(names.includes('0021_operational_circuits.sql'));
-  assert.equal(names.at(-1), intakeMigrationName);
+  assert.ok(names.indexOf('0021_operational_circuits.sql') < names.indexOf(migrationName));
+  assert.equal(names.indexOf(intakeMigrationName), names.indexOf(migrationName) + 1);
   assert.ok(!names.includes(oldName));
 });

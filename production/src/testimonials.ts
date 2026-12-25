@@ -7,9 +7,9 @@ import { hashToken } from './staff-auth.ts';
 import { cancelLateMedia,mediaDeadline } from './media-deadline.ts';
 
 export type MediaBucket = Pick<R2Bucket,'put' | 'get'>;
-export type Testimonial = ContentRow & { photo_alt: string; credit: string };
+export type Testimonial = ContentRow & { photo_alt: string; credit: string; removed?: boolean };
 export type Upload = { operation: string; actor_id: string; content_id: string; environment: string; asset_id: string; object_key: string; checksum: string; mime_type: string; bytes: number; width: number; height: number; state: 'reserved' | 'stored' | 'linked'; created_at: number; updated_at: number };
-export type TestimonialEdit = { operation: string; version: number; title: string; body: string; alt: string; credit: string; visibility: 'draft' | 'published' | 'unpublished'; permission: 0 | 1; demo: 0 | 1 };
+export type TestimonialEdit = { operation: string; version: number; title: string; body: string; alt: string; credit: string; visibility: 'draft' | 'published' | 'unpublished'; permission: 0 | 1; demo: 0 | 1; removed?: true };
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 export function testimonialId(id: string) { if (!uuid.test(id)) throw new RangeError('Invalid story reference.'); return id; }
 export function testimonialEdit(fields: Record<string,string>, environment: string): TestimonialEdit {
@@ -25,14 +25,16 @@ export function testimonialEdit(fields: Record<string,string>, environment: stri
   if (environment === 'live' && fields.demo === '1') throw new RangeError('Demo placeholders cannot be published in production.');
   return { operation: fields.operation!, version: Number(version), title: text('title',80), body: text('body',500), alt: text('alt',160), credit: text('credit',200), visibility: visibility as TestimonialEdit['visibility'], permission: fields.permission === '1' ? 1 : 0, demo: fields.demo === '1' ? 1 : 0 };
 }
-function story(row: ContentRow): Testimonial { const settings = JSON.parse(row.settings_json) as { alt?: string; credit?: string }; return { ...row, photo_alt: settings.alt ?? 'Photograph accompanying this trip story', credit: settings.credit ?? '' }; }
+function story(row: ContentRow): Testimonial { const settings = JSON.parse(row.settings_json) as { alt?: string; credit?: string; removed?: boolean }; return { ...row, photo_alt: settings.alt ?? '', credit: settings.credit ?? '', removed: settings.removed === true }; }
 export async function testimonial(db: PreparedDatabase, id: string, environment: string, kind: 'testimonial' | 'page' = 'testimonial'): Promise<Testimonial | null> {
   const row = await db.prepare('SELECT * FROM content WHERE id=? AND kind=? AND environment=?').bind(testimonialId(id),kind,environment).first<ContentRow>();
   return row ? story(row) : null;
 }
-export async function testimonials(db: PreparedDatabase, environment: string, published = false, before = Number.MAX_SAFE_INTEGER, beforeId = '~'): Promise<Testimonial[]> {
+export async function testimonials(db: PreparedDatabase, environment: string, published = false, before = Number.MAX_SAFE_INTEGER, beforeId = '~', tab?: 'published' | 'unpublished'): Promise<Testimonial[]> {
   return (await db.prepare(`SELECT * FROM content WHERE environment=? AND kind='testimonial'
+    AND COALESCE(json_extract(settings_json,'$.removed'),0)=0
     ${published ? "AND visibility='published' AND permission_to_publish=1 AND is_demo=0 AND asset_id IS NOT NULL" : ''}
+    ${tab === 'published' ? "AND visibility='published'" : tab === 'unpublished' ? "AND visibility<>'published'" : ''}
     AND (created_at < ? OR created_at = ? AND id < ?) ORDER BY created_at DESC,id DESC LIMIT 50`).bind(environment,before,before,beforeId).all<ContentRow>()).results.map(story);
 }
 export const CONTENT_COSTS: ReservationCost[] = [{ budgetId:'intake-requests',units:2 },{ budgetId:'intake-reads',units:250 },{ budgetId:'intake-writes',units:100 },{ budgetId:'intake-storage',units:40000 },{ budgetId:'intake-cpu',units:100 }];
@@ -51,8 +53,10 @@ function finishUploadStatements(db: AtomicDatabase, operation: string, bytes: nu
 /** Reserve before the external write. Unknown puts retain the key, bytes and
  * operation reservation forever until reviewed recovery, never automatic expiry.
  * A request can dispatch only once; retries reuse its stored result. */
-export async function stagePhoto(db: AtomicDatabase, bucket: MediaBucket, actor: string, id: string, environment: string, operation: string, photo: Photo, now: number, deadline = 10_000, collection: 'testimonials' | 'site-photos' = 'testimonials'): Promise<string> {
-  testimonialId(id); testimonialId(operation);
+export async function stagePhoto(db: AtomicDatabase, bucket: MediaBucket, actor: string, id: string, environment: string, operation: string, photo: Photo, now: number, deadline = 10_000, collection: 'testimonials' | 'site-photos' | 'trip-photos' = 'testimonials'): Promise<string> {
+  if (collection !== 'trip-photos') testimonialId(id);
+  else if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(id)) throw new RangeError('Invalid trip reference.');
+  testimonialId(operation);
   const prior = await uploadReceipt(db,operation);
   if (prior) {
     if (prior.actor_id !== actor || prior.content_id !== id || prior.environment !== environment || prior.checksum !== photo.checksum) throw new RangeError('This upload operation belongs to different photo details. Review before starting a new edit.');
@@ -115,11 +119,11 @@ export async function saveTestimonial(db: AtomicDatabase, actor: string, id: str
 }
 export async function savePhotoContent(db: AtomicDatabase, actor: string, id: string, environment: string, edit: TestimonialEdit, assetId: string, now: number, kind: 'testimonial' | 'page'): Promise<'saved' | 'stale' | 'conflict'> {
   testimonialId(id); testimonialId(assetId);
-  const action = kind === 'page' ? 'site-photo.save' : 'testimonial.save';
+  const action = kind === 'page' ? 'site-photo.save' : edit.removed ? 'testimonial.remove' : 'testimonial.save';
   const key = `${kind === 'page' ? 'site-photo' : 'testimonial'}:${edit.operation}`; const fingerprint = await hashToken(JSON.stringify(kind === 'page' ? {actor,id,environment,edit,assetId,kind} : {actor,id,environment,edit,assetId}));
   const accepted = () => db.prepare('SELECT actor_id,detail_json FROM audit_entries WHERE operation_key=?').bind(key).first<{ actor_id:string; detail_json:string }>();
   const prior = await accepted(); if (prior) return prior.actor_id === actor && JSON.parse(prior.detail_json).fingerprint === fingerprint ? 'saved' : 'conflict';
-  const settings = JSON.stringify({ alt:edit.alt,credit:edit.credit,operation:edit.operation }); const capacity = new Capacity(db);
+  const settings = JSON.stringify({ alt:edit.alt,credit:edit.credit,operation:edit.operation,removed:edit.removed }); const capacity = new Capacity(db);
   const eligible = `EXISTS(SELECT 1 FROM administrators WHERE id=? AND enabled=1 AND role IN ('tyson','cooper')) AND EXISTS(SELECT 1 FROM assets a WHERE a.id=? AND a.environment=? AND (EXISTS(SELECT 1 FROM testimonial_revisions r JOIN content c ON c.id=r.content_id WHERE c.id=? AND c.environment=? AND r.asset_id=a.id) OR EXISTS(SELECT 1 FROM testimonial_uploads u WHERE u.asset_id=a.id AND u.actor_id=? AND u.content_id=? AND u.environment=? AND u.state IN ('stored','linked'))))`;
   const eligibility = [actor,assetId,environment,id,environment,actor,id,environment];
   await db.batch([
@@ -129,7 +133,7 @@ export async function savePhotoContent(db: AtomicDatabase, actor: string, id: st
       AND NOT EXISTS(SELECT 1 FROM content WHERE id=?) AND NOT EXISTS(SELECT 1 FROM audit_entries WHERE operation_key=?)`)
       .bind(id,kind,environment,edit.title,edit.body,settings,assetId,edit.visibility,edit.permission,edit.demo,actor,now,now,edit.version,...eligibility,id,key),
     db.prepare(`UPDATE content SET title=?,body=?,settings_json=?,asset_id=?,visibility=?,permission_to_publish=?,is_demo=?,updated_by=?,updated_at=?,version=version+1
-      WHERE id=? AND environment=? AND kind=? AND version=? AND ${eligible} AND NOT EXISTS(SELECT 1 FROM audit_entries WHERE operation_key=?)`)
+      WHERE id=? AND environment=? AND kind=? AND version=? AND COALESCE(json_extract(settings_json,'$.removed'),0)=0 AND ${eligible} AND NOT EXISTS(SELECT 1 FROM audit_entries WHERE operation_key=?)`)
       .bind(edit.title,edit.body,settings,assetId,edit.visibility,edit.permission,edit.demo,actor,now,id,environment,kind,edit.version,...eligibility,key),
     db.prepare(`INSERT INTO audit_entries(id,actor_id,actor_kind,action,operation_key,detail_json,created_at)
       SELECT ?,?,'administrator',?,?,?,? WHERE EXISTS(SELECT 1 FROM content WHERE id=? AND version=? AND updated_by=? AND updated_at=? AND asset_id=? AND json_extract(settings_json,'$.operation')=?)

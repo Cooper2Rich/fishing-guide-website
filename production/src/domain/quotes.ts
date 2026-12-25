@@ -1,5 +1,6 @@
-import { isCalendarDate, serviceErrors } from './services.ts';
+import { isCalendarDate, selectedTrip, serviceErrors } from './services.ts';
 import type { ServiceContext, ServiceSelection } from './services.ts';
+import type { TripSeason } from './trip-offerings.ts';
 
 export const DEPOSIT_CENTS = 7500;
 export type RateKey = 'bassHalf' | 'bassFull' | 'crappieHalf' | 'crappieFull' | 'hybridsHalf' | 'electronics';
@@ -48,8 +49,9 @@ export const INITIAL_PRICES = createPriceVersion('initial-2026-10-18', {
 
 export type QuoteBreakdown = Readonly<{
   currency: 'USD'; priceVersion: PriceVersion; selection: ServiceSelection;
-  baseRateKey: RateKey; baseCents: number; additionalAnglers: number;
+  baseRateKey: RateKey | 'halfDay' | 'fullDay' | 'appointment'; baseCents: number; additionalAnglers: number;
   surchargeCents: number; totalCents: number; depositCents: 7500; balanceCents: number;
+  tripOffering?: { id: string; version: number; catalogVersion: number; seasonMode: string; season: TripSeason | null; thirdAnglerCents: number };
 }>;
 export type RequestQuote = Readonly<{ stage: 'request'; requestId: string; revision: number; preferredDate: string; breakdown: QuoteBreakdown }>;
 export type ApprovalQuote = Readonly<{
@@ -61,6 +63,26 @@ export function calculateQuote(selection: ServiceSelection, prices: PriceVersion
   if (Object.keys(serviceErrors(selection, context)).length) throw new RangeError('Choose an eligible, ready service before quoting.');
   if (prices.currency !== 'USD') throw new RangeError('Only USD rates are supported.');
   const priceVersion = createPriceVersion(prices.id, prices.rates);
+  if (context.catalog) {
+    const trip = selectedTrip(selection, context.catalog);
+    if (!trip) throw new RangeError('This trip is no longer offered.');
+    const key = selection.kind === 'electronics' ? 'appointment' : selection.duration === 'half-day' ? 'halfDay' : 'fullDay';
+    const baseCents = trip[key];
+    if (baseCents === null) throw new RangeError('Choose a currently offered trip length.');
+    const additionalAnglers = selection.kind === 'fishing' ? Math.max(0,selection.partySize-2) : 0;
+    const surchargeCents = additionalAnglers * context.catalog.thirdAnglerCents;
+    const totalCents = baseCents + surchargeCents;
+    cents(totalCents, DEPOSIT_CENTS);
+    const season = selection.kind === 'fishing' && trip.seasonMode === 'seasonal'
+      ? trip.seasons.find(window => window.lake === selection.lake && window.open && context.date
+          && window.startsOn <= context.date && context.date <= window.endsOn) ?? null : null;
+    const named: ServiceSelection = selection.kind === 'fishing'
+      ? { ...selection, tripName: trip.name, ...(selection.lake === 'discussion' ? {} : { lakeName: trip.lakes.find(lake => lake.id === selection.lake)!.name }) }
+      : { ...selection, tripId: trip.id, tripName: trip.name, meetingArea: trip.meetingArea };
+    return immutable({ currency: 'USD', priceVersion, selection: named, baseRateKey: key, baseCents, additionalAnglers, surchargeCents, totalCents,
+      depositCents: DEPOSIT_CENTS, balanceCents: totalCents - DEPOSIT_CENTS,
+      tripOffering: { id: trip.id, version: trip.version, catalogVersion: context.catalog.version, seasonMode: trip.seasonMode, season, thirdAnglerCents: context.catalog.thirdAnglerCents } });
+  }
   let key: RateKey = 'electronics';
   let additionalAnglers = 0;
   if (selection.kind === 'fishing') {

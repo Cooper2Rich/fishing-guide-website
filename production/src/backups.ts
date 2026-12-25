@@ -9,7 +9,7 @@ export const MAX_BACKUP_BYTES = 262144;
 export const MAX_TABLE_ROWS = 200;
 // A small, explicit bounded export. Oversize is an exception, never truncation.
 // Metadata tables would recursively embed older exports and are not business data.
-const excluded = new Set(['backup_manifests','backup_asset_references','backup_alerts','recovery_control','sqlite_sequence','d1_migrations','_cf_KV','fixture_migrations']);
+const excluded = new Set(['backup_manifests','backup_asset_references','backup_alerts','recovery_control','workspace_follow_up','sqlite_sequence','d1_migrations','_cf_KV','fixture_migrations']);
 export type Snapshot = { version:20; id:string; createdAt:number; tables:Record<string,Record<string,SqlValue>[]> };
 const identifier = (s:string) => { if(!/^[a-z][a-z_]*$/.test(s))throw new Error('Unsupported schema.');return '"'+s+'"'; };
 export async function recoveryPaused(db:AtomicDatabase):Promise<boolean> {

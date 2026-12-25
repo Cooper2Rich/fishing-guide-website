@@ -92,3 +92,11 @@ deployed Worker CPU proof. Aggregate free-plan CPU/request/D1/R2 profiling remai
 the US-025 launch gate. Real Cloudflare private-bucket configuration, owner assets,
 permissions and live setup remain US-028/029 gates. No live provider call, public
 publication, deployment, provider billing cap or overall free-plan fit is claimed.
+
+## Publishing and removal
+
+Open Testimonials in the guide workspace. Published lists stories visible in the gallery. Not published lists drafts and unpublished stories. Both administrators can edit a story, publish it, or unpublish it from either list or the editor. Publishing requires a title, story, business-supplied photo, photo description, credit, and permission. If a requirement is missing, the editor shows what to finish.
+
+Choose Remove to review and confirm removal. Unpublish keeps a story available for editing later. Removing a story takes it out of both lists and the gallery. Unpublishing or removing it closes its public photo address. The stored photo, revisions, and audit history are retained.
+
+Replacing the photograph in a published story updates the gallery after save. Upload recovery appears only for uploads that need review. Use the original operation to check and reuse a stored photo. Testimonial photos come from the business.

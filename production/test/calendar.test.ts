@@ -63,6 +63,22 @@ test('both admins use protected native range/detail/block forms; direct confirma
   assert.equal(JSON.stringify(f.db.prepare('SELECT * FROM inquiries').all()), snapshot);
 });
 
+test('month grid shows each covered Chicago day across midnight and a month boundary', async t => {
+  const f = await staffFixture(); t.after(f.close);
+  const session = await f.login();
+  const fields = blockFields({ csrf:session.csrf,label:'Across the month',start:'2026-10-31T23:30',end:'2026-11-02T00:00' });
+  const response = (await workspaceRoute(post(session.cookie,fields),staffEnv,f.deps))!;
+  assert.equal(response.status,303);
+  const details = response.headers.get('Location')!;
+  for (const [month,day] of [['2026-10','2026-10-31'],['2026-11','2026-11-01']] as const) {
+    const request = (await workspaceRoute(staffRequest('/guide/calendar?month='+month,session.cookie),staffEnv,f.deps))!;
+    const markup = await request.text();
+    const cell = markup.match(new RegExp(`<td data-date="${day}"[^>]*>([\\s\\S]*?)</td>`))?.[1];
+    assert.ok(cell?.includes(details),`${day} should link to the interval`);
+    if (month === '2026-11') assert.doesNotMatch(markup.match(/<td data-date="2026-11-02"[^>]*>([\s\S]*?)<\/td>/)?.[1] ?? '',/Across the month/);
+  }
+});
+
 test('failed calendar mutation and post-write reread failure preserve submitted values and never claim success', async t => {
   const f = await staffFixture(); t.after(f.close); const session = await f.login(); let failed = false;
   const db = { prepare: (sql: string) => { if (failed && sql.includes('FROM calendar_allocations a')) throw new Error('read outage'); return f.port.prepare(sql); }, batch: () => { failed = true; return Promise.reject(new Error('write outage')); } };
@@ -73,5 +89,5 @@ test('failed calendar mutation and post-write reread failure preserve submitted 
   assert.equal(await saveBlock(f.port, operation.operation, 'owner-fixture', operation, STAFF_NOW), 'saved');
   const long = await import('../src/calendar-store.ts').then(module => module.calendarRecord(f.port, operation.operation)); assert.ok(long);
   const htmlLong = calendarDetail({ ...long, end_at: long.start_at + 100 * 86400000 }, session.csrf, STAFF_NOW);
-  assert.match(htmlLong, /from=2026-11-01&amp;to=2026-11-02/);
+  assert.match(htmlLong, /month=2026-11/);
 });

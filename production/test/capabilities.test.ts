@@ -7,6 +7,7 @@ import { staffFixture, staffEnv, staffRequest } from './staff-fixture.ts';
 import { signIn, requireAdmin, LOGIN_COOKIE } from '../src/staff-auth.ts';
 import { workspaceRoute } from '../src/workspace-http.ts';
 import { staffRoute } from '../src/staff-http.ts';
+import { seedWorkspace } from './workspace-fixture.ts';
 
 const base: RuntimeEnv = { APP_ENV:'preview', PROVIDER_MODE:'disabled',
   ASSETS:{fetch:async()=>new Response(null,{status:404})} };
@@ -34,7 +35,7 @@ test('disabled HTTP webhooks and payment requests have zero outbound calls',asyn
 });
 
 test('administrator sign-in works in live environment independently of disabled providers',async t=>{
-  const f=await staffFixture();t.after(f.close);const signed=await f.login();
+  const f=await staffFixture();t.after(f.close);await seedWorkspace(f.port,f.deps.now);const signed=await f.login();
   const env={...base,...staffEnv,APP_ENV:'live'};
   assert.equal((await staffRoute(staffRequest('/guide/login'),env,f.deps))?.status,200);
   const {loginChallenge}=await import('../src/staff-auth.ts');
@@ -43,7 +44,7 @@ test('administrator sign-in works in live environment independently of disabled 
   const result=await signIn(staffRequest('/guide/auth/google',`${LOGIN_COOKIE}=${challenge.cookie}`,'POST'),env,{...challenge,credential},f.deps);
   assert.ok(result.token);assert.equal((await requireAdmin(staffRequest('/guide',signed.cookie),env,'',f.deps)).role,'tyson');
   for(const action of ['approve','checkout','changes/resolve/progress']){
-    const request=new Request(`https://preview.invalid/guide/requests/synthetic/${action}`,{method:'POST',headers:{
+    const request=new Request(`https://preview.invalid/guide/requests/TRIP-SAMPLE/${action}`,{method:'POST',headers:{
       Cookie:signed.cookie,Origin:'https://preview.invalid','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf:signed.csrf})});
     assert.equal((await workspaceRoute(request,env,f.deps))?.status,503);
   }

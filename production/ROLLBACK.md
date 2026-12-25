@@ -126,3 +126,9 @@ later activity. See also [reviewed deletion/export](README.md#selected-exports-a
 and [Stripe original-operation reconciliation](README.md#stripe-server-boundary-us-013).
 An isolated restore is neither an in-place rollback nor permission to attach old
 state to live traffic. US-026 private source preservation and selected isolated staging are authorized; see [migration boundaries](MIGRATION.md). Acceptance review remains separate from production promotion and launch.
+
+## Reversing the trip workspace release
+
+Preserve the current D1 database and R2 objects. The catalog migrations are additive and keep old requests, approvals, and quotes intact. A Worker from before the trip catalog still reads the fixed list and legacy price and season pointers. Before switching to such a version, compare its public offerings with the current catalog. If any trip, price, lake, season, or photo differs, keep intake paused and use a catalog-aware build until the owner reviews the discrepancy.
+
+In isolated verification, restore a current snapshot and confirm current and removed trip versions and their photo references, the shared third-angler price, and historical quotes. Rehearse the Worker-only reversal with the isolated data. Follow the separate recovery procedure for a snapshot restore, including later deletion and financial events.

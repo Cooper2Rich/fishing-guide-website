@@ -6,6 +6,7 @@ import { features,feature,merchId,saveFeature,refreshFeature } from './merchandi
 import { squarePolicy } from './square.ts';
 import { merchPage,merchEditor } from './merchandise-view.ts';
 import { workspacePage } from './workspace-view.ts';
+import { workspaceNavigation } from './workspace-store.ts';
 
 export async function merchandiseRoute(request:Request,env:RuntimeEnv,deps:AuthDependencies={},policyOverride?:ReturnType<typeof squarePolicy>):Promise<Response|null> {
   const url=new URL(request.url);const path=url.pathname;if(path!=='/merch'&&path!=='/guide/featured'&&!path.startsWith('/guide/featured/'))return null;
@@ -25,7 +26,7 @@ export async function merchandiseRoute(request:Request,env:RuntimeEnv,deps:AuthD
       const removed=url.searchParams.get('removed')==='1';const one=selected?await feature(db,selected[1]!):null;
       const rows=selected?(one?[one]:[]):await features(db,removed,before?Number(before):undefined,cursor??undefined);
       const active=(await db.prepare('SELECT count(*) n FROM merch_features WHERE featured=1').first<{n:number}>())!.n;
-      return workspacePage('Featured merchandise',merchEditor(rows,actor.csrf,policy,fields,message,active,removed,selected?.[1]??''),actor,env,path,status);
+      return workspacePage('Featured merchandise',merchEditor(rows,actor.csrf,policy,fields,message,active,removed,selected?.[1]??''),actor,env,path,status,await workspaceNavigation(db,now));
     };
     if(['GET','HEAD'].includes(request.method))return page();
     if(request.method!=='POST')return new Response('Use the reference forms.',{status:405});

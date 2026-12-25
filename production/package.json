@@ -9,8 +9,9 @@
   },
   "scripts": {
     "dev": "node scripts/wrangler.ts dev",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.browser.json --noEmit && tsc -p tsconfig.tools.json",
-    "build:browser": "tsc -p tsconfig.browser.json",
+    "typecheck": "npm run typecheck:server && tsc -p tsconfig.browser.json --noEmit",
+    "typecheck:server": "tsc --noEmit && tsc -p tsconfig.tools.json",
+    "build:browser": "node scripts/build-assets.ts && tsc -p tsconfig.browser.json",
     "pretest": "npm run build:browser",
     "lint": "eslint --flag unstable_native_nodejs_ts_config . --max-warnings 0",
     "test": "node --test test/*.test.ts",
@@ -18,7 +19,7 @@
     "db:migrate": "node scripts/wrangler.ts db-migrate",
     "db:status": "node scripts/wrangler.ts db-status",
     "intake:local": "node scripts/local-intake.ts",
-    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "check": "npm run typecheck:server && npm run lint && npm run build && npm test --ignore-scripts",
     "public-review:build": "node scripts/public-review.ts build",
     "public-review:dev": "node scripts/public-review.ts dev",
     "public-review:prepare": "node scripts/public-review.ts prepare"

@@ -2,7 +2,8 @@
 
 The public site, guide workspace, and local tools use TypeScript. Cloudflare
 Workers serves the site, D1 stores records, and R2 holds private media. The
-browser build emits JavaScript under `public/assets/`.
+browser build combines JavaScript from `browser/`, CSS from `styles/`, and
+static files from `public/` in `dist/worker-assets/`.
 
 ## Develop and verify
 

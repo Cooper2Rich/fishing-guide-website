@@ -55,7 +55,7 @@ test('only exact approved assets are dispatched with clean requests and remain s
       assert.equal(incoming.headers.get('Cookie'), null);
       return new Response('approved asset', { headers: { 'Content-Type': 'text/plain' } });
     } } };
-    assert.ok(readFileSync(new NodeURL(`../public${path}`, import.meta.url)).length > 0);
+    assert.ok(readFileSync(new NodeURL(`../dist/worker-assets${path}`, import.meta.url)).length > 0);
     const response = await worker.fetch(request(`${path}?demo=1`), binding);
     assert.equal(calls, 1);
     assert.equal(await response.text(), 'approved asset');

@@ -22,7 +22,7 @@ test('Google callback enters the workspace after the real authentication and wor
   let callback: ((value: { credential: string }) => Promise<void>) | undefined;
   const navigations: string[] = []; const chain: string[] = [];
   let resultOverride: Response | undefined;
-  runInNewContext(readFileSync(new NodeURL('../public/assets/staff-auth.js', import.meta.url), 'utf8'), {
+  runInNewContext(readFileSync(new NodeURL('../dist/worker-assets/assets/staff-auth.js', import.meta.url), 'utf8'), {
     document: {
       getElementById: (id: string) => id === 'staff-sign-in' ? target : status,
       createElement: () => loader,

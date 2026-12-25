@@ -1,4 +1,4 @@
-/* The client-supplied logo is displayed intact, with its own black background. */
+export const brandStyles = String.raw`/* The client-supplied logo is displayed intact, with its own black background. */
 :root {
   --brand-lime: #c8ff00;
   --brand-night: #000;
@@ -245,3 +245,4 @@
   .hero-services a:last-child { border-bottom: 0; }
   .hero-services span { margin-top: 0; text-align: right; }
 }
+`;

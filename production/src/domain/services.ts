@@ -1,4 +1,5 @@
 import type { TripCatalog, TripOffering } from './trip-offerings.ts';
+import { openTripSeasons } from './trip-offerings.ts';
 
 /** Historic P-007 matrix. Durations are package labels, never inferred hours. */
 export type Species = 'bass' | 'crappie' | 'white-bass-hybrids';
@@ -27,9 +28,9 @@ function catalogErrors(selection: ServiceSelection, context: ServiceContext, tri
   if (!(selection.duration === 'half-day' && trip.halfDay !== null || selection.duration === 'full-day' && trip.fullDay !== null)) errors.duration = 'Choose a length offered for this trip.';
   if (![1, 2, 3].includes(selection.partySize)) errors.partySize = 'Choose 1 to 3 anglers.';
   if (selection.lake !== 'discussion' && !trip.lakes.some(lake => lake.id === selection.lake)) errors.lake = 'This trip is not offered on this lake. Choose one of its lakes or Discussion / no preference.';
-  if (!context.requestOnly && trip.seasonMode !== 'year-round' && !trip.seasons.some(window =>
-    trip.seasonMode === 'seasonal' && window.open && (selection.lake === 'discussion' || selection.lake === window.lake)
-    && trip.lakes.some(lake => lake.id === window.lake) && Boolean(window.approach.trim() && window.equipment.trim())
+  if (!context.requestOnly && trip.seasonMode !== 'year-round' && !openTripSeasons(trip).some(window =>
+    trip.seasonMode === 'seasonal' && (selection.lake === 'discussion' || selection.lake === window.lake)
+    && Boolean(window.approach.trim() && window.equipment.trim())
     && isCalendarDate(window.startsOn) && isCalendarDate(window.endsOn) && Boolean(context.date)
     && window.startsOn <= context.date! && context.date! <= window.endsOn
     && (!context.today || context.today <= window.endsOn))) {

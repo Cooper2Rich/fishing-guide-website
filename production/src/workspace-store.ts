@@ -1,6 +1,8 @@
 import type { AtomicDatabase, Cursor, Page, PreparedDatabase, SqlValue } from './storage/repositories.ts';
-import type { AuditRow, InquiryRow } from './storage/records.ts';
+import type { AuditRow, BudgetRow, InquiryRow } from './storage/records.ts';
 import { hashToken } from './staff-auth.ts';
+import { capacityStatus } from './storage/capacity.ts';
+import { INTAKE_COSTS } from './booking-store.ts';
 
 export const WORKSPACE_PAGE_SIZE = 25;
 const followUp = "(business_state = 'requested' AND trim(follow_up) = '')";
@@ -9,7 +11,7 @@ export type WorkspaceNavigation = { customers: CustomerLink[]; total: number; mo
 
 export async function workspaceNavigation(db: PreparedDatabase, now: number): Promise<WorkspaceNavigation | null> {
   try {
-    const [count, customers] = await Promise.all([
+    const [count, customers, usage] = await Promise.all([
       db.prepare(`SELECT total, (
           NOT EXISTS(SELECT 1 FROM backup_manifests WHERE state='complete' AND created_at>=?)
           OR (SELECT state FROM backup_manifests ORDER BY created_at DESC LIMIT 1) IN ('failed','pending')
@@ -18,17 +20,19 @@ export async function workspaceNavigation(db: PreparedDatabase, now: number): Pr
           OR EXISTS(SELECT 1 FROM checkout_lifecycles WHERE exception_code IS NOT NULL)
           OR EXISTS(SELECT 1 FROM approval_preparations WHERE state IN ('preparing','abandoning'))
           OR EXISTS(SELECT 1 FROM stripe_operations WHERE state IN ('failed','unknown','reconcile'))
-          OR NOT EXISTS(SELECT 1 FROM usage_budgets)
           OR EXISTS(SELECT 1 FROM operational_circuits WHERE paused=1)
-          OR EXISTS(SELECT 1 FROM usage_budgets WHERE state<>'fresh' OR measured_at>? OR measured_at<? OR fresh_until_at<?
-            OR window_start_at>? OR window_end_at<=? OR used+reserved+backup_headroom>=limit_units*.75)
         ) AS attention FROM workspace_follow_up WHERE singleton = 1`)
-        .bind(now-26*3600000,now,now-300000,now,now,now).first<{ total: number; attention: number }>(),
+        .bind(now-26*3600000).first<{ total: number; attention: number }>(),
       db.prepare(`SELECT id, name, reference, ${followUp} AS needs_follow_up FROM inquiries
         WHERE archived = 0 AND NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=inquiries.id)
         ORDER BY ${followUp} DESC, created_at DESC, id DESC LIMIT 26`).all<CustomerLink>(),
+      db.prepare('SELECT * FROM usage_budgets ORDER BY id LIMIT 101').all<BudgetRow>(),
     ]);
-    return count ? { customers: customers.results.slice(0, WORKSPACE_PAGE_SIZE), total: count.total, more: customers.results.length > WORKSPACE_PAGE_SIZE, recordsAttention: Boolean(count.attention) } : null;
+    const budgetIds = new Set(usage.results.map(row => row.id));
+    const capacityAttention = usage.results.length > 100 || usage.results.some(row => capacityStatus(row,now).level !== 'ready') ||
+      INTAKE_COSTS.some(cost => !budgetIds.has(cost.budgetId));
+    return count ? { customers: customers.results.slice(0, WORKSPACE_PAGE_SIZE), total: count.total,
+      more: customers.results.length > WORKSPACE_PAGE_SIZE, recordsAttention: Boolean(count.attention) || capacityAttention } : null;
   } catch { return null; }
 }
 
@@ -66,6 +70,8 @@ export async function workspaceList(db: PreparedDatabase, filter: WorkspaceFilte
   return { records, next: sorted.length > WORKSPACE_PAGE_SIZE && last ? { createdAt: last.created_at, id: last.id } : null };
 }
 export const workspaceRecord = (db: PreparedDatabase, id: string) => db.prepare('SELECT * FROM inquiries WHERE id = ?').bind(id).first<InquiryRow>();
+export const exportableWorkspaceRecord = (db: PreparedDatabase, id: string) =>
+  db.prepare('SELECT * FROM inquiries WHERE id=? AND NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE inquiry_id=inquiries.id)').bind(id).first<InquiryRow>();
 export type WorkspaceEdit = { action: 'archive' | 'unarchive' | 'follow-up'; value: string; version: number; operation: string };
 export function workspaceEdit(fields: Record<string, string>): WorkspaceEdit {
   if (Object.keys(fields).some(key => !['csrf', 'action', 'value', 'version', 'operation'].includes(key))

@@ -2,7 +2,7 @@ import type { AtomicDatabase } from './storage/repositories.ts';
 import type { StaffActor } from './staff-auth.ts';
 import { StaffAuthError } from './staff-auth.ts';
 import { escapeWorkspace as e, recordPath, workspaceTabs } from './workspace-view.ts';
-import { workspaceFilter, workspaceList, workspaceRecord } from './workspace-store.ts';
+import { exportableWorkspaceRecord, workspaceFilter, workspaceList, workspaceRecord } from './workspace-store.ts';
 import { deleteEdit, deleteReviewedRecord, deletionBlock, deletionJob, reviewDeletion } from './record-privacy.ts';
 import { reviewedExport, selectedExport } from './record-export.ts';
 const pendingForm=(id:string,csrf:string,operation:string,version:number,stage:number)=>`<p role="status">Deletion is pending (cleanup stage ${stage+1} of 30). This record is quarantined: customer access, edits and new dispatch are disabled. Personal rows remain until all cleanup passes finish.</p><form method="post" action="${recordPath(id)}/delete"><input type="hidden" name="csrf" value="${e(csrf)}"><input type="hidden" name="operation" value="${e(operation)}"><input type="hidden" name="version" value="${version}"><input type="hidden" name="stage" value="confirm"><input type="hidden" name="confirm" value="delete"><button class="button button-primary">Continue confirmed deletion</button></form><p>Each continuation requires the original administrator to have signed in within 10 minutes. Leave and return to this screen to continue safely.</p>`;
@@ -18,18 +18,20 @@ async function exportForm(db: AtomicDatabase, url: URL, csrf: string, selected: 
   const page = await workspaceList(db, filter);
   const records = new Map(page.records.map(row => [row.id, row]));
   for (const id of selected.slice(0, 10)) {
-    if (records.has(id)) continue;
-    const row = await workspaceRecord(db, id);
+    if (records.has(id) || !/^[a-zA-Z0-9_-]{1,100}$/.test(id)) continue;
+    const row = await exportableWorkspaceRecord(db, id);
     if (row) records.set(id, row);
   }
   const next = new URLSearchParams({ q: filter.search });
   if (page.next) { next.set('before', String(page.next.createdAt)); next.set('id', page.next.id); }
   return `${error ? `<p role="alert">${e(error)}</p>` : ''}<h2>Select records to export</h2>
     <p>Select up to 10 records and review the scope before downloading. Each download includes all selected quote, payment and audit rows, up to 1,000 rows or 1 MB. Larger scopes fail without truncation. Private downloads contain customer information.</p>
-    <form method="get" action="/guide/exports" class="workspace-filter"><div class="field"><label for="export-search">Search name, email or reference</label><input id="export-search" name="q" maxlength="100" value="${e(filter.search)}"></div><button class="button button-secondary">Find records</button></form>
-    <form method="post" action="/guide/exports"><input type="hidden" name="csrf" value="${e(csrf)}"><input type="hidden" name="stage" value="review"><fieldset><legend>Records to include</legend>
-    ${[...records.values()].map((row,index) => `<div class="field"><label><input type="checkbox" name="pick${index}" value="${e(row.id)}"${selected.includes(row.id) ? ' checked' : ''}> ${e(row.name)} · ${e(row.reference)}${row.archived ? ' · Archived' : ''}</label></div>`).join('') || '<p>No matches.</p>'}</fieldset><button class="button button-primary">Review export scope</button></form>
-    ${page.next ? `<p><a href="/guide/exports?${e(next.toString())}">Next 25 records</a></p>` : ''}`;
+    <form method="post" action="/guide/exports"><input type="hidden" name="csrf" value="${e(csrf)}"><input type="hidden" name="cursor" value="${e(next.toString())}">
+    <div class="field"><label for="export-search">Search name, email or reference</label><input id="export-search" name="q" maxlength="100" value="${e(filter.search)}"></div><button class="button button-secondary" name="stage" value="search">Find records</button>
+    <fieldset><legend>Records to include</legend>
+    ${[...records.values()].map((row,index) => `<div class="field"><label><input type="checkbox" name="pick${index}" value="${e(row.id)}"${selected.includes(row.id) ? ' checked' : ''}> ${e(row.name)} · ${e(row.reference)}${row.archived ? ' · Archived' : ''}</label></div>`).join('') || '<p>No matches.</p>'}</fieldset>
+    ${page.next ? '<button class="button button-secondary" name="stage" value="page">Next 25 records</button>' : ''}
+    <button class="button button-primary" name="stage" value="review">Review export scope</button></form>`;
 }
 export const privacyControls=(id:string,csrf:string)=>`<h2>Export or reviewed deletion</h2><p>Record ID: <code>${e(id)}</code>. <a href="/guide/exports?selected=${encodeURIComponent(id)}">Select this record for export</a></p><p>Archive preserves history. Deletion removes this website's eligible personal record and linked history after a separate review and recent sign-in. Provider records and published photos are handled separately.</p><p><a href="${recordPath(id)}/delete">Review deletion eligibility</a></p><span hidden>${e(csrf)}</span>`;
 export async function privacyRoute(request:Request,db:AtomicDatabase,actor:StaffActor,fields:Record<string,string>,now:number,page:Page):Promise<Response|null> {
@@ -41,7 +43,13 @@ export async function privacyRoute(request:Request,db:AtomicDatabase,actor:Staff
   const picks = Object.entries(fields).filter(([key]) => /^pick(?:[0-9]|[12][0-9]|3[0-4])$/.test(key));
   const selection = picks.length ? picks.map(([,id]) => id) : (fields.ids ?? '').trim().split(/\s+/).filter(Boolean);
   try{
-   const input = picks.length ? Object.fromEntries(Object.entries(fields).filter(([key]) => !picks.some(([pick]) => pick === key))) : fields;
+   const input = Object.fromEntries(Object.entries(fields).filter(([key]) => !['q','cursor'].includes(key) && !picks.some(([pick]) => pick === key)));
+   if (fields.stage === 'search' || fields.stage === 'page') {
+    if (Object.keys(input).some(key=>!['csrf','stage'].includes(key)) || selection.length>10) throw new RangeError('Select up to 10 records.');
+    const target = new URL(url);
+    target.search = fields.stage === 'page' ? fields.cursor ?? '' : new URLSearchParams({q:fields.q ?? ''}).toString();
+    return page('History and exports',tabs + await exportForm(db,target,actor.csrf,selection));
+   }
    if (picks.length && (fields.stage !== 'review' || fields.ids !== undefined || fields.count !== undefined)) throw new RangeError('Use the export review form.');
    const ids=selectedExport(picks.length ? { ...input, ids: selection.join(' '), count: String(selection.length) } : input);
    const data=await reviewedExport(db,actor,ids,fields.stage==='download'?fields.fingerprint??'':null,now);

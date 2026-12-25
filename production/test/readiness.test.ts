@@ -65,9 +65,15 @@ test('both administrator roles can follow the former Seasonal readiness address'
 test('public seasonal cards, form eligibility and customer estimates use current readiness, date boundaries and revised arrangement review', async t => {
   const f = await staffFixture(); t.after(f.close); f.db.exec(localBudgetSql(STAFF_NOW, 0));
   const env = { ...staffEnv, INTAKE_SECRET: 'c'.repeat(64) }; const path = '/book-a-trip/half-day';
+  const savedSeason = (entries: Awaited<ReturnType<typeof currentReadiness>>['entries']) => {
+    f.db.prepare(`UPDATE trip_offerings SET details_json=json_set(details_json,'$.seasons',json(?)),version=version+1 WHERE id='crappie'`)
+      .run(JSON.stringify(entries.filter(entry => entry.species==='crappie')));
+    f.db.exec("INSERT INTO trip_offering_revisions SELECT id,version,state,details_json,asset_id,updated_by,updated_at FROM trip_offerings WHERE id='crappie'; UPDATE trip_catalog SET version=version+1");
+  };
   let readiness = await currentReadiness(f.port);
   assert.match(renderPublicPage('/about/seasonal-trips', INITIAL_PRICES, readiness, STAFF_NOW)!.match(/<main[\s\S]*?<\/main>/)![0], /href="\/book-a-trip\/(?:half-day|full-day)/);
   assert.equal(await saveReadiness(f.port, 'owner-fixture', readinessEdit(seasonalDraft()), STAFF_NOW), 'saved'); readiness = await currentReadiness(f.port);
+  savedSeason(readiness.entries);
   const publicHtml = renderPublicPage('/about/seasonal-trips', INITIAL_PRICES, readiness, STAFF_NOW)!;
   assert.match(publicHtml, /id="white-bass-hybrids"/);
   assert.match(publicHtml, /Little moments\./);
@@ -87,6 +93,7 @@ test('public seasonal cards, form eligibility and customer estimates use current
   for (const date of ['2026-11-01', '2026-11-03']) { const review = await post({ date }); assert.equal(review.status, 409); const body = await review.text(); assert.match(body, /Crappie · Half-day/); assert.match(body, /Synthetic fixture equipment/); }
   const review = await post(); fields = hidden(await review.text());
   await saveReadiness(f.port, 'owner-fixture', readinessEdit(seasonalDraft(readiness.id, { 'crappie-athens-approach': 'Revised synthetic approach' })), STAFF_NOW);
+  savedSeason((await currentReadiness(f.port)).entries);
   const revised = await post(); assert.equal(revised.status, 409); const revisedHtml = await revised.text(); assert.match(revisedHtml, /Revised synthetic approach/); fields = hidden(revisedHtml);
   assert.equal((await post()).status, 303);
   const saved = JSON.parse(String(f.db.prepare('SELECT details_json FROM inquiries').get()?.details_json)); assert.equal(saved.seasonalReadiness.windows[0].approach, 'Revised synthetic approach');
@@ -103,7 +110,7 @@ test('seasonal closing race rolls back intake and a catalog read outage falls ba
   await assert.rejects(() => saveBooking(race, input.value, quote.quote, 'a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64), STAFF_NOW, readiness.id));
   for (const table of ['inquiries', 'quotes', 'submission_receipts', 'outbox', 'budget_reservations']) assert.equal(f.db.prepare(`SELECT count(*) n FROM ${table}`).get()?.n, 0);
   assert.ok(Object.keys((await currentServicePolicy(f.port, selection, valid.date, STAFF_NOW)).errors).length);
-  const outage: AtomicDatabase = { ...f.port, prepare: sql => { if (sql.includes('LEFT JOIN service_readiness_versions')) throw new Error('outage'); return f.port.prepare(sql); } };
+  const outage: AtomicDatabase = { ...f.port, prepare: sql => { if (sql.includes('FROM trip_catalog g')) throw new Error('outage'); return f.port.prepare(sql); } };
   for (const path of ['/book-a-trip/half-day', '/book-a-trip/electronics-setup']) {
     const response = (await bookingRoute(new Request(`https://preview.invalid${path}`), { ...staffEnv, INTAKE_SECRET: 'c'.repeat(64) }, outage, STAFF_NOW))!; assert.equal(response.status, 503); assert.match(await response.text(), /call Tyson/i);
   }

@@ -137,4 +137,6 @@ After the administrator signs in, `/guide` opens the workspace areas. Check Requ
 
 Both administrators can edit Trips offered, the shared third-angler price, Photos, and Testimonials. Tyson also chooses year-round or seasonal availability and sets the dates, approach, and equipment for each seasonal lake. Season dates include the first and last day. An incomplete season remains available for calls and requests until Tyson configures it for approval.
 
+If a trip photo upload is interrupted, open the original upload from Trips offered. The editor restores its draft and checks the original upload before it accepts another file for that draft.
+
 Trips offered replaces the separate Trip prices and Seasonal readiness screens. Use history export to choose up to ten records, then review the selection before downloading. The service status tabs show current availability, account limits, and the owner launch checklist.

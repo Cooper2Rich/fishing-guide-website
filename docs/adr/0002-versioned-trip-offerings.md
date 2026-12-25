@@ -6,4 +6,4 @@ One catalog version covers every published offering and the shared third-angler 
 
 Existing quote records retain their original selection and price schedule. New quotes snapshot the offered name, lake or meeting area, rate and relevant season so later edits cannot change a customer record or receipt. The existing price version key remains on quotes for compatibility with older records and recovery.
 
-Tyson controls seasonal eligibility. Removing an offering hides it from new requests and keeps prior records and revisions available. The retirement of the fixed matrix supersedes the service list in P-007.
+Tyson controls seasonal eligibility. Removing a lake retains its last season settings. Adding it back requires Tyson to review that season before it opens again. The current offering has the effective season settings, and each revision retains only the season entries changed by that edit so unchanged notes are not repeatedly copied into backups. Removing an offering hides it from new requests and keeps prior records and revisions available. The retirement of the fixed matrix supersedes the service list in P-007.

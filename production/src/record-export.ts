@@ -31,10 +31,10 @@ const detailPaths={...selectionProjection('selection'),preferred_date:'preferred
 const quotePaths={...selectionProjection('breakdown.selection'),preferred_date:'preferredDate',approved_date:'approvedDate',base_rate_key:'breakdown.baseRateKey',additional_anglers:'breakdown.additionalAnglers',
  trip_offering_id:'breakdown.tripOffering.id',trip_version:'breakdown.tripOffering.version',season_mode:'breakdown.tripOffering.seasonMode',
  season_starts_on:'breakdown.tripOffering.season.startsOn',season_ends_on:'breakdown.tripOffering.season.endsOn',
- season_approach:'breakdown.tripOffering.season.approach',season_equipment:'breakdown.tripOffering.season.equipment',third_angler_rate:'breakdown.tripOffering.thirdAnglerCents',
+ season_approach:'breakdown.tripOffering.season.approach',season_equipment:'breakdown.tripOffering.season.equipment',season_windows:'breakdown.tripOffering.seasons',third_angler_rate:'breakdown.tripOffering.thirdAnglerCents',
  rate_bass_half:'breakdown.priceVersion.rates.base.bassHalf',rate_bass_full:'breakdown.priceVersion.rates.base.bassFull',rate_crappie_half:'breakdown.priceVersion.rates.base.crappieHalf',rate_crappie_full:'breakdown.priceVersion.rates.base.crappieFull',rate_hybrids_half:'breakdown.priceVersion.rates.base.hybridsHalf',rate_electronics:'breakdown.priceVersion.rates.base.electronics',rate_extra_one:'breakdown.priceVersion.rates.extraOne',rate_extra_two:'breakdown.priceVersion.rates.extraTwo'};
 const arrangementPaths={meeting:'meeting',gear:'gear',personal_gear:'personalGear'};
-const projection=(column:string,paths:Record<string,string>)=>Object.entries(paths).map(([name,path])=>`CASE WHEN json_type(${column},'$.${path}') IN ('text','integer','real','true','false') THEN json_extract(${column},'$.${path}') END ${name}`).join(',');
+const projection=(column:string,paths:Record<string,string>)=>Object.entries(paths).map(([name,path])=>`CASE WHEN json_type(${column},'$.${path}') IN (${name === 'season_windows' ? "'array'" : "'text','integer','real','true','false'"}) THEN json_extract(${column},'$.${path}') END ${name}`).join(',');
 const allColumns=[...columns,...new Set([...Object.keys(detailPaths),...Object.keys(quotePaths)]),'approval_id','start_at','end_at','booking_deadline_at','mode',...Object.keys(arrangementPaths)];
 export async function collectExport(db:AtomicDatabase,ids:string[]) {
  selectedExport({ids:ids.join(' '),count:String(ids.length),stage:'review'});

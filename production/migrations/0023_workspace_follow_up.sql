@@ -1,6 +1,9 @@
 CREATE INDEX inquiries_workspace_customers ON inquiries (
   archived, (business_state = 'requested' AND trim(follow_up) = '') DESC, created_at DESC, id DESC
 );
+CREATE INDEX backup_manifests_latest ON backup_manifests(created_at DESC);
+CREATE INDEX checkout_lifecycles_review ON checkout_lifecycles(inquiry_id) WHERE exception_code IS NOT NULL;
+CREATE INDEX provider_events_review ON provider_events(state) WHERE state = 'failed';
 
 -- A derived count keeps every workspace page load independent of total inquiry volume.
 CREATE TABLE workspace_follow_up (

@@ -6,8 +6,9 @@ import { createApprovalQuote } from './domain/quotes.ts';
 import { currentPrices } from './prices.ts';
 import { currentServicePolicy } from './readiness.ts';
 import { calendarInterval, chicagoDay } from './calendar-time.ts';
-import { selectedTrip, selectedTripId, serviceErrors } from './domain/services.ts';
-import { readTripCatalog } from './trip-offerings.ts';
+import { isCalendarDate, selectedTrip, selectedTripId, serviceErrors } from './domain/services.ts';
+import { readTripCatalog, readTripRevision } from './trip-offerings.ts';
+import { openTripSeasons } from './domain/trip-offerings.ts';
 
 export type ApprovalInput = { operation: string; version: number; selection: ServiceSelection; start: number; end: number;
  deadline: number; meeting: string; gear: string; personalGear: boolean; priceVersion: string; readinessVersion: string; catalogVersion?: number };
@@ -35,12 +36,25 @@ export async function reviewPhoneApproval(db: AtomicDatabase, id: string, input:
  let quote: ApprovalQuote;
  if (unpublished) {
    const proposed = input.selection;
+   const snapshot = originalRequest.breakdown.tripOffering;
+   const historical = previous.kind === 'fishing' && previous.lake === 'discussion'
+     ? await readTripRevision(db,selectedTripId(previous),snapshot?.version ?? 1) : null;
    const unchanged = selectedTripId(previous) === selectedTripId(proposed) && previous.kind === proposed.kind &&
-     (previous.kind !== 'fishing' || proposed.kind === 'fishing' && previous.lake === proposed.lake && previous.duration === proposed.duration && previous.partySize === proposed.partySize);
+     (previous.kind !== 'fishing' || proposed.kind === 'fishing' && (previous.lake === proposed.lake || previous.lake === 'discussion'
+       && historical?.lakes.some(lake => lake.id === proposed.lake)) && previous.duration === proposed.duration && previous.partySize === proposed.partySize);
    if (!unchanged) throw new RangeError('A withdrawn trip can only be confirmed using the original selection and quoted price.');
-   const season = originalRequest.breakdown.tripOffering?.season;
-   if (season && !(season.startsOn <= day && day <= season.endsOn)) throw new RangeError('Choose an actual date inside the season on the original quote.');
-   quote = { stage:'approval', revision, approvedDate:day, originalRequest, breakdown:originalRequest.breakdown };
+   const historicalWindows = snapshot?.seasons ?? (historical ? openTripSeasons(historical) : []);
+   const season = snapshot?.season ?? (proposed.kind === 'fishing' ? historicalWindows.find(item => item.lake === proposed.lake) : undefined);
+   if (snapshot?.seasonMode === 'unset' || snapshot?.seasonMode === 'seasonal' &&
+       (!season?.open || !season.approach.trim() || !season.equipment.trim() || !isCalendarDate(season.startsOn) ||
+        !isCalendarDate(season.endsOn) || !(season.startsOn <= day && day <= season.endsOn))
+       || !snapshot && Object.keys(policy.errors).length) {
+     throw new RangeError('Choose an actual date inside an eligible season for the original trip and lake.');
+   }
+   const selection = previous.kind === 'fishing' && proposed.kind === 'fishing' && previous.lake === 'discussion'
+     ? { ...previous, lake:proposed.lake, lakeName:historical!.lakes.find(lake => lake.id === proposed.lake)!.name } : previous;
+   quote = { stage:'approval', revision, approvedDate:day, originalRequest,
+     breakdown:{ ...originalRequest.breakdown, selection, ...(snapshot ? { tripOffering:{ ...snapshot,season:season ?? null } } : {}) } };
  } else {
    const context = {...policy.context,catalog,date:day};
    const errors = serviceErrors(input.selection,context);

@@ -5,13 +5,15 @@ import { confirmPhone } from './phone.ts';
 import { reviewPhoneApproval } from './approval.ts';
 import type { ApprovalInput } from './approval.ts';
 import type { ServiceSelection } from './domain/services.ts';
+import { isCalendarDate, selectedTripId, serviceErrors } from './domain/services.ts';
 import { currentPrices } from './prices.ts';
 import { currentReadiness } from './readiness.ts';
-import { calendarDisplay, chicagoTime } from './calendar-time.ts';
+import { calendarDisplay, chicagoDay, chicagoTime } from './calendar-time.ts';
 import { escapeWorkspace as e, readableDetails, recordPath } from './workspace-view.ts';
 import { formatUsd } from './domain/money.ts';
-import { publishedTrips } from './domain/trip-offerings.ts';
-import { readTripCatalog } from './trip-offerings.ts';
+import { openTripSeasons, publishedTrips } from './domain/trip-offerings.ts';
+import { readTripCatalog, readTripRevision } from './trip-offerings.ts';
+import type { RequestQuote } from './domain/quotes.ts';
 
 const hidden=(key:string,value:string)=>`<input type="hidden" name="${e(key)}" value="${e(value)}">`;
 function parse(fields:Record<string,string>):ApprovalInput {
@@ -30,20 +32,43 @@ export async function approvalControls(db:AtomicDatabase,id:string,csrf:string,t
  const row=await db.prepare('SELECT business_state,kind FROM inquiries WHERE id=?').bind(id).first<{business_state:string;kind:string}>();
  return row?.business_state==='requested' && row.kind!=='recommendation'?`<h2>Tyson approval</h2><p>${tyson?`<a class="button button-primary" href="${recordPath(id)}/${phone?'phone-confirm':'approve'}">${phone?'Review phone confirmation':'Prepare final approval'}</a>`:'Only Tyson can approve a booking slot.'}</p>`:'';
 }
-export async function approvalAvailability(db: AtomicDatabase, id: string): Promise<string> {
+export async function approvalAvailability(db: AtomicDatabase, id: string, params: URLSearchParams, now: number): Promise<string> {
  const row = await db.prepare("SELECT details_json FROM inquiries WHERE id=? AND kind<>'recommendation'").bind(id).first<{ details_json:string }>();
- const selection = row ? (JSON.parse(row.details_json) as { selection?:ServiceSelection }).selection : undefined;
+ const details = row ? JSON.parse(row.details_json) as { selection?:ServiceSelection; preferredDate?:string } : undefined;
+ const selection = details?.selection;
  const catalog = await readTripCatalog(db);
- const trip = selection && publishedTrips(catalog).find(offer => offer.id === (selection.kind === 'fishing' ? selection.species : selection.tripId ?? 'electronics'));
+ const offerings = publishedTrips(catalog).filter(offer => offer.kind === selection?.kind);
+ const choice = params.get('trip');
+ const trip = offerings.find(offer => offer.id === (choice || (selection && selectedTripId(selection))));
  if (!trip) return '<p>This trip is no longer offered. Review the saved trip and contact the customer before making arrangements.</p>';
- const eligible = trip.kind === 'electronics' ? `<p>Meeting area: ${e(trip.meetingArea)}</p>` :
-   `<p>Currently offered lakes: ${trip.lakes.map(lake=>e(lake.name)).join(', ')}.</p>${trip.seasonMode === 'year-round' ? '<p>This trip runs year-round.</p>' :
-      '<p>Season eligibility depends on the lake and actual trip date.</p>' +
-      trip.lakes.map(lake => {
-        const season = trip.seasons.find(item => item.lake === lake.id && item.open);
-        return `<p>${e(lake.name)}: ${season ? e(season.startsOn) + ' through ' + e(season.endsOn) + ', inclusive.' : 'Closed for approval until Tyson sets its season.'}</p>`;
-      }).join('')}`;
- return `<h2>${e(trip.name)}</h2>${eligible}`;
+ const today = chicagoDay(now);
+ const day = params.get('date') ?? details?.preferredDate ?? '';
+ const lake = params.get('lake') ?? (selection?.kind === 'fishing' ? selection.lake : '');
+ const lengths = ([['half-day','Half day',trip.halfDay],['full-day','Full day',trip.fullDay]] as const).filter(([, ,price]) => price !== null);
+ const requestedLength = selection?.kind === 'fishing' ? selection.duration : '';
+ const length = params.get('duration') ?? (lengths.some(([value]) => value === requestedLength) ? requestedLength : lengths[0]?.[0]);
+ const option = (value: string, label: string, current: string | undefined) =>
+   `<option value="${e(value)}"${value === current ? ' selected' : ''}>${e(label)}</option>`;
+ const fishing = trip.kind === 'fishing';
+ const proposed = fishing ? { kind:'fishing',species:trip.id,lake,duration:length,partySize:selection?.kind==='fishing'?selection.partySize:2 } as ServiceSelection :
+   { kind:'electronics',location:'athens-area',tripId:trip.id } as const;
+ const errors = serviceErrors(proposed,{catalog,today,date:day});
+ const warning = !isCalendarDate(day) || day < today ? 'Choose today or a future trip date.' :
+   fishing && (!lake || lake === 'discussion') ? 'Choose an offered lake for the review.' : Object.values(errors).join(' ');
+ const eligibility = params.has('date') ? `<p role="status">${warning ? e(warning) : 'This offering is eligible for the selected arrangements. Contact the customer to discuss confirmation.'}</p>` : '';
+ const seasons = openTripSeasons(trip).filter(season => season.endsOn >= today);
+ const seasonDetails = fishing && trip.seasonMode !== 'year-round' ? '<h3>Season by lake</h3>' + trip.lakes.map(place => {
+   const season = seasons.find(item => item.lake === place.id);
+   return `<p>${e(place.name)}: ${season ? e(season.startsOn) + ' through ' + e(season.endsOn) + ', inclusive.' : 'Closed for approval until Tyson sets its season.'}</p>`;
+ }).join('') : '';
+ return `<h2>${e(trip.name)}</h2>${eligibility}<form method="get" action="${recordPath(id)}/approve">
+   <div class="field"><label for="approval-trip">Trip offering</label><select id="approval-trip" name="trip">${offerings.map(offer=>option(offer.id,offer.name,trip.id)).join('')}</select></div>
+   ${fishing ? `<div class="field"><label for="approval-lake">Final lake</label><select id="approval-lake" name="lake">${option('','Choose an offered lake',!trip.lakes.some(place=>place.id===lake)?'':lake)}
+     ${trip.lakes.map(place=>option(place.id,place.name,lake)).join('')}</select></div>
+     <div class="field"><label for="approval-duration">Package</label><select id="approval-duration" name="duration">${lengths.map(([id,label])=>option(id,label,length)).join('')}</select></div>` :
+     `<p>Meeting area: ${e(trip.meetingArea)}</p>`}
+   <div class="field"><label for="approval-date">Trip date</label><input id="approval-date" name="date" type="date" min="${today}" value="${isCalendarDate(day)?e(day):''}"></div>
+   <button class="button button-primary">Check trip eligibility</button></form>${seasonDetails}`;
 }
 export async function phoneConfirmationRoute(request:Request,db:AtomicDatabase,actor:StaffActor,id:string,fields:Record<string,string>,now:number,
  page:(title:string,body:string,status?:number)=>Response):Promise<Response> {
@@ -89,12 +114,21 @@ export async function phoneConfirmationRoute(request:Request,db:AtomicDatabase,a
    const matching=publishedTrips(catalog).filter(trip=>trip.kind===row.kind);
    const originalAvailable=matching.some(trip=>trip.id===originalId);
    const chosen=matching.find(trip=>trip.id===String(selection[key]??originalId))??matching.find(trip=>trip.id===originalId);
+   let historicalLakes: readonly (readonly [string,string])[] = [];
+   if (!originalAvailable && row.kind==='fishing' && detail.selection?.lake==='discussion') {
+     const original = await db.prepare("SELECT snapshot_json FROM quotes WHERE inquiry_id=? AND stage='request' ORDER BY revision LIMIT 1")
+       .bind(id).first<{snapshot_json:string}>();
+     const version = original ? (JSON.parse(original.snapshot_json) as RequestQuote).breakdown.tripOffering?.version : undefined;
+     const historical = await readTripRevision(db,originalId,version ?? 1);
+     historicalLakes = historical?.lakes.map(lake => [lake.id,lake.name]) ?? [];
+   }
    const select=(key:string,label:string,values:readonly (readonly [string,string])[])=>`<div class="field"><label for="${key}">${label}</label><select id="${key}" name="${key}">${values.map(([v,name])=>`<option value="${e(v)}"${String(selection[key]??originalId)===v?' selected':''}>${e(name)}</option>`).join('')}</select></div>`;
    const time=(key:string,label:string)=>`<div class="field"><label for="${key}">${label} · America/Chicago</label><input type="datetime-local" id="${key}" name="${key}" value="${e(fields[key]??'')}" required><label for="${key}Offset">UTC offset if time occurs twice</label><select id="${key}Offset" name="${key}Offset">${[['','Determine from Chicago time'],['-05:00','CDT · UTC−05:00'],['-06:00','CST · UTC−06:00']].map(([v,l])=>`<option value="${v}"${fields[`${key}Offset`]===v?' selected':''}>${l}</option>`).join('')}</select></div>`;
    return page('Prepare final approval',`${error?`<p class="workspace-error" role="alert">${e(error)} Your entered details are preserved. Current rates and readiness will be used only after you review the revised breakdown again.</p>`:''}<p>Enter actual times; package names never set trip hours. Phone arrangements require no online deposit deadline. A second screen shows every final detail.</p>
      <form method="post" action="${actionPath}">${hidden('csrf',actor.csrf)}${hidden('operation',crypto.randomUUID())}${hidden('version',String(row.version))}${hidden('kind',row.kind)}${hidden('priceVersion',prices.id)}${hidden('readinessVersion',readiness.id)}${hidden('catalogVersion',String(catalog.version))}
      ${!originalAvailable ? `<p>This trip was withdrawn. Confirm using the original arrangements and quoted price.</p>${readableDetails(row.details_json)}
-       ${hidden(key,originalId)}${row.kind==='fishing' ? ['lake','duration','partySize'].map(name=>hidden(name,String(detail.selection?.[name]??''))).join('') : ''}` :
+       ${hidden(key,originalId)}${row.kind==='fishing' ? ['duration','partySize'].map(name=>hidden(name,String(detail.selection?.[name]??''))).join('') +
+         (historicalLakes.length ? select('lake','Original offered lakes',historicalLakes) : hidden('lake',String(detail.selection?.lake??''))) : ''}` :
        select(key,'Final trip',matching.map(trip=>[trip.id,trip.name])) + '<button name="action" value="refresh-selection" class="button button-secondary" formnovalidate>Update trip choices</button>' +
        (row.kind==='fishing' ? select('lake','Final lake',chosen?.lakes.map(lake=>[lake.id,lake.name])??[]) +
          select('duration','Package',([['half-day','Half day'],['full-day','Full day']] as const).filter(([duration])=>duration==='half-day'?chosen?.halfDay!==null:chosen?.fullDay!==null)) +

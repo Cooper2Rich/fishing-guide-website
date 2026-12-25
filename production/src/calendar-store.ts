@@ -3,8 +3,14 @@ import type { AtomicDatabase, PreparedDatabase, SqlValue } from './storage/repos
 import { hashToken } from './staff-auth.ts';
 import { calendarDate, calendarInterval, chicagoDay, chicagoTime } from './calendar-time.ts';
 
-export type CalendarRow = AllocationRow & { block_purpose: string | null; label: string; notes: string; reference: string | null; customer_name: string | null; archived: number | null; mode: string | null };
-const selection = 'SELECT a.*, i.reference, i.name AS customer_name, i.archived, p.mode FROM calendar_allocations a LEFT JOIN inquiries i ON i.id = a.inquiry_id LEFT JOIN approvals p ON p.id = a.approval_id';
+export type CalendarRow = AllocationRow & { block_purpose: string | null; label: string; notes: string; reference: string | null; customer_name: string | null; trip_name: string | null; archived: number | null; mode: string | null };
+const selection = `SELECT a.*,i.reference,i.name AS customer_name,i.archived,p.mode,
+  COALESCE(json_extract(q.snapshot_json,'$.breakdown.selection.tripName'),
+    CASE json_extract(q.snapshot_json,'$.breakdown.selection.species') WHEN 'bass' THEN 'Bass' WHEN 'crappie' THEN 'Crappie'
+      WHEN 'white-bass-hybrids' THEN 'White bass / hybrids' ELSE CASE json_extract(q.snapshot_json,'$.breakdown.selection.kind')
+        WHEN 'electronics' THEN 'Electronics set-up' END END) AS trip_name
+  FROM calendar_allocations a LEFT JOIN inquiries i ON i.id=a.inquiry_id LEFT JOIN approvals p ON p.id=a.approval_id
+  LEFT JOIN quotes q ON q.id=p.quote_id`;
 export const calendarRecord = (db: PreparedDatabase, id: string) => db.prepare(selection + ' WHERE a.id = ?').bind(id).first<CalendarRow>();
 export type CalendarRange = { from: string; to: string; start: number; end: number; month?: string; after?: { start: number; id: string } };
 export function shiftMonth(month: string, offset: number): string {

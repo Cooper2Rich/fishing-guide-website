@@ -15,6 +15,7 @@ export async function testimonialRoute(request: Request, env: RuntimeEnv, deps: 
   const url = new URL(request.url); const path = url.pathname;
   if (path !== '/guide/testimonials' && !path.startsWith('/guide/testimonials/') && !path.startsWith('/media/testimonials/')) return null;
   const unavailable = (status: number, message = 'Photo or story unavailable.') => new Response(`<h1>${message}</h1><p><a href="/guide/login">Sign in</a> · <a href="tel:+19032863878">Call Tyson at (903) 286-3878</a></p>`,{status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store'}});
+  let renderError: ((body: string, status: number) => Promise<Response>) | undefined;
   try {
     const environment = env.APP_ENV; if (environment !== 'preview' && environment !== 'live') return unavailable(503);
     const privatePath = path.startsWith('/guide/');
@@ -45,6 +46,7 @@ export async function testimonialRoute(request: Request, env: RuntimeEnv, deps: 
     }
     if (!actor) return unavailable(404);
     const page = async (body: string,status = 200) => workspacePage('Testimonials',body,actor,env,path,status,await workspaceNavigation(db,deps.now ?? Date.now()));
+    renderError = page;
     const recoveryAction = /^\/guide\/testimonials\/recover\/([^/]+)$/.exec(path);
     if (recoveryAction) {
       if(request.method!=='POST'||!env.MEDIA)return unavailable(405);
@@ -94,7 +96,7 @@ export async function testimonialRoute(request: Request, env: RuntimeEnv, deps: 
       if (result === 'saved') return new Response(null,{status:303,headers:{Location:`/guide/testimonials?tab=${intent === 'publish' ? 'published' : 'unpublished'}`}});
       return page(testimonialEditor(id,await testimonial(db,id,environment),actor.csrf,{},'The story changed. Review the saved version before trying again.',environment),409);
     }
-    const match = /^\/guide\/testimonials\/([^/]+)$/.exec(path); if (!match) return unavailable(404);
+    const match = /^\/guide\/testimonials\/([^/]+)$/.exec(path); if (!match) return page('<p>This story editor is unavailable. <a href="/guide/testimonials">All testimonials</a></p>',404);
     const id = testimonialId(match[1]!); let current: Testimonial | null = null; let initialReadFailed = false;
     try { current = await testimonial(db,id,environment); } catch { initialReadFailed = true; }
     if (['GET','HEAD'].includes(request.method)) {
@@ -138,5 +140,9 @@ export async function testimonialRoute(request: Request, env: RuntimeEnv, deps: 
     try { current = await testimonial(db,id,environment); }
     catch { status = 503; error += ' Current saved values could not be refreshed; the last successful read is shown. Copy your preserved draft before reloading.'; }
     return page(testimonialEditor(id,current,actor.csrf,fields,error,environment),status);
-  } catch (error) { return unavailable(error instanceof StaffAuthError ? error.status : error instanceof RangeError ? 400 : 503); }
+  } catch (error) {
+    const status = error instanceof StaffAuthError ? error.status : error instanceof RangeError ? 400 : 503;
+    return renderError && !(error instanceof StaffAuthError)
+      ? renderError('<p>The story could not be loaded. <a href="/guide/testimonials">Return to Testimonials</a></p>',status) : unavailable(status);
+  }
 }

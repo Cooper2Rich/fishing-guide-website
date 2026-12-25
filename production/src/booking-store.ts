@@ -52,7 +52,7 @@ export async function saveBooking(db: AtomicDatabase, input: BookingInput, quote
   const seasonal = snapshot ? snapshot.seasonMode === 'seasonal' : input.selection.kind === 'fishing' && input.selection.species !== 'bass';
   let seasonalSnapshot: unknown;
   if (seasonal && snapshot) {
-    seasonalSnapshot = { version: readinessVersion, windows: snapshot.season ? [snapshot.season] : [] };
+    seasonalSnapshot = { version: String(snapshot.version), windows: snapshot.seasons ?? (snapshot.season ? [snapshot.season] : []) };
   } else if (seasonal) {
     const policy = await currentServicePolicy(db, input.selection, input.preferredDate, now, true);
     if (!readinessVersion || policy.version !== readinessVersion || Object.keys(policy.errors).length) throw new Error('Service readiness changed.');
@@ -64,7 +64,8 @@ export async function saveBooking(db: AtomicDatabase, input: BookingInput, quote
   const insert = (table: string, columns: string, values: SqlValue[]) => db.prepare(`INSERT INTO ${table} (${columns}) VALUES (${values.map(() => '?').join(',')})`).bind(...values);
   // Reserve actual serialized UTF-8 (including JSON escapes) in addition to
   // the established intake envelope and a bounded row/index overhead.
-  const costs = INTAKE_COSTS.map(cost => cost.budgetId === 'intake-storage' && seasonal ? { ...cost, units: cost.units + new TextEncoder().encode(JSON.stringify(seasonalSnapshot)).byteLength + 1000 } : cost);
+  const costs = INTAKE_COSTS.map(cost => cost.budgetId === 'intake-storage' && seasonal ? { ...cost,
+    units: cost.units + (snapshot ? 2 : 1) * new TextEncoder().encode(JSON.stringify(seasonalSnapshot)).byteLength + 1000 } : cost);
   const capacity = new Capacity(db);
   const queries = [new SubmissionQuota(db).acceptStatement(intentHash, id, ipHash, now),
     ...capacity.reserveStatements(id, 'new-work', costs, now, now + DAY),
@@ -77,7 +78,7 @@ export async function saveBooking(db: AtomicDatabase, input: BookingInput, quote
         AND (? = 0 OR (SELECT version FROM trip_catalog WHERE singleton = 1) = ?)
         AND (? = 0 OR (SELECT COALESCE(version_id,?) FROM current_service_readiness WHERE singleton = 1) = ?)
         THEN ? ELSE NULL END,?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(INITIAL_PRICES.id, prices.id, snapshot ? 1 : 0, snapshot?.catalogVersion ?? 0, seasonal ? 1 : 0, CLOSED_READINESS, readinessVersion ?? CLOSED_READINESS, id, id, intentHash, input.selection.kind, input.contact.name, input.contact.email, input.contact.phone, input.contact.notes,
+      .bind(INITIAL_PRICES.id, prices.id, snapshot ? 1 : 0, snapshot?.catalogVersion ?? 0, seasonal && !snapshot ? 1 : 0, CLOSED_READINESS, readinessVersion ?? CLOSED_READINESS, id, id, intentHash, input.selection.kind, input.contact.name, input.contact.email, input.contact.phone, input.contact.notes,
         JSON.stringify({ selection: b.selection, preferredDate: input.preferredDate, equipment: input.equipment, equipmentNotes: input.equipmentNotes, appointmentNotes: input.appointmentNotes, ...(seasonalSnapshot ? { seasonalReadiness: seasonalSnapshot } : {}) }), now, now, now),
     insert('quotes', 'id,inquiry_id,stage,revision,price_version_id,original_quote_id,snapshot_json,currency,base_cents,surcharge_cents,total_cents,deposit_cents,balance_cents,created_at',
       [`${id}-quote`, id, 'request', 1, prices.id, null, JSON.stringify(quote), 'USD', b.baseCents, b.surchargeCents, b.totalCents, b.depositCents, b.balanceCents, now]),

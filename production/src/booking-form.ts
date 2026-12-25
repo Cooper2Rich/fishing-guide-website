@@ -5,7 +5,7 @@ import type { FieldErrors, ServiceSelection } from './domain/services.ts';
 import type { QuoteBreakdown } from './domain/quotes.ts';
 import type { SafeReceipt } from './booking-store.ts';
 import { formatUsd as money } from './domain/money.ts';
-import { publishedTrips } from './domain/trip-offerings.ts';
+import { openTripSeasons, publishedTrips } from './domain/trip-offerings.ts';
 
 export const escapeHtml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 export function breakdownHtml(b: QuoteBreakdown): string {
@@ -51,7 +51,7 @@ export function bookingForm(path: string, inputs: Readonly<Record<string, string
     + `<p>For personal gear, describe what you want to bring below. I must approve it before it comes aboard.</p>`
     + area('equipmentNotes', 'Personal equipment details (used only for personal gear)');
   const seasonal = !electronic && (context.catalog ? chosen?.seasonMode !== 'year-round' : inputs.species !== 'bass');
-  const windows = context.catalog ? chosen?.seasons.filter(w => w.open && (!context.today || w.endsOn >= context.today)) ?? [] : (context.seasonalWindows ?? []).filter(w => w.species === inputs.species);
+  const windows = context.catalog ? chosen && openTripSeasons(chosen).filter(w => !context.today || w.endsOn >= context.today) || [] : (context.seasonalWindows ?? []).filter(w => w.species === inputs.species);
   const details = seasonal ? windows.filter(w => inputs.lake === 'discussion' || w.lake === inputs.lake).map(w => `<div class="content-rule"><h2>Current seasonal arrangements</h2><p>${e(chosen?.lakes.find(lake => lake.id === w.lake)?.name ?? (w.lake === 'lake-athens' ? 'Lake Athens' : 'Cedar Creek'))}: ${e(w.startsOn)} through ${e(w.endsOn)} (inclusive).</p><p>Approach: ${e(w.approach)}</p><p>Equipment: ${e(w.equipment)}</p></div>`).join('') : '';
   const body = `<section class="page-heading page-split container"><div class="hero-copy"><p class="eyebrow">YOUR NEXT GOOD DAY</p><h1>${chosen ? e(chosen.name) : electronic ? 'Request an appointment' : 'Request a fishing trip.'}</h1><p class="page-description">${chosen ? e(chosen.description) : electronic ? 'Your boat. Your electronics. A personal Athens-area appointment.' : 'Choose an experience, lake and preferred date. Seasonal dates, conditions, approach and equipment require Tyson’s confirmation; a request does not guarantee availability.'}</p></div>${lakePhoto('cedar-creek')}</section>
     ${notice || errorList ? `<section class="container">${notice ? `<div class="form-notice" role="status">${e(notice)}</div>` : ''}${errorList}</section>` : ''}

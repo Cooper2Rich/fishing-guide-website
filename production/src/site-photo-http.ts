@@ -15,6 +15,7 @@ export async function sitePhotoRoute(request: Request, env: RuntimeEnv, deps: Au
   const url = new URL(request.url); const path = url.pathname;
   if (path !== '/guide/photos' && !path.startsWith('/guide/photos/') && !path.startsWith('/media/site-photos/')) return null;
   const fail = (status: number, message = 'Image unavailable.') => new Response(message, { status });
+  let renderError: ((body: string, status: number) => Promise<Response>) | undefined;
   try {
     const environment = env.APP_ENV;
     if (environment !== 'preview' && environment !== 'live') return fail(503);
@@ -49,13 +50,14 @@ export async function sitePhotoRoute(request: Request, env: RuntimeEnv, deps: Au
       // Styles and editor scripts are external to preserve the workspace CSP.
       return response.text().then(html => new Response(html.replace('</head>', '<link rel="stylesheet" href="/assets/site-photos.css"></head>'), { status, headers: response.headers }));
     };
+    renderError = page;
     if (path === '/guide/photos') {
-      if (!['GET','HEAD'].includes(request.method)) return fail(405);
+      if (!['GET','HEAD'].includes(request.method)) return page('<p>Use the visible photo editor forms.</p>',405);
       return page(sitePhotoList(await savedPhotos(db, environment)));
     }
     const match = /^\/guide\/photos\/([^/]+)(?:\/recover\/([^/]+))?$/.exec(path);
     const slot = photoSlots.find(s => s.key === match?.[1]);
-    if (!slot) return fail(404);
+    if (!slot) return page('<p>This image editor is unavailable. <a href="/guide/photos">All website images</a></p>',404);
     const id = await sitePhotoId(slot.key, environment);
     let current = await testimonial(db, id, environment, 'page');
     let fields: Record<string,string> = {}; let error = ''; let status = 200;
@@ -108,5 +110,9 @@ export async function sitePhotoRoute(request: Request, env: RuntimeEnv, deps: Au
     const pending = (await db.prepare("SELECT operation,state FROM testimonial_uploads WHERE content_id=? AND actor_id=? AND environment=? AND state IN ('reserved','stored') ORDER BY created_at DESC LIMIT 10").bind(id,actor.id,environment).all<{operation:string;state:string}>()).results;
     const recovery = pending.map(u => u.state === 'stored' ? `<p><a href="/guide/photos/${slot.key}?upload=${u.operation}">Use retained replacement</a></p>` : `<form method="post" enctype="multipart/form-data" action="/guide/photos/${slot.key}/recover/${u.operation}"><p>Upload outcome unknown. Check the original upload before starting another.</p><input type="hidden" name="csrf" value="${e(actor.csrf)}"><input type="hidden" name="operation" value="${crypto.randomUUID()}"><button>Check retained upload</button></form>`).join('');
     return page((url.searchParams.has('saved') ? '<p role="status">Image saved. The website now uses this selection.</p>' : '') + sitePhotoEditor(slot,current,actor.csrf,fields,error) + recovery,status);
-  } catch (failure) { return fail(failure instanceof StaffAuthError ? failure.status : failure instanceof RangeError ? 400 : 503); }
+  } catch (failure) {
+    const status = failure instanceof StaffAuthError ? failure.status : failure instanceof RangeError ? 400 : 503;
+    return renderError && !(failure instanceof StaffAuthError)
+      ? renderError('<p>The photo could not be loaded. <a href="/guide/photos">Return to Photos</a></p>',status) : fail(status);
+  }
 }

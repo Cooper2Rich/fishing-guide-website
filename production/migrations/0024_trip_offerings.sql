@@ -1,9 +1,7 @@
 CREATE TABLE trip_catalog (
   singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
   version INTEGER NOT NULL CHECK (version >= 1),
-  third_angler_cents INTEGER NOT NULL CHECK (third_angler_cents BETWEEN 0 AND 9007199254740991),
-  migrated_price_id TEXT,
-  migrated_readiness_id TEXT
+  third_angler_cents INTEGER NOT NULL CHECK (third_angler_cents BETWEEN 0 AND 9007199254740991)
 ) STRICT;
 
 CREATE TABLE trip_offerings (
@@ -17,6 +15,12 @@ CREATE TABLE trip_offerings (
   updated_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX trip_offerings_state ON trip_offerings(state,id);
+CREATE INDEX trip_offerings_current_order ON trip_offerings(updated_at,id) WHERE state <> 'removed';
+
+ALTER TABLE testimonial_uploads ADD COLUMN trip_draft_json TEXT
+  CHECK(trip_draft_json IS NULL OR (json_type(trip_draft_json)='object' AND length(CAST(trip_draft_json AS BLOB))<=16384));
+CREATE UNIQUE INDEX trip_photo_pending_editor ON testimonial_uploads(environment,actor_id,content_id)
+  WHERE trip_draft_json IS NOT NULL AND state IN ('reserved','stored');
 
 CREATE TABLE trip_offering_revisions (
   trip_id TEXT NOT NULL REFERENCES trip_offerings(id),
@@ -34,8 +38,8 @@ CREATE TRIGGER trip_offering_revision_retained BEFORE DELETE ON trip_offering_re
 BEGIN SELECT RAISE(ABORT,'Trip revisions are retained'); END;
 
 INSERT INTO trip_catalog
-SELECT 1,1,COALESCE(json_extract(p.rates_json,'$.extraOne'),7500),c.price_version_id,r.version_id
-FROM current_prices c CROSS JOIN current_service_readiness r LEFT JOIN price_versions p ON p.id=c.price_version_id;
+SELECT 1,1,COALESCE(json_extract(p.rates_json,'$.extraOne'),7500)
+FROM current_prices c LEFT JOIN price_versions p ON p.id=c.price_version_id;
 
 WITH seed(id,kind,name,description,lakes,mode,meeting,half,full,appointment,photo,alt,credit) AS (
   VALUES

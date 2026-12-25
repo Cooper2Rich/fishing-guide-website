@@ -78,7 +78,7 @@ function requestRow(row: InquiryRow): string {
   const trip = shown(selection.tripName ?? selection.species) || ({
     fishing: 'Fishing request', electronics: 'Electronics set-up', recommendation: 'Lake recommendation',
   }[row.kind]);
-  const lake = shown(selection.lakeName ?? selection.lake ?? details.water ?? selection.location);
+  const lake = shown(selection.lakeName ?? selection.lake ?? details.water ?? selection.meetingArea ?? selection.location);
   const note = row.notes.length > 140 ? row.notes.slice(0, 140) + '…' : row.notes;
   return `<li><a class="workspace-request" href="${recordPath(row.id)}"><strong>${e(row.name || row.reference)}</strong><span>${e(businessLabel(row.business_state))}</span><span>${e(trip)} · ${e(lake || 'Lake not specified')}</span>
     <span>Preferred: ${e(shown(details.preferredDate) || 'Not specified')}</span><span>Received: ${e(date(row.received_at))}</span><span class="workspace-request-note">${e(note || 'No customer note')}</span></a></li>`;
@@ -145,7 +145,7 @@ export function readableDetails(raw: string): string {
   const items: [string, unknown][] = [['Recommended lake', details.water], ['Lake / nearby town', details.otherWater], ['Experience', selection.tripName ?? selection.species], ['Lake', selection.lakeName ?? selection.lake], ['Package', selection.duration], ['Anglers', selection.partySize], ['Meeting area', selection.meetingArea ?? selection.location], ['Preferred date', details.preferredDate], ['Gear arrangement', details.equipment], ['Personal equipment details', details.equipmentNotes], ['Boat, electronics and appointment details', details.appointmentNotes]];
   const seasonal = object(details.seasonalReadiness);
   if (typeof seasonal.version === 'string') items.push(['Original seasonal version', seasonal.version]);
-  if (Array.isArray(seasonal.windows)) for (const [index, rawWindow] of seasonal.windows.slice(0, 3).entries()) {
+  if (Array.isArray(seasonal.windows)) for (const [index, rawWindow] of seasonal.windows.slice(0, 60).entries()) {
     const window = object(rawWindow); const prefix = `Original season ${index + 1}`;
     items.push([`${prefix} lake`, window.lake], [`${prefix} first eligible date`, window.startsOn], [`${prefix} last eligible date`, window.endsOn], [`${prefix} approach`, window.approach], [`${prefix} equipment`, window.equipment]);
   }
@@ -159,7 +159,7 @@ function readableQuote(quote: QuoteRow): string {
   const offer = object(breakdown.tripOffering);
   if (offer.id) {
     return readableDetails(JSON.stringify({ selection: breakdown.selection, preferredDate: snapshot.preferredDate ?? snapshot.approvedDate,
-      seasonalReadiness: offer.season ? { version: String(offer.version), windows: [offer.season] } : undefined }))
+      seasonalReadiness: offer.season || offer.seasons ? { version: String(offer.version), windows: offer.seasons ?? [offer.season] } : undefined }))
       + `<p>Quote reference: ${e(quote.id)}. Trip offering version ${e(shown(offer.version))}.</p>`;
   }
   return readableDetails(JSON.stringify({ selection: breakdown.selection, preferredDate: snapshot.preferredDate ?? snapshot.approvedDate }))

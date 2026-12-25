@@ -1,10 +1,9 @@
 import { openIntake } from './intake-security.ts';
-import { CLOSED_READINESS, chicagoDate, currentReadiness, readinessContext } from './readiness.ts';
-import type { Readiness } from './readiness.ts';
+import { chicagoDate } from './readiness-policy.ts';
 import type { RuntimeEnv } from './env.ts';
 import { calculateQuote, createRequestQuote } from './domain/quotes.ts';
 import type { PriceVersion, QuoteBreakdown } from './domain/quotes.ts';
-import { serviceErrors } from './domain/services.ts';
+import { selectedTrip, serviceErrors } from './domain/services.ts';
 import { publishedTrips } from './domain/trip-offerings.ts';
 import type { TripCatalog } from './domain/trip-offerings.ts';
 import { validateBooking } from './domain/validation.ts';
@@ -27,11 +26,12 @@ const unavailable = (status = 503, message = 'Online requests are unavailable. N
 export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: AtomicDatabase, now = Date.now()): Promise<Response | null> {
   const url = new URL(request.url); const path = url.pathname;
   if (!PATHS.includes(path) && path !== '/request-received') return null;
+  const requestedTrip = url.searchParams.get('trip') ?? url.searchParams.get('type') ?? (path.endsWith('electronics-setup') ? 'electronics' : '');
   if (!['GET', 'HEAD', 'POST'].includes(request.method) || path === '/request-received' && request.method === 'POST') return html('Method unavailable.', 405, { Allow: 'GET, HEAD' });
   const { db, secret } = await openIntake(env, dbPort, now);
   if (!secret || !db) {
     if (path === '/request-received') return unavailable(404);
-    const page = renderCatalogPage(path,db ? await readTripCatalog(db).catch(() => null) : null,now,url.searchParams.get('trip') ?? url.searchParams.get('type') ?? '');
+    const page = renderCatalogPage(path,db ? await readTripCatalog(db).catch(() => null) : null,now,requestedTrip);
     return html(page.html,page.status);
   }
   const browser = intakeBrowser(request, secret); const { validCookie, cookieHeader, access } = browser;
@@ -42,17 +42,20 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
     return receipt ? html(receiptPage(receipt)) : unavailable(404, 'This private receipt is unavailable in this browser. Call Tyson with your saved reference.');
   }
   if (env.MANAGED_INTAKE_ENABLED === 'true' && request.method !== 'POST' && !await intakeCapacityAvailable(db, now)) {
-    const page = renderCatalogPage(path,await readTripCatalog(db).catch(() => null),now,url.searchParams.get('trip') ?? url.searchParams.get('type') ?? '');
+    const page = renderCatalogPage(path,await readTripCatalog(db).catch(() => null),now,requestedTrip);
     return html(page.html,page.status);
   }
-  let readiness: Readiness = { id: CLOSED_READINESS, entries: [] };
-  try { readiness = await currentReadiness(db); } catch { /* Seasonal fails closed; bass and electronics remain available. */ }
   let catalog: TripCatalog | null = await readTripCatalog(db).catch(() => null);
-  const context = (date?: string) => ({ ...readinessContext(readiness, chicagoDate(now), date), requestOnly: true, ...(catalog ? { catalog } : {}) });
+  const emptyCatalog: TripCatalog = {version:0,thirdAnglerCents:0,offerings:[]};
+  const context = (date?: string) => ({ today:chicagoDate(now), ...(date ? {date} : {}), requestOnly:true, catalog:catalog ?? emptyCatalog });
   const initial = { kind: path.endsWith('electronics-setup') ? 'electronics' : 'fishing', species: 'bass', lake: 'discussion',
     duration: path.endsWith('full-day') ? 'full-day' : 'half-day', partySize: '2', equipment: 'provided', tripId: '' };
   const offerings = publishedTrips(catalog).filter(trip => trip.kind === initial.kind);
-  const stamp = async (p: PriceVersion) => `${p.id}~${await browser.stamp(`estimate:${token}:${p.id}:${catalog?.version}:${JSON.stringify(selectionFromInputs(inputs))}${inputs.species && inputs.species !== 'bass' ? `:${readiness.id}:${inputs.date}` : ''}`)}`;
+  const stamp = async (p: PriceVersion) => {
+    const selection = selectionFromInputs(inputs);
+    const date = catalog && selectedTrip(selection,catalog)?.seasonMode === 'seasonal' ? inputs.date ?? '' : '';
+    return `${p.id}~${await browser.stamp(`estimate:${token}:${p.id}:${catalog?.version}:${JSON.stringify(selection)}:${date}`)}`;
+  };
   let inputs: Record<string, string> = initial; let token: string; let fields: Record<string, string>;
   let errors: Record<string, string>; let notice = ''; let status = 200;
   if (request.method === 'POST') {
@@ -70,7 +73,7 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
     if (inputs.kind !== initial.kind) errors.kind = 'Choose the matching service form.';
     let prices: PriceVersion;
     try { if (!catalog) throw new Error('Trips unavailable'); prices = await currentPrices(db); } catch {
-      return html(bookingForm(path, inputs, errors, token, '', undefined, 'Current rates are unavailable. Your corrections are preserved. No request has been accepted. Call Tyson at (903) 286-3878.', false, { ...context(inputs.date), catalog: {version:0,thirdAnglerCents:0,offerings:[]} }), 503);
+      return html(bookingForm(path, inputs, errors, token, '', undefined, 'Current rates are unavailable. Your corrections are preserved. No request has been accepted. Call Tyson at (903) 286-3878.', false, context(inputs.date)), 503);
     }
     let estimate: QuoteBreakdown | undefined;
     if (!Object.keys(serviceErrors(selectionFromInputs(inputs), context(inputs.date))).length) estimate = calculateQuote(selectionFromInputs(inputs), prices, context(inputs.date));
@@ -86,21 +89,19 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
       if (!ip) { notice = 'This form is temporarily unavailable. Your request has not been accepted. Call Tyson at (903) 286-3878.'; status = 503; }
       else try {
         const receipt = await saveBooking(db, validated.value, result.quote, intentHash,
-          await privateIpHourDigest(ip, new TextEncoder().encode(secret), now), await access(reference), now, readiness.id);
+          await privateIpHourDigest(ip, new TextEncoder().encode(secret), now), await access(reference), now);
         return new Response(null, { status: 303, headers: { Location: `/request-received?reference=${receipt.reference}` } });
       } catch (error) {
         let revised = prices;
         try { revised = await currentPrices(db); } catch { /* Preserve corrections during a full storage outage. */ }
-        const previousReadiness = readiness.id;
         const previousCatalog = catalog?.version;
         catalog = await readTripCatalog(db).catch(() => null);
-        try { readiness = await currentReadiness(db); } catch { readiness = { id: CLOSED_READINESS, entries: [] }; }
         if (!catalog) {
           estimate = undefined;
           estimateToken = '';
           notice = 'Current trip offerings are unavailable. Your request has not been accepted. Call Tyson to discuss current trips.';
           status = 503;
-        } else if (catalog.version !== previousCatalog || inputs.species !== 'bass' && inputs.kind === 'fishing' && readiness.id !== previousReadiness) {
+        } else if (catalog.version !== previousCatalog) {
           errors = { ...serviceErrors(validated.value.selection, context(inputs.date)) };
           estimate = Object.keys(errors).length ? undefined : calculateQuote(validated.value.selection, revised, context(inputs.date));
           estimateToken = estimate ? await stamp(revised) : '';
@@ -124,11 +125,10 @@ export async function bookingRoute(request: Request, env: RuntimeEnv, dbPort?: A
   }
   token = await browser.token(now);
   if (!catalog) return unavailable(503,'Current trip offerings are unavailable. Please call Tyson for current prices and arrangements.');
-  const requested = url.searchParams.get('trip') ?? url.searchParams.get('type');
   const preferred = offerings.find(trip => trip.id === (initial.kind === 'fishing' ? 'bass' : 'electronics'));
   const lake = url.searchParams.get('lake');
   const eligible = offerings.filter(trip => !lake || lake === 'discussion' || trip.lakes.some(place => place.id === lake));
-  const chosen = requested ? offerings.find(trip => trip.id === requested) : eligible.find(trip => trip === preferred) ?? eligible[0];
+  const chosen = requestedTrip ? offerings.find(trip => trip.id === requestedTrip) : eligible.find(trip => trip === preferred) ?? eligible[0];
   if (!chosen) return unavailable(200,'This trip is no longer offered here. See current trips or call Tyson for help.');
   if (chosen.kind === 'fishing') {
     inputs.species = chosen.id;

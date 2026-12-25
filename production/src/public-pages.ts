@@ -7,7 +7,7 @@ import type { Readiness } from './readiness-policy.ts';
 import { templates } from './public-templates.ts';
 import { bookingTerms, cancellationTerms, privacyTerms } from './booking-policy.ts';
 import { canonicalLink } from './search-discovery.ts';
-import { publishedTrips, tripPath, tripPhotoPath } from './domain/trip-offerings.ts';
+import { openTripSeasons, publishedTrips, tripPath, tripPhotoPath } from './domain/trip-offerings.ts';
 import type { TripCatalog, TripOffering } from './domain/trip-offerings.ts';
 import { chicagoDate } from './readiness-policy.ts';
 
@@ -143,7 +143,7 @@ function tripPrices(catalog: TripCatalog | null, trips: readonly TripOffering[])
 
 function tripCard(trip: TripOffering, now: number): string {
   const today = chicagoDate(now);
-  const windows = trip.seasons.filter(season => season.open && season.endsOn >= today);
+  const windows = openTripSeasons(trip).filter(season => season.endsOn >= today);
   const lakeNames = trip.lakes.map(lake => lakes.some(page => page.slug === lake.id) ? link('/lakes/' + lake.id,lake.name) : escape(lake.name));
   const photo = trip.photo ? `<figure class="trip-card-photo"><img src="${escape(tripPhotoPath(trip))}" alt="${escape(trip.photo.alt)}" loading="lazy" width="480" height="300"><figcaption>${escape(trip.photo.credit)}</figcaption></figure>` : '';
   return `<article class="seasonal-trip-card" id="${escape(trip.id)}">${photo}<h3>${link(tripPath(trip.id),trip.name)}</h3><p>${escape(trip.description)}</p>
@@ -187,7 +187,7 @@ export function renderCatalogPage(path: string, catalog: TripCatalog | null, now
     const duration = path.split('/').at(-1);
     const matches = trips.filter(trip => (requested ? trip.id === requested : true) &&
       (duration === 'electronics-setup' ? trip.kind === 'electronics' : trip.kind === 'fishing' && (duration === 'half-day' ? trip.halfDay : trip.fullDay) !== null));
-    if (requested && !matches.length || !catalog) return { html:unavailable(), status:catalog ? 404 : requested ? 503 : 200 };
+    if (requested && !matches.length || !catalog) return { html:unavailable(), status:catalog ? 404 : 200 };
     return { html:layout(path,'Request a trip',heading('Let’s talk about your trip.',formAvailable ? 'Choose a trip or call Tyson.' : 'Online requests are temporarily unavailable. Call Tyson to discuss availability and arrangements.', 'YOUR NEXT GOOD DAY',lakePhoto('cedar-creek'))
       + catalogSection(matches) + `<section class="container public-bottom">${call} ${link('/book-a-trip','See all trips')}</section>`), status:200 };
   }

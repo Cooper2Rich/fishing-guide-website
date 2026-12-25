@@ -20,19 +20,21 @@ export function unavailablePaymentDraft(fields:Record<string,string>,error:strin
   <dl class="workspace-details">${[['amount','Amount (USD)'],['method','Direct method'],['collected','Collected Chicago time'],['offset','UTC offset'],['approval','Original approval'],['operation','Retry operation']].map(([key,label])=>`<dt>${label}</dt><dd class="workspace-copy">${e(fields[key!]??'')}</dd>`).join('')}</dl>`;
 }
 export async function paymentControls(db:AtomicDatabase,id:string,csrf:string,fields:Record<string,string>={},error=''):Promise<string> {
- const s=await balanceSummary(db,id);if(!s)return '';
- const rows=(await db.prepare(`SELECT p.amount_cents,o.method,o.collected_at,o.recorded_at,a.role FROM offline_collections o
-   JOIN payments p ON p.id=o.payment_id JOIN administrators a ON a.id=o.actor_id
-   WHERE p.inquiry_id=? ORDER BY o.recorded_at DESC,p.id DESC LIMIT 25`).bind(id)
-  .all<{amount_cents:number;method:string;collected_at:number;recorded_at:number;role:string}>()).results;
+ const s=await balanceSummary(db,id);
  const exceptions=(await db.prepare(`SELECT e.exception_code,e.received_at FROM provider_events e JOIN stripe_event_details d ON d.event_id=e.id
    LEFT JOIN checkout_attempts c ON c.id=d.checkout_id WHERE e.state='failed' AND
    (c.inquiry_id=? OR json_extract(d.verified_json,'$.booking')=?) ORDER BY e.received_at DESC,e.id DESC LIMIT 10`).bind(id,id)
   .all<{exception_code:string;received_at:number}>()).results;
+ const warnings = exceptions.length ? `<h3>Payment exceptions requiring review</h3><ul>${exceptions.map(r=>`<li>${e(r.exception_code)} · received ${e(calendarDisplay(r.received_at))}. Review the original provider event; no additional reservation or refund is implied.</li>`).join('')}</ul>` : '';
+ if (!s) return warnings;
+ const rows=(await db.prepare(`SELECT p.amount_cents,o.method,o.collected_at,o.recorded_at,a.role FROM offline_collections o
+   JOIN payments p ON p.id=o.payment_id JOIN administrators a ON a.id=o.actor_id
+   WHERE p.inquiry_id=? ORDER BY o.recorded_at DESC,p.id DESC LIMIT 25`).bind(id)
+  .all<{amount_cents:number;method:string;collected_at:number;recorded_at:number;role:string}>()).results;
  const state=await db.prepare('SELECT business_state FROM inquiries WHERE id=?').bind(id).first<{business_state:string}>();
  const allowed=(s.mode==='phone'||s.deposit_paid) && ['confirmed','completed','no-show'].includes(state?.business_state??'') && s.balance_cents>s.collected;
  const input=(name:string)=>e(fields[name]??'');
- return paymentSummary(s)+`${exceptions.length?`<h3>Payment exceptions requiring review</h3><ul>${exceptions.map(r=>`<li>${e(r.exception_code)} · received ${e(calendarDisplay(r.received_at))}. Review the original provider event; no additional reservation or refund is implied.</li>`).join('')}</ul>`:''}
+ return paymentSummary(s)+`${warnings}
   ${rows.length?`<h3>Audited direct collections (latest 25)</h3><ul>${rows.map(r=>`<li>${money(r.amount_cents)} · ${e(r.method)} · collected ${e(calendarDisplay(r.collected_at))} · recorded by ${e(r.role)} at ${e(calendarDisplay(r.recorded_at))}. Offline payment.</li>`).join('')}</ul>`:''}
   ${error?`<p class="workspace-error" role="alert">${e(error)} Your draft is preserved. Reload to review the current balance before trying again.</p>`:''}
   ${allowed||error?`<h3>Record direct balance collection</h3><p>Tyson and Cooper may record money actually collected. Partial collections reduce the balance; concurrent entries cannot exceed it. Use the same operation when retrying a submission.</p>

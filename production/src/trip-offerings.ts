@@ -1,5 +1,4 @@
 import { DEPOSIT_CENTS } from './domain/quotes.ts';
-import type { Rates } from './domain/quotes.ts';
 import { isCalendarDate } from './domain/services.ts';
 import type { TripCatalog, TripDetails, TripLake, TripOffering, TripSeason } from './domain/trip-offerings.ts';
 import { RECOMMENDATION_LAKES } from './domain/validation.ts';
@@ -15,13 +14,8 @@ const tripLimit = 60;
 type TripRow = Pick<TripOffering, 'id' | 'kind' | 'state' | 'version'> & { details_json: string };
 type CatalogRow = {
   catalog_version: number; third_angler_cents: number; id: string | null;
-  legacy_rates: string | null; legacy_readiness: string | null; legacy_extra: number | null;
 } & Omit<TripRow, 'id' | 'version'> & { trip_version: number };
 
-const legacyKeys = {
-  bass: ['bassHalf', 'bassFull'], crappie: ['crappieHalf', 'crappieFull'],
-  'white-bass-hybrids': ['hybridsHalf', null],
-} as const;
 const parseTrip = (row: TripRow): TripOffering => ({
   ...JSON.parse(row.details_json) as TripDetails, id: row.id, kind: row.kind, state: row.state, version: row.version,
 });
@@ -29,34 +23,27 @@ export async function readTrip(db: PreparedDatabase, id: string) {
   const row = await db.prepare('SELECT id,kind,state,version,details_json FROM trip_offerings WHERE id=?').bind(tripId(id)).first<TripRow>();
   return row ? parseTrip(row) : null;
 }
+export async function readTripRevision(db: PreparedDatabase, id: string, version: number) {
+  const row = await db.prepare(`SELECT t.id,t.kind,r.state,r.version,r.details_json FROM trip_offering_revisions r
+    JOIN trip_offerings t ON t.id=r.trip_id WHERE r.trip_id=? AND r.version=?`).bind(tripId(id),version).first<TripRow>();
+  if (!row) return null;
+  const { results } = await db.prepare(`WITH seasons AS (
+    SELECT entry.value AS season, ROW_NUMBER() OVER(PARTITION BY json_extract(entry.value,'$.lake') ORDER BY r.version DESC) AS latest
+    FROM trip_offering_revisions r, json_each(r.details_json,'$.seasons') entry WHERE r.trip_id=? AND r.version<=?
+  ) SELECT season FROM seasons WHERE latest=1`).bind(id,version).all<{ season:string }>();
+  return { ...parseTrip(row), seasons:results.map(item => JSON.parse(item.season) as TripSeason) };
+}
 
 export async function readTripCatalog(db: PreparedDatabase): Promise<TripCatalog> {
   const { results } = await db.prepare(`SELECT g.version catalog_version,g.third_angler_cents,
-    CASE WHEN c.price_version_id IS NOT g.migrated_price_id THEN p.rates_json END legacy_rates,
-    CASE WHEN s.version_id IS NOT g.migrated_readiness_id THEN r.configuration_json END legacy_readiness,
-    CASE WHEN c.price_version_id IS NOT g.migrated_price_id THEN json_extract(p.rates_json,'$.extraOne') END legacy_extra,
     t.id,t.kind,t.state,t.version trip_version,t.details_json
-    FROM trip_catalog g CROSS JOIN current_prices c CROSS JOIN current_service_readiness s
-    LEFT JOIN price_versions p ON p.id=c.price_version_id
-    LEFT JOIN service_readiness_versions r ON r.id=s.version_id
-    LEFT JOIN trip_offerings t ON t.state<>'removed'
-    WHERE g.singleton=1 AND c.singleton=1 AND s.singleton=1 ORDER BY t.updated_at,t.id LIMIT ${tripLimit+1}`).all<CatalogRow>();
+    FROM trip_catalog g
+    LEFT JOIN (SELECT * FROM trip_offerings WHERE state<>'removed' ORDER BY updated_at,id LIMIT ${tripLimit+1}) t ON 1=1
+    WHERE g.singleton=1 ORDER BY t.updated_at,t.id`).all<CatalogRow>();
   const first = results[0];
   if (!first || results.length > tripLimit) throw new Error('Current trip offerings are unavailable.');
-  const legacyRates = first.legacy_rates ? JSON.parse(first.legacy_rates) as Rates : null;
-  const legacySeasons = first.legacy_readiness ? JSON.parse(first.legacy_readiness) as (TripSeason & { species: string })[] : null;
-  const offerings = results.flatMap(row => {
-    if (!row.id) return [];
-    const trip = parseTrip({ ...row, id: row.id, version: row.trip_version });
-    if (trip.version !== 1) return [trip];
-    const keys = legacyKeys[trip.id as keyof typeof legacyKeys];
-    const prices = legacyRates && (keys ? {
-      halfDay: legacyRates.base[keys[0]], fullDay: keys[1] ? legacyRates.base[keys[1]] : null,
-    } : trip.id === 'electronics' ? { appointment: legacyRates.base.electronics } : {});
-    const seasons = legacySeasons && keys && trip.seasonMode === 'seasonal' ? legacySeasons.filter(entry => entry.species === trip.id) : trip.seasons;
-    return [{ ...trip, ...prices, seasons }];
-  });
-  return { version: first.catalog_version, thirdAnglerCents: first.catalog_version === 1 ? first.legacy_extra ?? first.third_angler_cents : first.third_angler_cents, offerings };
+  const offerings = results.flatMap(row => row.id ? [parseTrip({ ...row, id: row.id, version: row.trip_version })] : []);
+  return { version: first.catalog_version, thirdAnglerCents: first.third_angler_cents, offerings };
 }
 
 const normalized = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g,' ');
@@ -104,14 +91,18 @@ export async function tripDetailsEdit(trip: TripOffering, fields: Record<string,
     const lake = existing ?? { id: 'custom-' + (await hashToken(lakeKey(custom))).slice(0,32), name: custom };
     if (!lakes.some(item => item.id === lake.id)) lakes.push(lake);
   }
+  const selectedLakes = lakes.map(lake => {
+    const current = trip.lakes.find(item => item.id === lake.id);
+    return current ?? (trip.seasons.some(season => season.lake === lake.id) ? { ...lake, seasonReview:true as const } : lake);
+  });
   return {
     name: text('name',100), description: text('description',2000),
-    lakes: trip.kind === 'fishing' ? lakes : [],
+    lakes: trip.kind === 'fishing' ? selectedLakes : [],
     halfDay: trip.kind === 'fishing' ? money(fields.halfDay ?? '',DEPOSIT_CENTS) : null,
     fullDay: trip.kind === 'fishing' ? money(fields.fullDay ?? '',DEPOSIT_CENTS) : null,
     appointment: trip.kind === 'electronics' ? money(fields.appointment ?? '',DEPOSIT_CENTS) : null,
     meetingArea: trip.kind === 'electronics' ? text('meetingArea',200) : '',
-    seasonMode: trip.seasonMode, seasons: trip.seasons.filter(season => lakes.some(lake => season.lake === lake.id)), photo,
+    seasonMode: trip.seasonMode, seasons: trip.seasons, photo,
   };
 }
 
@@ -132,7 +123,8 @@ export function tripSeasonEdit(trip: TripOffering, fields: Record<string, string
   if (season.approach.length > 2000 || season.equipment.length > 2000 || season.open && (!season.approach || !season.equipment)) {
     throw new RangeError('An open season requires an approach and equipment, each up to 2,000 characters.');
   }
-  return { ...trip, seasons: [...trip.seasons.filter(item => item.lake !== season.lake),season] };
+  const lakes = trip.lakes.map(lake => lake.id === season.lake ? { id: lake.id, name: lake.name } : lake);
+  return { ...trip, lakes, seasons: [...trip.seasons.filter(item => item.lake !== season.lake),season] };
 }
 
 export function verifyPublishedTrip(kind: TripOffering['kind'], details: TripDetails, extra: number) {
@@ -161,11 +153,14 @@ export async function saveTrip(
 ): Promise<'saved' | 'stale' | 'conflict'> {
   const key = 'trip:' + edit.operation;
   const asset = edit.data.photo?.kind === 'asset' ? edit.data.photo.key : null;
-  const details = JSON.stringify({
+  const currentDetails: TripDetails = {
     name: edit.data.name, description: edit.data.description, lakes: edit.data.lakes,
     halfDay: edit.data.halfDay, fullDay: edit.data.fullDay, appointment: edit.data.appointment, meetingArea: edit.data.meetingArea,
     seasonMode: edit.data.seasonMode, seasons: edit.data.seasons, photo: edit.data.photo,
-  });
+  };
+  const details = JSON.stringify(currentDetails);
+  const revisionDetails = JSON.stringify({ ...currentDetails, seasons:edit.data.seasons.filter(season =>
+    JSON.stringify(season) !== JSON.stringify(trip.seasons.find(previous => previous.lake === season.lake))) });
   const fingerprint = await hashToken(JSON.stringify({ actor: actor.id, trip: trip.id, action: edit.action, version: edit.version,
     catalogVersion: edit.catalogVersion, state: edit.state, details }));
   const receipt = () => db.prepare('SELECT actor_id,detail_json FROM audit_entries WHERE operation_key=?').bind(key).first<{actor_id:string; detail_json:string}>();
@@ -192,9 +187,9 @@ export async function saveTrip(
           asset_id=excluded.asset_id,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
         .bind(trip.id,trip.kind,edit.state,edit.version+1,details,asset,actor.id,now),
       db.prepare(`INSERT INTO trip_offering_revisions
-        SELECT id,version,state,details_json,asset_id,updated_by,updated_at FROM trip_offerings WHERE id=?`).bind(trip.id),
+        SELECT id,version,state,?,asset_id,updated_by,updated_at FROM trip_offerings WHERE id=?`).bind(revisionDetails,trip.id),
       db.prepare('UPDATE trip_catalog SET version=version+1 WHERE singleton=1').bind(),
-      ...(asset ? [db.prepare("UPDATE testimonial_uploads SET state='linked',updated_at=? WHERE asset_id=? AND actor_id=? AND content_id=? AND state='stored'").bind(now,asset,actor.id,trip.id)] : []),
+      ...(asset ? [db.prepare("UPDATE testimonial_uploads SET state='linked',updated_at=?,trip_draft_json=NULL WHERE asset_id=? AND actor_id=? AND content_id=? AND state='stored'").bind(now,asset,actor.id,trip.id)] : []),
       ...costs.map(cost => capacity.finishStatement(key,cost.budgetId,'settled')),
     ]);
     return 'saved';
@@ -216,13 +211,23 @@ export async function saveThirdAngler(db: AtomicDatabase, actor: StaffActor, cat
   const receipt = () => db.prepare('SELECT actor_id,detail_json FROM audit_entries WHERE operation_key=?').bind(key).first<{actor_id:string;detail_json:string}>();
   const prior = await receipt();
   if (prior) return prior.actor_id === actor.id && prior.detail_json === detail;
-  await db.batch([
-    db.prepare(`UPDATE trip_catalog SET third_angler_cents=?,version=version+1 WHERE singleton=1 AND version=?
-      AND ${currentStaffSql} AND NOT EXISTS(SELECT 1 FROM audit_entries WHERE operation_key=?)`)
-      .bind(amount,edit.catalogVersion,...staffBindings(actor,now),key),
-    db.prepare(`INSERT INTO audit_entries(id,actor_id,actor_kind,action,operation_key,detail_json,created_at)
-      SELECT ?,?,'administrator','trip.third-angler',?,?,? WHERE changes()=1`).bind(crypto.randomUUID(),actor.id,key,detail,now),
-  ]);
-  const saved = await receipt();
-  return saved?.actor_id === actor.id && saved.detail_json === detail;
+  const capacity = new Capacity(db);
+  try {
+    await db.batch([
+      db.prepare(`INSERT INTO audit_entries(id,actor_id,actor_kind,action,operation_key,detail_json,created_at)
+        VALUES(CASE WHEN ${currentStaffSql} AND EXISTS(SELECT 1 FROM trip_catalog WHERE singleton=1 AND version=?)
+          THEN ? ELSE NULL END,?,'administrator','trip.third-angler',?,?,?)`)
+        .bind(...staffBindings(actor,now),edit.catalogVersion,crypto.randomUUID(),actor.id,key,detail,now),
+      ...capacity.reserveStatements(key,'existing-work',CONTENT_COSTS,now,now+DAY),
+      db.prepare('UPDATE trip_catalog SET third_angler_cents=?,version=version+1 WHERE singleton=1').bind(amount),
+      ...CONTENT_COSTS.map(cost => capacity.finishStatement(key,cost.budgetId,'settled')),
+    ]);
+    return true;
+  } catch (error) {
+    const winner = await receipt();
+    if (winner) return winner.actor_id === actor.id && winner.detail_json === detail;
+    const latest = await db.prepare('SELECT version FROM trip_catalog WHERE singleton=1').first<{version:number}>();
+    if (latest && latest.version !== edit.catalogVersion) return false;
+    throw error;
+  }
 }

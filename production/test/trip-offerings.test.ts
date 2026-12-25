@@ -8,6 +8,7 @@ import { selectedTrip, serviceErrors } from '../src/domain/services.ts';
 import type { ServiceSelection } from '../src/domain/services.ts';
 import { tripPhotoPath } from '../src/domain/trip-offerings.ts';
 import { priceEdit, savePrices } from '../src/prices.ts';
+import { INITIAL_PRICES } from '../src/domain/quotes.ts';
 import { renderCatalogPage } from '../src/public-pages.ts';
 import { currentReadiness, readinessEdit, saveReadiness } from '../src/readiness.ts';
 import { collectExport } from '../src/record-export.ts';
@@ -150,6 +151,9 @@ test('both roles manage a new trip and the public request keeps its original nam
   assert.deepEqual(await collectExport(f.port,[reference]),original);
   const record = (await workspaceRoute(staffRequest('/guide/requests/'+reference,tyson.cookie),env,f.deps))!;
   assert.match(await record.text(),/Lure workshop/);
+  const deletion = (await workspaceRoute(staffRequest('/guide/requests/'+reference+'/delete',tyson.cookie),env,f.deps))!;
+  assert.equal(deletion.status,200);
+  assert.match(await deletion.text(),/Review deletion eligibility/);
 });
 
 test('trip photos retain permission and recover the original upload without a duplicate write', async t => {
@@ -176,8 +180,14 @@ test('trip photos retain permission and recover the original upload without a du
   const draftHtml = await first.text();
   assert.match(draftHtml,/Bass photo draft/);
   assert.match(draftHtml,/Check original upload/);
+  const list = (await tripOfferingRoute(staffRequest('/guide/trips',login.cookie),env,f.deps))!;
+  assert.match(await list.text(),new RegExp(draft.operation!));
+  const reOpened = (await tripOfferingRoute(staffRequest(path+'?upload='+draft.operation,login.cookie),env,f.deps))!;
+  const reopenedHtml = await reOpened.text();
+  assert.match(reopenedHtml,/A retained description/);
+  assert.match(reopenedHtml,/Check original upload/);
   const recovered = (await tripOfferingRoute(multipart(path,login.cookie,{
-    ...draft,action:'recover-photo',recoveryOperation:formField(draftHtml,'recoveryOperation'),
+    ...draft,action:'recover-photo',recoveryOperation:formField(reopenedHtml,'recoveryOperation'),
   }),env,f.deps))!;
   const recoveredHtml = await recovered.text();
   assert.match(recoveredHtml,/Photo recovered/);
@@ -194,4 +204,55 @@ test('trip photos retain permission and recover the original upload without a du
   assert.equal(served.headers.get('Content-Type'),'image/png');
   assert.equal((await tripOfferingRoute(new Request(host+tripPhotoPath(before)),env,f.deps))?.status,404);
   assert.equal((await tripOfferingRoute(new Request(host+tripPhotoPath(current)),{...env,APP_ENV:'live'},f.deps))?.status,404);
+});
+
+test('removing and re-adding a lake preserves Tyson’s saved season and requires a fresh opening decision',async t=>{
+  const f=await staffFixture();t.after(f.close);f.db.exec(photoBudgets(now));
+  const owner=await f.login();const cooper=await f.login(staffEnv.GOOGLE_COOPER_SUBJECT!);
+  const path='/guide/trips/crappie';
+  const season={action:'season-lake',version:'1',catalogVersion:'1',operation:crypto.randomUUID(),lake:'lake-athens',
+    open:'1',startsOn:'2026-10-23',endsOn:'2026-10-25',approach:'Tyson original approach',equipment:'Original rods',csrf:owner.csrf};
+  assert.equal((await tripOfferingRoute(multipart(path,owner.cookie,season),staffEnv,f.deps))?.status,303);
+  const cedar=String(eastTexasLakes.findIndex(lake=>lake.id==='cedar-creek'));
+  const athens=String(eastTexasLakes.findIndex(lake=>lake.id==='lake-athens'));
+  const detail={action:'save',kind:'fishing',name:'Crappie trips',description:'Family days on the water',halfDay:'300',fullDay:'650',
+    [`lake-${cedar}`]:'cedar-creek',version:'2',catalogVersion:'2',operation:crypto.randomUUID(),csrf:cooper.csrf};
+  assert.equal((await tripOfferingRoute(multipart(path,cooper.cookie,detail),staffEnv,f.deps))?.status,303);
+  assert.equal((await tripOfferingRoute(multipart(path,cooper.cookie,{...detail,version:'3',catalogVersion:'3',
+    operation:crypto.randomUUID(),[`lake-${athens}`]:'lake-athens'}),staffEnv,f.deps))?.status,303);
+  const catalog=await readTripCatalog(f.port);
+  const saved=catalog.offerings.find(trip=>trip.id==='crappie')!;
+  assert.equal(saved.seasons.find(item=>item.lake==='lake-athens')?.approach,'Tyson original approach');
+  assert.ok(serviceErrors({kind:'fishing',species:'crappie',lake:'lake-athens',partySize:2,duration:'half-day'},
+    {catalog,date:'2026-10-24'}).species);
+});
+
+test('Tyson can confirm a previously saved phone draft at its quoted price after the trip is removed',async t=>{
+  const f=await staffFixture();t.after(f.close);f.db.exec(photoBudgets(now));
+  const tyson=await f.login();const cooper=await f.login(staffEnv.GOOGLE_COOPER_SUBJECT!);
+  const post=(path:string,cookie:string,fields:Record<string,string>)=>new Request(host+path,{method:'POST',
+    headers:{Cookie:cookie,Origin:host,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields)});
+  const draft=(await workspaceRoute(post('/guide/phone',cooper.cookie,{
+    csrf:cooper.csrf,operation:crypto.randomUUID(),priceVersion:INITIAL_PRICES.id,readinessVersion:'unconfigured',catalogVersion:'1',
+    kind:'fishing',species:'bass',lake:'lake-athens',duration:'half-day',partySize:'3',equipment:'provided',
+    name:'Phone quote customer',email:'phone@example.invalid',phone:'9035550123',date:'2026-10-25',
+  }),staffEnv,f.deps))!;
+  assert.equal(draft.status,303);
+  const path=draft.headers.get('Location')!+'/phone-confirm';
+  const remove=post('/guide/trips/bass',tyson.cookie,{action:'remove',confirm:'remove',csrf:tyson.csrf,operation:crypto.randomUUID(),catalogVersion:'1',version:'1'});
+  assert.equal((await tripOfferingRoute(remove,staffEnv,f.deps))?.status,303);
+  const rate=post('/guide/trips',cooper.cookie,{action:'third-angler',csrf:cooper.csrf,operation:crypto.randomUUID(),catalogVersion:'2',version:'0',thirdAngler:'120'});
+  assert.equal((await tripOfferingRoute(rate,staffEnv,f.deps))?.status,303);
+  const editor=(await workspaceRoute(staffRequest(path,tyson.cookie),staffEnv,f.deps))!;
+  const markup=await editor.text();
+  assert.match(markup,/original arrangements and quoted price/);
+  const fields=Object.fromEntries([...markup.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(match=>[match[1]!,match[2]!]));
+  const reviewInput={...fields,action:'review',start:'2026-10-25T09:00',end:'2026-10-25T11:00',meeting:'Lake ramp',gear:'Guide provides rods',personalGear:'no'};
+  const review=(await workspaceRoute(post(path,tyson.cookie,reviewInput),staffEnv,f.deps))!;
+  const quote=await review.text();
+  assert.equal(review.status,200);
+  assert.match(quote,/\$375\.00 due directly/);
+  const confirmed=(await workspaceRoute(post(path,tyson.cookie,{...reviewInput,action:'confirm',reviewHash:formField(quote,'reviewHash')}),staffEnv,f.deps))!;
+  assert.equal(confirmed.status,200);
+  assert.match(await confirmed.text(),/Phone reservation confirmed/);
 });

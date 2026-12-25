@@ -8,7 +8,7 @@ import { cancelLateMedia,mediaDeadline } from './media-deadline.ts';
 
 export type MediaBucket = Pick<R2Bucket,'put' | 'get'>;
 export type Testimonial = ContentRow & { photo_alt: string; credit: string; removed?: boolean };
-export type Upload = { operation: string; actor_id: string; content_id: string; environment: string; asset_id: string; object_key: string; checksum: string; mime_type: string; bytes: number; width: number; height: number; state: 'reserved' | 'stored' | 'linked'; created_at: number; updated_at: number };
+export type Upload = { operation: string; actor_id: string; content_id: string; environment: string; asset_id: string; object_key: string; checksum: string; mime_type: string; bytes: number; width: number; height: number; state: 'reserved' | 'stored' | 'linked'; created_at: number; updated_at: number; trip_draft_json: string | null };
 export type TestimonialEdit = { operation: string; version: number; title: string; body: string; alt: string; credit: string; visibility: 'draft' | 'published' | 'unpublished'; permission: 0 | 1; demo: 0 | 1; removed?: true };
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 export function testimonialId(id: string) { if (!uuid.test(id)) throw new RangeError('Invalid story reference.'); return id; }
@@ -53,7 +53,7 @@ function finishUploadStatements(db: AtomicDatabase, operation: string, bytes: nu
 /** Reserve before the external write. Unknown puts retain the key, bytes and
  * operation reservation forever until reviewed recovery, never automatic expiry.
  * A request can dispatch only once; retries reuse its stored result. */
-export async function stagePhoto(db: AtomicDatabase, bucket: MediaBucket, actor: string, id: string, environment: string, operation: string, photo: Photo, now: number, deadline = 10_000, collection: 'testimonials' | 'site-photos' | 'trip-photos' = 'testimonials'): Promise<string> {
+export async function stagePhoto(db: AtomicDatabase, bucket: MediaBucket, actor: string, id: string, environment: string, operation: string, photo: Photo, now: number, deadline = 10_000, collection: 'testimonials' | 'site-photos' | 'trip-photos' = 'testimonials', tripDraft: string | null = null): Promise<string> {
   if (collection !== 'trip-photos') testimonialId(id);
   else if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(id)) throw new RangeError('Invalid trip reference.');
   testimonialId(operation);
@@ -68,9 +68,9 @@ export async function stagePhoto(db: AtomicDatabase, bucket: MediaBucket, actor:
   const costs = uploadCosts(photo.bytes.length);
   try {
     await db.batch([
-      db.prepare(`INSERT INTO testimonial_uploads(operation,actor_id,content_id,environment,asset_id,object_key,checksum,mime_type,bytes,width,height,state,created_at,updated_at)
-        VALUES(?,CASE WHEN EXISTS(SELECT 1 FROM administrators WHERE id=? AND enabled=1 AND role IN ('tyson','cooper')) THEN ? ELSE NULL END,?,?,?,?,?,?,?,?,?,'reserved',?,?)`)
-        .bind(operation,actor,actor,id,environment,assetId,objectKey,photo.checksum,photo.mime,photo.bytes.length,photo.width,photo.height,now,now),
+      db.prepare(`INSERT INTO testimonial_uploads(operation,actor_id,content_id,environment,asset_id,object_key,checksum,mime_type,bytes,width,height,state,created_at,updated_at,trip_draft_json)
+        VALUES(?,CASE WHEN EXISTS(SELECT 1 FROM administrators WHERE id=? AND enabled=1 AND role IN ('tyson','cooper')) THEN ? ELSE NULL END,?,?,?,?,?,?,?,?,?,'reserved',?,?,?)`)
+        .bind(operation,actor,actor,id,environment,assetId,objectKey,photo.checksum,photo.mime,photo.bytes.length,photo.width,photo.height,now,now,tripDraft),
       ...capacity.reserveStatements(key,'new-work',costs,now,now+DAY),
     ]);
   } catch (error) { const winner = await uploadReceipt(db,operation); if (winner && winner.actor_id === actor && winner.content_id === id && winner.environment === environment && winner.checksum === photo.checksum && winner.state !== 'reserved') return winner.asset_id; throw error; }

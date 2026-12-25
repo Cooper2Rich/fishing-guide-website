@@ -58,7 +58,10 @@ export async function tripOfferingRoute(request: Request, env: RuntimeEnv, deps:
       if (!photo) return unavailable(404);
       if (photo.kind === 'bundled' && bundled.some(item => item.token === photo.key)) {
         const asset = await env.ASSETS.fetch(new Request(new URL('/assets/' + photo.key,url),{ method:request.method }));
-        if (!actor && !await read()) return unavailable(404);
+        if (!actor && !await read().catch(() => null)) {
+          if (asset.body) void asset.body.cancel().catch(() => {});
+          return unavailable(404);
+        }
         return asset;
       }
       const asset = await db.prepare('SELECT * FROM assets WHERE id=? AND environment=?').bind(key,environment).first<AssetRow>();
@@ -67,7 +70,7 @@ export async function tripOfferingRoute(request: Request, env: RuntimeEnv, deps:
       if (request.method === 'HEAD') return new Response(null,{headers});
       await reserveMediaRead(db,now);
       const object = await mediaDeadline(env.MEDIA.get(asset.object_key),10_000,cancelLateMedia);
-      if (!object || object.size !== asset.bytes || !actor && !await read()) {
+      if (!object || object.size !== asset.bytes || !actor && !await read().catch(() => null)) {
         if (object) cancelLateMedia(object);
         return unavailable(404);
       }
@@ -76,9 +79,18 @@ export async function tripOfferingRoute(request: Request, env: RuntimeEnv, deps:
     if (!actor) return unavailable(404);
     page = async (title, body, status = 200) => workspacePage(title,body,actor,env,path,status,await workspaceNavigation(db,now));
     const catalog = await readTripCatalog(db);
+    const uploads = await db.prepare(`SELECT operation,content_id,state FROM testimonial_uploads WHERE environment=? AND actor_id=?
+      AND trip_draft_json IS NOT NULL AND state IN ('reserved','stored') ORDER BY content_id LIMIT 25`)
+      .bind(environment,actor.id).all<{operation:string;content_id:string;state:string}>();
+    const recoverUrl = (tripId:string, operation:string) => editTripPath(tripId) + '?upload=' + encodeURIComponent(operation);
+    const recoverButton = () => `<p>Review the original upload before selecting another file.</p><input type="hidden" name="recoveryOperation" value="${crypto.randomUUID()}"><button class="button button-secondary" name="action" value="recover-photo" formnovalidate>Check original upload</button>`;
     const tab = url.searchParams.get('tab') === 'unpublished' ? 'unpublished' : 'published';
     if (path === tripsPath) {
-      if (['GET','HEAD'].includes(request.method)) return page('Trips offered',tripListBody(catalog,actor.csrf,tab));
+      if (['GET','HEAD'].includes(request.method)) {
+        const recovery = uploads.results.length ? `<h2>Trip photos needing review</h2><ul>${uploads.results.map(upload =>
+          `<li><a href="${recoverUrl(upload.content_id,upload.operation)}">${e(catalog.offerings.find(trip => trip.id === upload.content_id)?.name || 'Unpublished draft')} · Continue original upload</a></li>`).join('')}</ul>` : '';
+        return page('Trips offered',tripListBody(catalog,actor.csrf,tab)+recovery);
+      }
       if (request.method !== 'POST') return page('Trips offered','<p>Use the trip catalog forms.</p>',405);
       let fields: Record<string,string> = {};
       try {
@@ -103,8 +115,18 @@ export async function tripOfferingRoute(request: Request, env: RuntimeEnv, deps:
     if (['GET','HEAD'].includes(request.method)) {
       if (match[2]) return stored ? page('Remove trip',tripRemoveBody(stored,catalog,actor.csrf)) : unavailable(404);
       if (!stored && !/^[a-f0-9-]{36}$/.test(id)) return page('Trip unavailable','<p><a href="/guide/trips">Trips offered</a></p>',404);
-      const item = stored ?? blankTrip(id,url.searchParams.get('kind') === 'electronics' ? 'electronics' : 'fishing');
-      return page(item.name || 'New trip',tripEditorBody(item,catalog,actor.csrf,actor.role==='tyson',await library()));
+      const upload = url.searchParams.get('upload');
+      const receipt = upload ? await uploadReceipt(db,upload) : null;
+      if (upload && (!receipt?.trip_draft_json || receipt.actor_id !== actor.id || receipt.content_id !== id ||
+          receipt.environment !== environment || receipt.state === 'linked')) return page('Trip photo unavailable','<p>Return to Trips offered and select the original photo operation.</p>',404);
+      const fields = receipt?.trip_draft_json ? JSON.parse(receipt.trip_draft_json) as Record<string,string> : {};
+      if (receipt?.state === 'stored') fields.staged = receipt.asset_id;
+      const item = stored ?? blankTrip(id,(fields.kind ?? url.searchParams.get('kind')) === 'electronics' ? 'electronics' : 'fishing');
+      const outstanding = uploads.results.find(entry => entry.content_id === id);
+      const editor = tripEditorBody(item,catalog,actor.csrf,actor.role==='tyson',await library(),fields,
+        receipt ? 'Review the retained trip details and original photo before saving.' : '', receipt?.state === 'reserved' ? recoverButton() : '',
+        Boolean(receipt && (fields.version !== String(item.version) || fields.catalogVersion !== String(catalog.version))));
+      return page(item.name || 'New trip', !receipt && outstanding ? `<p><a href="${recoverUrl(id,outstanding.operation)}">Continue the original photo upload</a></p>`+editor : editor);
     }
     if (request.method !== 'POST' || match[2]) return page('Trip unavailable','<p>Use the visible trip editor forms.</p>',405);
     const managed = request.headers.get('Content-Type')?.startsWith('multipart/form-data') ?
@@ -119,14 +141,16 @@ export async function tripOfferingRoute(request: Request, env: RuntimeEnv, deps:
     try {
       const edit = tripEditVersion(fields);
       const action = fields.action ?? '';
+      if (action !== 'recover-photo' && fields.reviewVersion &&
+          (fields.reviewed !== fields.reviewVersion || fields.reviewVersion !== `${edit.version}:${edit.catalogVersion}`)) throw new RangeError('Review the saved version before applying this draft.');
       if (!stored && (!/^[a-f0-9-]{36}$/.test(id) || !['save','recover-photo'].includes(action))) throw new RangeError('First save the draft in its editor.');
       if (stored?.state === 'removed' && action !== 'remove') return page('Trip removed','<p><a href="/guide/trips">Trips offered</a></p>',404);
       if (action === 'remove' && fields.confirm !== 'remove') return page('Remove trip',tripRemoveBody(trip,catalog,actor.csrf,'Confirm removal before continuing.'),400);
       if (action === 'season-mode' || action === 'season-lake') {
         if (actor.role !== 'tyson') throw new StaffAuthError(403);
-        if (managed.file || Object.keys(fields).some(key => !['csrf','action','version','catalogVersion','operation','seasonMode','lake','startsOn','endsOn','approach','equipment','open'].includes(key))) throw new RangeError('Use the season form.');
+        if (managed.file || Object.keys(fields).some(key => !['csrf','action','version','catalogVersion','operation','seasonMode','lake','startsOn','endsOn','approach','equipment','open','reviewed','reviewVersion'].includes(key))) throw new RangeError('Use the season form.');
       } else if (action === 'save' || action === 'recover-photo') {
-        if (Object.keys(fields).some(key => !['csrf','action','version','catalogVersion','operation','kind','name','description','halfDay','fullDay','appointment','meetingArea','newLake','library','permission','staged','alt','credit','reviewed','recoveryOperation'].includes(key) && !/^lake-\d{1,2}$/.test(key))) throw new RangeError('Use the trip editor form.');
+        if (Object.keys(fields).some(key => !['csrf','action','version','catalogVersion','operation','kind','name','description','halfDay','fullDay','appointment','meetingArea','newLake','library','permission','staged','alt','credit','reviewed','reviewVersion','recoveryOperation'].includes(key) && !/^lake-\d{1,2}$/.test(key))) throw new RangeError('Use the trip editor form.');
       } else if (!['publish','unpublish','remove'].includes(action) || managed.file ||
           Object.keys(fields).some(key => !['csrf','action','version','catalogVersion','operation','confirm'].includes(key))) throw new RangeError('Use the trip action form.');
 
@@ -156,7 +180,13 @@ export async function tripOfferingRoute(request: Request, env: RuntimeEnv, deps:
           const alt = (fields.alt ?? '').trim();
           const credit = (fields.credit ?? '').trim();
           if (!alt || alt.length > 160 || credit.length > 200) throw new RangeError('Describe the photo in up to 160 characters and enter a credit of up to 200 characters.');
-          const asset = managed.file ? await stagePhoto(db,env.MEDIA,actor.id,id,environment,edit.operation,await inspectPhoto(managed.file),now,10_000,'trip-photos')
+          const draft = JSON.stringify(Object.fromEntries(Object.entries(fields).filter(([key]) =>
+            !['csrf','staged','reviewed','reviewVersion','recoveryOperation'].includes(key))));
+          const outstanding = uploads.results.find(entry => entry.content_id === id && entry.operation !== edit.operation);
+          if (managed.file && outstanding) return page(trip.name || 'New trip',
+            `<p><a href="${recoverUrl(id,outstanding.operation)}">Continue the original photo upload before selecting another file.</a></p>`+
+            tripEditorBody(trip,catalog,actor.csrf,actor.role==='tyson',photos,fields,'Another photo upload already needs review.'),409);
+          const asset = managed.file ? await stagePhoto(db,env.MEDIA,actor.id,id,environment,edit.operation,await inspectPhoto(managed.file),now,10_000,'trip-photos',draft)
             : await stagedAsset(db,actor.id,id,environment,edit.operation,fields.staged ?? '');
           if (!asset) throw new RangeError('The original photo upload could not be verified.');
           fields.staged = asset;
@@ -187,13 +217,13 @@ export async function tripOfferingRoute(request: Request, env: RuntimeEnv, deps:
       if (receipt?.actor_id === actor.id && receipt.content_id === id && receipt.environment === environment) {
         if (receipt.state === 'reserved') {
           fields.action = 'save';
-          recovery = `<p>Review the original upload before selecting another file.</p><input type="hidden" name="recoveryOperation" value="${crypto.randomUUID()}"><button class="button button-secondary" name="action" value="recover-photo">Check original upload</button>`;
+          recovery = recoverButton();
         } else fields.staged = receipt.asset_id;
       }
     }
     const refreshed: TripCatalog = await readTripCatalog(db).catch(() => catalog);
     const current: TripOffering = refreshed.offerings.find(item => item.id === id) ?? trip;
-    return page(current.name || 'New trip',tripEditorBody(current,refreshed,actor.csrf,actor.role==='tyson',photos,fields,error,recovery),status);
+    return page(current.name || 'New trip',tripEditorBody(current,refreshed,actor.csrf,actor.role==='tyson',photos,fields,error,recovery,status===409),status);
   } catch (error) {
     const status = error instanceof StaffAuthError ? error.status : error instanceof RangeError ? 400 : 503;
     return page ? page('Trips offered',`<p>${e(status === 403 ? 'Only Tyson can change season settings.' : 'The trip could not be loaded. Return to Trips offered and try again.')}</p><p><a href="/guide/trips">Trips offered</a></p>`,status) : unavailable(status);

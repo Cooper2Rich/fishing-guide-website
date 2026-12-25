@@ -1,6 +1,7 @@
 import { isCalendarDate, selectedTrip, serviceErrors } from './services.ts';
 import type { ServiceContext, ServiceSelection } from './services.ts';
 import type { TripSeason } from './trip-offerings.ts';
+import { openTripSeasons } from './trip-offerings.ts';
 
 export const DEPOSIT_CENTS = 7500;
 export type RateKey = 'bassHalf' | 'bassFull' | 'crappieHalf' | 'crappieFull' | 'hybridsHalf' | 'electronics';
@@ -51,7 +52,7 @@ export type QuoteBreakdown = Readonly<{
   currency: 'USD'; priceVersion: PriceVersion; selection: ServiceSelection;
   baseRateKey: RateKey | 'halfDay' | 'fullDay' | 'appointment'; baseCents: number; additionalAnglers: number;
   surchargeCents: number; totalCents: number; depositCents: 7500; balanceCents: number;
-  tripOffering?: { id: string; version: number; catalogVersion: number; seasonMode: string; season: TripSeason | null; thirdAnglerCents: number };
+  tripOffering?: { id: string; version: number; catalogVersion: number; seasonMode: string; season: TripSeason | null; seasons?: readonly TripSeason[]; thirdAnglerCents: number };
 }>;
 export type RequestQuote = Readonly<{ stage: 'request'; requestId: string; revision: number; preferredDate: string; breakdown: QuoteBreakdown }>;
 export type ApprovalQuote = Readonly<{
@@ -73,15 +74,18 @@ export function calculateQuote(selection: ServiceSelection, prices: PriceVersion
     const surchargeCents = additionalAnglers * context.catalog.thirdAnglerCents;
     const totalCents = baseCents + surchargeCents;
     cents(totalCents, DEPOSIT_CENTS);
-    const season = selection.kind === 'fishing' && trip.seasonMode === 'seasonal'
-      ? trip.seasons.find(window => window.lake === selection.lake && window.open && context.date
-          && window.startsOn <= context.date && context.date <= window.endsOn) ?? null : null;
+    const windows = selection.kind === 'fishing' && trip.seasonMode === 'seasonal'
+      ? openTripSeasons(trip).filter(window => (selection.lake === 'discussion' || window.lake === selection.lake) &&
+          context.date && window.startsOn <= context.date && context.date <= window.endsOn) : [];
+    const discussion = selection.kind === 'fishing' && selection.lake === 'discussion';
     const named: ServiceSelection = selection.kind === 'fishing'
       ? { ...selection, tripName: trip.name, ...(selection.lake === 'discussion' ? {} : { lakeName: trip.lakes.find(lake => lake.id === selection.lake)!.name }) }
       : { ...selection, tripId: trip.id, tripName: trip.name, meetingArea: trip.meetingArea };
     return immutable({ currency: 'USD', priceVersion, selection: named, baseRateKey: key, baseCents, additionalAnglers, surchargeCents, totalCents,
       depositCents: DEPOSIT_CENTS, balanceCents: totalCents - DEPOSIT_CENTS,
-      tripOffering: { id: trip.id, version: trip.version, catalogVersion: context.catalog.version, seasonMode: trip.seasonMode, season, thirdAnglerCents: context.catalog.thirdAnglerCents } });
+      tripOffering: { id: trip.id, version: trip.version, catalogVersion: context.catalog.version, seasonMode: trip.seasonMode,
+        season: discussion ? null : windows[0] ?? null, ...(discussion && windows.length ? { seasons:windows } : {}),
+        thirdAnglerCents: context.catalog.thirdAnglerCents } });
   }
   let key: RateKey = 'electronics';
   let additionalAnglers = 0;

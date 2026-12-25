@@ -50,7 +50,8 @@ export async function savePhoneDraft(db:AtomicDatabase,actor:string,fields:Recor
    AND (SELECT COALESCE(version_id,?) FROM current_service_readiness WHERE singleton=1)=? THEN ? ELSE NULL END,?,?,?,?,?,?,?,?,?,?,?)`)
    .bind(actor,INITIAL_PRICES.id,prices.id,catalog.version,CLOSED_READINESS,policy.version,id,id,key,v.selection.kind,v.contact.name,v.contact.email,v.contact.phone,v.contact.notes,
     JSON.stringify({origin:'phone',selection:b.selection,preferredDate:v.preferredDate,equipment:v.equipment,equipmentNotes:v.equipmentNotes,appointmentNotes:v.appointmentNotes,
-      ...(b.tripOffering?.season ? { seasonalReadiness:{ version:policy.version, windows:[b.tripOffering.season] } } : {})}),now,now,now),
+      ...(b.tripOffering?.season || b.tripOffering?.seasons ? { seasonalReadiness:{ version:String(b.tripOffering.version),
+        windows:b.tripOffering.seasons ?? [b.tripOffering.season] } } : {})}),now,now,now),
   db.prepare(`INSERT INTO quotes(id,inquiry_id,stage,revision,price_version_id,snapshot_json,currency,base_cents,surcharge_cents,total_cents,deposit_cents,balance_cents,created_at)
    VALUES(?,?,'request',1,?,?,'USD',?,?,?,7500,?,?)`).bind(`${id}-request`,id,prices.id,JSON.stringify(q),b.baseCents,b.surchargeCents,b.totalCents,b.balanceCents,now),
   db.prepare(`INSERT INTO audit_entries(id,actor_id,actor_kind,inquiry_id,action,operation_key,detail_json,created_at)

@@ -127,7 +127,7 @@ export async function workspaceRoute(request: Request, env: RuntimeEnv, deps: Au
       const id=decodeURIComponent(approvalAction[1]!); if(!id || id.length>100) throw new RangeError('Invalid reference.');
       if (actor.role !== 'tyson') throw new StaffAuthError(403);
       if (['GET','HEAD'].includes(request.method)) {
-        return page('Trip approval review', '<p>Online booking and payment are unavailable. Review current arrangements and call the customer.</p>' + await approvalAvailability(db,id));
+        return page('Trip approval review', '<p>Online booking and payment are unavailable. Review current arrangements and call the customer.</p>' + await approvalAvailability(db,id,url.searchParams,deps.now ?? Date.now()));
       }
       return page('Online booking unavailable','<p>Unpaid request intake remains open. No checkout or deposit was created. Call Tyson at (903) 286-3878 for arrangements.</p>',503);
     }

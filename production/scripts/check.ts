@@ -10,7 +10,9 @@ const cachePath = join(root, 'node_modules/.cache/tyson-check.json');
 const assets = join(root, 'dist/worker-assets');
 const tsc = 'node_modules/typescript/bin/tsc';
 const steps = ['browser', 'typecheck', 'lint', 'test', 'worker', 'public-review'];
-const excluded = /^(?:node_modules|dist|\.wrangler|\.dev\.vars.*)$|\.(?:md|log)$/;
+const excluded = /^(?:node_modules|dist|\.wrangler|\.dev\.vars.*)$/;
+const installedLock = 'node_modules/.package-lock.json';
+const localTypeScript = /^(?:src|test)\/.*\.ts$/;
 const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 const key = (...inputs: unknown[]) => hash(JSON.stringify(inputs));
 
@@ -24,6 +26,12 @@ function filesAt(directory: string, omit?: RegExp, prefix = ''): string[] {
 
 function fingerprint(directory: string, files: string[]) {
   return key(files.sort().map(path => [path, hash(readFileSync(join(directory, path)))]));
+}
+
+function projectFiles() {
+  const files = filesAt(root, excluded).filter(path => /^(src|test)\//.test(path) || !/\.(md|log)$/.test(path));
+  if (existsSync(join(root, installedLock))) files.push(installedLock);
+  return files.sort();
 }
 
 export function references(path: string, source: string, files: ReadonlySet<string>): string[] {
@@ -41,6 +49,20 @@ export function dependencies(entry: string, graph: ReadonlyMap<string, string[]>
   const visited = new Set([entry]);
   for (const path of visited) for (const dependency of graph.get(path) ?? []) visited.add(dependency);
   return [...visited].sort();
+}
+
+export function testSummary(output: string) {
+  const summary = output.match(/^1\.\.\d+\r?\n# tests (\d+)\r?\n# suites \d+\r?\n# pass \d+\r?\n# fail (\d+)\r?\n# cancelled (\d+)\r?\n# skipped \d+\r?\n# todo \d+\r?\n# duration_ms [\d.]+$/m);
+  if (summary) return { count: Number(summary[1]), ok: summary[2] === '0' && summary[3] === '0' };
+}
+
+export function testFailureOutput(output: string) {
+  if (!testSummary(output)) return `The test process ended before its summary. A test, or code it ran, may have called process.exit().\n${output}`;
+  const passing = /^# Subtest: [^\r\n]*\r?\n((?:[ \t][^\r\n]*\r?\n|# (?!Subtest:)[^\r\n]*\r?\n)*)ok \d+ - [^\r\n]*\r?\n {2}---\r?\n(?: {2}[^\r\n]*\r?\n)*? {2}\.\.\.\r?\n/gm;
+  return output.replace(passing, (block: string, body: string) => {
+    if (/^[ \t]+not ok \d+/m.test(body)) return block;
+    return body.match(/^[ \t]*# (?!Subtest:)[^\r\n]*\r?\n/gm)?.join('') ?? '';
+  });
 }
 
 function testBatches(files: string[], count: number) {
@@ -62,13 +84,14 @@ function commands(limit: number) {
     if (active < limit) active++;
     else await new Promise<void>(resolve => { waiting.push(resolve); });
     try {
-      return await new Promise<{ ok: boolean; output: string }>(resolve => {
+      return await new Promise<{ ok: boolean; stdout: string; stderr: string }>(resolve => {
         const child = spawn(process.execPath, args, { cwd: root, env: { ...env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
-        let output = '';
-        child.stdout.setEncoding('utf8').on('data', chunk => { output += chunk; });
-        child.stderr.setEncoding('utf8').on('data', chunk => { output += chunk; });
-        child.on('error', error => { output += `${error.message}\n`; });
-        child.on('close', (code, signal) => resolve({ ok: code === 0, output: output || `Exited with ${signal ?? code}\n` }));
+        let stdout = '';
+        let stderr = '';
+        child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+        child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+        child.on('error', error => { stderr += `${error.message}\n`; });
+        child.on('close', (code, signal) => resolve({ ok: code === 0, stdout, stderr: stderr || (stdout ? '' : `Exited with ${signal ?? code}\n`) }));
       });
     } finally {
       const next = waiting.shift();
@@ -87,14 +110,14 @@ async function main(args: string[]) {
   const run = commands(limit);
   const needsBrowser = ['browser', 'test', 'worker', 'public-review'].some(name => selected.has(name));
 
-  const files = filesAt(root, excluded).sort();
+  const files = projectFiles();
   const source = files.filter(path => path.startsWith('src/'));
   const tests = files.filter(path => path.startsWith('test/') && path.endsWith('.test.ts'));
   const contents = new Map(files.map(path => [path, readFileSync(join(root, path))]));
   const digests = new Map(files.map(path => [path, hash(contents.get(path)!)]));
   const hashes = (paths: string[]) => paths.map(path => [path, digests.get(path)!]);
-  const shared = key(process.version, process.platform, process.arch, hashes(files.filter(path => !/^(src|test)\//.test(path))));
-  const full = key(shared, hashes(files.filter(path => /^(src|test)\//.test(path))));
+  const shared = key(process.version, process.platform, process.arch, hashes(files.filter(path => !localTypeScript.test(path))));
+  const full = key(shared, hashes(files.filter(path => localTypeScript.test(path))));
   const paths = new Set(files);
   const graph = new Map(files.filter(path => path.endsWith('.ts')).map(path => [path, references(path, contents.get(path)!.toString(), paths)]));
   const transitiveKey = (entry: string) => key(shared, hashes(dependencies(entry, graph)));
@@ -105,7 +128,7 @@ async function main(args: string[]) {
   let previous: Record<string, string> = {};
   try { previous = JSON.parse(readFileSync(cachePath, 'utf8')) ?? {}; } catch { /* A missing or invalid cache is a cold run. */ }
   const passed = { ...previous };
-  type Result = Awaited<ReturnType<typeof run>> & { items: string[] };
+  type Result = Awaited<ReturnType<typeof run>> & { items: string[]; testCount?: number };
   let failed = false;
   let ran = false;
   async function step(name: string, keys: Record<string, string>, execute: (pending: string[]) => Promise<Result[]>) {
@@ -119,10 +142,10 @@ async function main(args: string[]) {
       if (result.ok) passed[item] = keys[item]!;
       else if (passed[item] === keys[item]) delete passed[item];
     }
-    const count = results.reduce((total, result) => total + Number(result.output.match(/^# tests (\d+)$/m)?.[1] ?? 0), 0);
+    const count = results.reduce((total, result) => total + (result.testCount ?? 0), 0);
     const summary = name === 'test' ? ` (${count} tests in ${pending.length}/${tests.length} files)` : '';
     console.log(`${name} ${failures.length ? 'failed' : 'passed'} ${(performance.now() - start).toFixed(0)} ms${summary}`);
-    for (const failure of failures) process.stderr.write(failure.output.trimEnd() + '\n');
+    for (const { stdout, stderr } of failures) process.stderr.write([stdout.trimEnd(), stderr.trimEnd()].filter(Boolean).join('\n') + '\n');
     failed ||= failures.length > 0;
     return failures.length === 0;
   }
@@ -137,7 +160,8 @@ async function main(args: string[]) {
   ]);
   const typecheck = selected.has('typecheck') && step('typecheck', { typecheck: full }, async items => {
     const results = await Promise.all([run([tsc, '-p', 'tsconfig.json']), run([tsc, '-p', 'tsconfig.tools.json'])]);
-    return [{ ok: results.every(result => result.ok), output: results.filter(result => !result.ok).map(result => result.output).join('\n'), items }];
+    const failures = results.filter(result => !result.ok);
+    return [{ ok: !failures.length, stdout: failures.map(result => result.stdout).join('\n'), stderr: failures.map(result => result.stderr).join('\n'), items }];
   });
   const browserReady = await browser;
   const builds = ['worker', 'public-review'].filter(name => selected.has(name)).map(name => {
@@ -152,13 +176,16 @@ async function main(args: string[]) {
   if (selected.has('test') && !browserReady) console.log('test blocked by browser build');
   const test = selected.has('test') && browserReady && step('test', Object.fromEntries(tests.map(path => [path, transitiveKey(path)])), async pending => {
     const batches = testBatches(pending, Math.min(4, limit));
-    return Promise.all(batches.map(async items => ({
-      ...await run(['--test', '--test-isolation=none', '--test-reporter=tap', ...items]), items,
-    })));
+    return Promise.all(batches.map(async items => {
+      const result = await run(['--test', '--test-isolation=none', '--test-reporter=tap', '--test-timeout=180000', ...items]);
+      const summary = testSummary(result.stdout);
+      const ok = result.ok && summary?.ok === true;
+      return { ...result, ok, stdout: ok ? result.stdout : testFailureOutput(result.stdout), items, testCount: summary?.count ?? 0 };
+    }));
   });
   await Promise.all([lint, typecheck, test, ...builds]);
   if (ran) {
-    if (fingerprint(root, filesAt(root, excluded)) !== key(hashes(files))) {
+    if (fingerprint(root, projectFiles()) !== key(hashes(files))) {
       throw new Error('Inputs changed during the check. Run it again to verify them.');
     }
     mkdirSync(join(root, 'node_modules/.cache'), { recursive: true });

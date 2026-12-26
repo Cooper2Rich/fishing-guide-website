@@ -7,7 +7,6 @@ import { phoneFields } from './phone-fixture.ts';
 import { savePhoneDraft,confirmPhone } from '../src/phone.ts';
 import { recordBalance,balanceSummary } from '../src/balance.ts';
 test('actual isolated D1 phone overlap race, atomic late audit rollback, duplicate receipt and partial offline collection race',async t=>{
- process.env.WRANGLER_SEND_METRICS='false';process.env.CLOUDFLARE_CF_FETCH_ENABLED='false';
  const platform=await localD1(t);
  const db=platform.env.DB;const port=atomicDatabaseForD1(db);
  await seedApproval(port,[]);const a=await savePhoneDraft(port,'admin-fixture',phoneFields(),NOW);const b=await savePhoneDraft(port,'owner-fixture',phoneFields(),NOW);

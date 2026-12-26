@@ -9,39 +9,33 @@
   },
   "scripts": {
     "dev": "node scripts/wrangler.ts dev",
-    "typecheck": "npm run typecheck:server && tsc -p tsconfig.browser.json --noEmit",
-    "typecheck:server": "tsc --noEmit && tsc -p tsconfig.tools.json",
-    "build:browser": "node scripts/build-assets.ts && tsc -p tsconfig.browser.json",
-    "pretest": "npm run build:browser",
-    "lint": "eslint --flag unstable_native_nodejs_ts_config . --max-warnings 0",
-    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.tools.json && tsc -p tsconfig.browser.json --noEmit",
+    "build:browser": "node scripts/build-assets.ts",
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives .",
+    "test": "node scripts/check.ts --all test",
     "build": "node scripts/wrangler.ts build && node scripts/public-review.ts build",
     "db:migrate": "node scripts/wrangler.ts db-migrate",
     "db:status": "node scripts/wrangler.ts db-status",
     "intake:local": "node scripts/local-intake.ts",
-    "check": "npm run typecheck:server && npm run lint && npm run build && npm test --ignore-scripts",
+    "check": "node scripts/check.ts",
     "public-review:build": "node scripts/public-review.ts build",
     "public-review:dev": "node scripts/public-review.ts dev",
     "public-review:prepare": "node scripts/public-review.ts prepare"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261104.1",
-    "@eslint/js": "10.0.1",
     "@types/node": "24.19.2",
-    "eslint": "10.13.0",
     "fflate": "0.8.4",
     "miniflare": "5.20261217.1",
+    "oxlint": "1.99.0",
     "playwright-core": "1.66.1",
-    "typescript": "6.0.3",
-    "typescript-eslint": "8.71.2",
+    "typescript": "7.1.2",
     "wrangler": "4.177.0"
   },
   "dependencies": {
     "jose": "6.2.12"
   },
   "overrides": {
-    "minimatch": "11.0.22",
-    "cross-spawn": "8.0.0",
     "semver": "7.8.6"
   }
 }

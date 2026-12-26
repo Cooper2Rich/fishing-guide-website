@@ -57,4 +57,4 @@ jobs:
       - name: Reject moderate and higher dependency vulnerabilities
         run: npm audit --audit-level=moderate
       - name: Verify production application without deployment
-        run: npm run check
+        run: npm run check -- --all

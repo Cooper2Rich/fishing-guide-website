@@ -1,4 +1,4 @@
-import { deflateSync } from 'node:zlib';
+import { crc32, deflateSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 import { localBudgetSql } from '../scripts/local-intake-budget.ts';
@@ -9,9 +9,8 @@ export function photoBudgets(now = PHOTO_NOW) {
   return localBudgetSql(now,0)+['media-r2-storage','media-r2-writes','media-r2-reads'].map((id,i) => `INSERT INTO usage_budgets(id,resource,window_start_at,window_end_at,measured_at,fresh_until_at,used,reserved,limit_units,backup_headroom,state,version) VALUES('${id}','${['r2-storage','r2-class-a','r2-class-b'][i]}',${now-1},${now+86400000},${now},${now+300000},0,0,${[6000000000,100,10000000][i]},${i === 0 ? 3000000000 : 0},'fresh',1);`).join('\n');
 }
 function chunk(type: string, data: Uint8Array) {
-  const body = Buffer.concat([Buffer.from(type),data]); let c = 0xffffffff;
-  for (const b of body) { c ^= b; for (let i=0;i<8;i++) c = c & 1 ? 0xedb88320 ^ c >>> 1 : c >>> 1; }
-  const prefix=Buffer.alloc(4);prefix.writeUInt32BE(data.length);const suffix=Buffer.alloc(4);suffix.writeUInt32BE((c ^ 0xffffffff) >>> 0);
+  const body = Buffer.concat([Buffer.from(type),data]);
+  const prefix=Buffer.alloc(4);prefix.writeUInt32BE(data.length);const suffix=Buffer.alloc(4);suffix.writeUInt32BE(crc32(body));
   return Buffer.concat([prefix,body,suffix]);
 }
 export function pngPhoto(width = 2,height = 2,padding = 0) {

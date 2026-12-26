@@ -7,7 +7,6 @@ import { seedCustomerAccess, CUSTOMER_SECRET } from './customer-fixture.ts';
 import { STAFF_NOW } from './staff-fixture.ts';
 
 test('real isolated D1 scope binding, hash-only durable retry, expiry/revoke/reissue races and immutable business data', async t => {
-  process.env.WRANGLER_SEND_METRICS = 'false'; process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false';
   const platform = await localD1(t); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
 
   for (const [id, role] of [['owner-fixture', 'tyson'], ['admin-fixture', 'cooper']]) await db.prepare('INSERT INTO administrators(id,google_subject,role,created_at) VALUES (?,?,?,?)').bind(id!, `synthetic-${role}`, role!, STAFF_NOW).run();

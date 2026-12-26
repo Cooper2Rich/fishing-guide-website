@@ -9,8 +9,10 @@ Use Node 24 and npm 11. From the repository root:
 npm --prefix production ci
 npm --prefix production run db:migrate
 npm --prefix production run dev
-npm --prefix production run check
+node production/scripts/check.ts
 ```
+
+The check reruns work affected by your edits. Add `--all` for the full check used in CI.
 
 Local development starts at http://127.0.0.1:8787. See the [Worker documentation](production/README.md)
 for configuration and the [launch runbook](production/LAUNCH.md) for production.

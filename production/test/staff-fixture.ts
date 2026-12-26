@@ -10,11 +10,13 @@ export const staffEnv: RuntimeEnv = { APP_ENV: 'preview', PROVIDER_MODE: 'disabl
   GOOGLE_AUTH_ENABLED: 'true',
   GOOGLE_CLIENT_ID: 'offline-fixture.apps.googleusercontent.com', GOOGLE_TYSON_SUBJECT: 'synthetic-tyson', GOOGLE_COOPER_SUBJECT: 'synthetic-cooper',
   ASSETS: { fetch: async () => new Response(null, { status: 404 }) } };
+let keyPair: ReturnType<typeof generateKeyPair> | undefined;
+
 export async function staffFixture(now = STAFF_NOW) {
   const f = fixture();
   await f.repositories.records('administrators').insert({ id: 'owner-fixture', google_subject: staffEnv.GOOGLE_TYSON_SUBJECT!, role: 'tyson', enabled: 1, created_at: now, version: 1 });
   await f.repositories.records('administrators').insert({ id: 'admin-fixture', google_subject: staffEnv.GOOGLE_COOPER_SUBJECT!, role: 'cooper', enabled: 1, created_at: now, version: 1 });
-  const pair = await generateKeyPair('RS256', { extractable: true });
+  const pair = await (keyPair ??= generateKeyPair('RS256', { extractable: true }));
   const jwk = { ...await exportJWK(pair.publicKey), kid: 'fixture-key', alg: 'RS256', use: 'sig' };
   let calls = 0;
   const verify = createGoogleVerifier(async (input, options) => {

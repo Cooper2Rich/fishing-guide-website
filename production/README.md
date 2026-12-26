@@ -13,8 +13,11 @@ From the repository root with Node 24 and npm 11:
 npm --prefix production ci
 npm --prefix production run db:migrate
 npm --prefix production run dev
-npm --prefix production run check
+node production/scripts/check.ts
 ```
+
+Add `--all` to verify every step and test file. The default check reruns work
+affected by your edits.
 
 The local Worker listens on http://127.0.0.1:8787. Run
 `npm --prefix production run intake:local` to prepare isolated request intake

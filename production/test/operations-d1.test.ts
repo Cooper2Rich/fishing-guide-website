@@ -7,8 +7,6 @@ import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import { FixtureRecords } from './record-fixture.ts';
 
 test('actual isolated local D1 batch preserves capacity, finish CAS and quota/outbox atomicity under concurrency', async t => {
-  process.env.WRANGLER_SEND_METRICS = 'false';
-  process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false';
   const platform = await localD1(t);
   const db = platform.env.DB;
 

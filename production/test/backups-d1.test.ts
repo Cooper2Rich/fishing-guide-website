@@ -4,7 +4,6 @@ import { mkdirSync,writeFileSync } from 'node:fs';
 import { URL } from 'node:url';
 import worker from '../src/index.ts';
 import { localD1 } from './d1-fixture.ts';
-import { unstable_splitSqlQuery as split } from 'wrangler';
 import { atomicDatabaseForD1 } from '../src/storage/repositories.ts';
 import { dailyBackup,backupStatus,recoveryPaused,snapshotData } from '../src/backups.ts';
 import { restoreSnapshot,reconcileRestore,journalSignature } from '../src/recovery.ts';
@@ -20,7 +19,6 @@ import { schemaOf } from './backup-fixture.ts';
 import { APPROVAL_NOW as NOW } from './approval-fixture.ts';
 
 test('actual isolated D1 and R2: private snapshot, new database restore, retained historical payment and later deletion and measured envelope',async t=>{
- process.env.WRANGLER_SEND_METRICS='false';process.env.CLOUDFLARE_CF_FETCH_ENABLED='false';
  const source=await localD1(t);
  const target=await localD1(t, false);
 
@@ -44,7 +42,7 @@ test('actual isolated D1 and R2: private snapshot, new database restore, retaine
  await reconcileRestore(restoreDb,journal,signature,ownerKey,journal.snapshotChecksum,NOW+2000);await reconcileRestore(restoreDb,journal,signature,ownerKey,journal.snapshotChecksum,NOW+2000);
  assert.equal((await restoreDb.prepare('SELECT count(*) n FROM payments').first<{n:number}>())!.n,1);assert.equal((await restoreDb.prepare('SELECT count(*) n FROM deposit_confirmations').first<{n:number}>())!.n,1);
  const later=Number((await db.prepare('SELECT end_at FROM approvals').first<{end_at:number}>())!.end_at)+1;
- await source.env.DB.batch(split(localBudgetSql(later,0)).map(sql=>source.env.DB.prepare(sql)));
+ await source.env.DB.batch([source.env.DB.prepare(localBudgetSql(later,0))]);
  await db.prepare("UPDATE inquiries SET business_state='completed',version=version+1,updated_at=? WHERE id='REQUEST-A'").bind(later-1).run();
  const version=(await db.prepare("SELECT version FROM inquiries WHERE id='REQUEST-A'").first<{version:number}>())!.version;
  const actor={id:'owner-fixture',role:'tyson' as const,tokenHash:'a'.repeat(64),csrf:'b'.repeat(64),authenticatedAt:later};

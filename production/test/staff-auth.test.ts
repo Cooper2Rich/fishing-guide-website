@@ -143,14 +143,20 @@ test('HTTP missing-config, login, logout and expired states remain private and f
   assert.match(await failedStorageLogout!.text(), /revocation could not be confirmed/);
 });
 
-test('key request aborts at its finite deadline, with failed requests throttled', async () => {
+test('key request aborts at its finite deadline, with failed requests throttled', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let calls = 0;
+  let signal: AbortSignal | undefined;
   const verify = createGoogleVerifier((_input, options) => new Promise((_resolve, reject) => {
-    calls++; options!.signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    calls++; signal = options!.signal!;
+    signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
   }));
-  const start = Date.now();
-  await assert.rejects(() => verify('synthetic-token', 'client', 'nonce'));
-  assert.ok(Date.now() - start < 5000);
+  const rejected = assert.rejects(() => verify('synthetic-token', 'client', 'nonce'));
+  t.mock.timers.tick(2999);
+  assert.equal(signal?.aborted, false);
+  t.mock.timers.tick(1);
+  assert.equal(signal?.aborted, true);
+  await rejected;
   await assert.rejects(() => verify('synthetic-token', 'client', 'nonce')); assert.equal(calls, 1);
 });
 

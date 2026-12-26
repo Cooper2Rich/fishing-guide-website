@@ -6,7 +6,6 @@ import { LOGIN_COOKIE, STAFF_COOKIE, CSRF_COOKIE, hashToken, loginChallenge, req
 import { STAFF_NOW, staffEnv, staffFixture, staffRequest } from './staff-fixture.ts';
 
 test('actual isolated D1 grants one concurrent challenge winner, audits atomically and revokes durably', async t => {
-  process.env.WRANGLER_SEND_METRICS = 'false'; process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false';
   const platform = await localD1(t); const db = platform.env.DB; const port = atomicDatabaseForD1(db);
 
   const f = await staffFixture(); t.after(f.close);

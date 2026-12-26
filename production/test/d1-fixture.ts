@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import type { TestContext } from 'node:test';
 import { URL } from 'node:url';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import ts from 'typescript';
 
 type WranglerConfig = {
   compatibility_date: string;
@@ -13,9 +12,7 @@ type WranglerConfig = {
 };
 
 const configFile = new URL('../wrangler.jsonc', import.meta.url);
-const parsed = ts.parseConfigFileTextToJson('wrangler.jsonc', readFileSync(configFile, 'utf8'));
-if (parsed.error) throw new Error(ts.flattenDiagnosticMessageText(parsed.error.messageText, '\n'));
-const config = parsed.config as WranglerConfig;
+const config = JSON.parse(readFileSync(configFile, 'utf8')) as WranglerConfig;
 const d1 = config.env.preview.d1_databases[0]!;
 const media = config.env.preview.r2_buckets[0]!;
 const migrationDirectory = new URL(`../${d1.migrations_dir}/`, import.meta.url);

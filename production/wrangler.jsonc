@@ -7,7 +7,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "send_metrics": false,
-  "build": { "command": "npm run build:browser", "watch_dir": ["browser", "styles", "public"] },
+  "build": { "command": "node scripts/build-assets.ts", "watch_dir": ["browser", "styles", "public"] },
   "assets": {
     "directory": "./dist/worker-assets",
     "binding": "ASSETS",

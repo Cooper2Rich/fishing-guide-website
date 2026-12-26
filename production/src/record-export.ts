@@ -18,7 +18,7 @@ export function selectedExport(fields:Record<string,string>) {
  * are separately typed, and never derived from customer strings. */
 export function csvCell(value:unknown):string {
  let text=value===null||value===undefined?'':String(value);
- // eslint-disable-next-line no-control-regex -- ASCII controls can precede spreadsheet formulas.
+ // oxlint-disable-next-line no-control-regex -- ASCII controls can precede spreadsheet formulas.
  if(typeof value!=='number'&&/^[\s\u0000-\u0020\u007f-\u009f]*[=+\-@]/u.test(text))text="'"+text;
  return '"'+text.replaceAll('"','""')+'"';
 }

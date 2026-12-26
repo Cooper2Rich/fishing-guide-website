@@ -60,7 +60,7 @@ export function workspacePage(title: string, body: string, actor: StaffActor, en
     <main class="workspace-main" id="main" tabindex="-1"><a href="/guide" class="workspace-back">← Workspace areas</a><h1>${e(title)}</h1>${body}</main>
     <dialog id="workspace-jump" aria-labelledby="workspace-jump-title"><form method="dialog"><button>Close</button></form><h2 id="workspace-jump-title">Jump to</h2>
     <form method="get" action="/guide/requests"><label for="workspace-jump-query">Area, customer name, email or reference</label>
-    <input type="search" id="workspace-jump-query" name="q" maxlength="100"><button class="button button-secondary" name="archive" value="all">Search all requests</button></form>
+    <input type="search" id="workspace-jump-query" name="q" maxlength="100" autocomplete="off"><button class="button button-secondary" name="archive" value="all">Search all requests</button></form>
     <ul id="workspace-jump-areas">${[...bookingLinks, ...websiteLinks, ...recordLinks].map(area => `<li>${areaLink(area, '')}</li>`).join('')}</ul>
     <p id="workspace-jump-status" role="status"></p><ul id="workspace-jump-results" aria-label="Matching customers"></ul></dialog>
     </div></body></html>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } });

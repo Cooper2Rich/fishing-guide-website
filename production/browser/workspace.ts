@@ -49,7 +49,7 @@
           item.append(link);
           results.append(item);
         }
-        status.textContent = matches.length ? `${matches.length} matching customers` : 'No matching customers.';
+        status.textContent = matches.length ? `${matches.length} matching ${matches.length === 1 ? 'customer' : 'customers'}.` : 'No matching customers.';
       } catch {
         if (!controller.signal.aborted) status.textContent = 'Customer search is unavailable. Try Search all requests.';
       }

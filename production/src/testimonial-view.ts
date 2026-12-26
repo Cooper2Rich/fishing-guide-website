@@ -8,7 +8,7 @@ export function testimonialAction(row: Testimonial, csrf: string, action: 'publi
   const name = action === 'publish' ? 'Publish' : action === 'unpublish' ? 'Unpublish' : 'Remove story';
   return `<form method="post" enctype="multipart/form-data" action="${editUrl(row.id)}/${action}"><input type="hidden" name="csrf" value="${e(csrf)}"><input type="hidden" name="version" value="${row.version}"><input type="hidden" name="operation" value="${crypto.randomUUID()}">
     ${action === 'remove' ? '<label><input type="checkbox" name="confirm" value="remove" required> I want to remove this story from the workspace and website.</label>' : ''}
-    <button class="button button-secondary">${name}</button></form>`;
+    <button class="button button-secondary" aria-label="${name} ${e(row.title)}">${name}</button></form>`;
 }
 export function testimonialRemoveReview(row: Testimonial, csrf: string): string {
   return `<h2>Remove ${e(row.title)}</h2><p>Unpublish the story to keep it in your list for later. Removing it takes it out of the list and gallery. Its photo and revision history are retained.</p>
@@ -35,14 +35,14 @@ export function testimonialEditor(id: string, current: Testimonial | null, csrf:
     <div class="field"><label><input name="permission" type="checkbox" value="1"${(fields.permission ?? (Object.keys(fields).length ? '' : current?.permission_to_publish ? '1' : '')) === '1' ? ' checked' : ''}> The business has permission to publish both this photo and this story (required to publish).</label></div>
     ${environment === 'preview' ? `<div class="field"><label><input name="demo" type="checkbox" value="1"${(fields.demo ?? (Object.keys(fields).length ? '' : current?.is_demo ? '1' : '')) === '1' ? ' checked' : ''}> Demo placeholder (preview only; excluded from the public collection)</label></div>` : ''}
     <button class="button button-primary">Save story</button></form>
-    ${current && !current.removed ? `<div class="workspace-actions">${testimonialAction(current,csrf,current.visibility === 'published' ? 'unpublish' : 'publish')} <a href="${editUrl(id)}/remove">Remove</a></div>` : ''}`;
+    ${current && !current.removed ? `<div class="workspace-actions">${testimonialAction(current,csrf,current.visibility === 'published' ? 'unpublish' : 'publish')} <a href="${editUrl(id)}/remove" aria-label="Remove ${e(current.title)}">Remove</a></div>` : ''}`;
 }
 export function testimonialList(rows: Testimonial[], recovery: { operation:string; state:string; bytes:number; content_id:string; actor_id:string }[], csrf: string, actorId: string, tab: 'published' | 'unpublished') {
   return `<div class="workspace-actions"><a class="button button-primary" href="/guide/testimonials/${crypto.randomUUID()}">Add story</a></div>
     ${workspaceTabs('Testimonial lists', [{ href: '/guide/testimonials?tab=published', name: 'Published', current: tab === 'published' }, { href: '/guide/testimonials?tab=unpublished', name: 'Not published', current: tab === 'unpublished' }])}
     ${rows.length ? `<ul class="workspace-testimonials">${rows.map(row => `<li>${row.asset_id ? `<img src="${photoUrl(row.id,row.asset_id,true)}" alt="${e(row.photo_alt)}" width="96" height="72" loading="lazy">` : ''}
       <div><strong>${e(row.title)}</strong><p>${e(row.visibility)}${row.is_demo ? ' · Preview placeholder' : ''}</p>
-      <a href="${editUrl(row.id)}">Edit</a> · <a href="${editUrl(row.id)}/remove">Remove</a>${testimonialAction(row,csrf,tab === 'published' ? 'unpublish' : 'publish')}</div></li>`).join('')}</ul>` : '<p>No stories in this list.</p>'}
+      <a href="${editUrl(row.id)}" aria-label="Edit ${e(row.title)}">Edit</a> · <a href="${editUrl(row.id)}/remove" aria-label="Remove ${e(row.title)}">Remove</a>${testimonialAction(row,csrf,tab === 'published' ? 'unpublish' : 'publish')}</div></li>`).join('')}</ul>` : '<p>No stories in this list.</p>'}
     ${rows.length === 50 ? `<p><a href="?tab=${tab}&amp;before=${rows.at(-1)!.created_at}&amp;id=${e(rows.at(-1)!.id)}">Earlier stories</a></p>` : ''}
     ${recovery.length ? `<section>    <h2>Upload recovery</h2><p>Unknown upload outcomes keep their photo key, storage and operation capacity reserved. Stored replacements are retained, including unused and historical photos. No automatic deletion or retry sends another object write. Tyson must review the journal and reconcile local/provider storage before releasing capacity or starting another upload.</p>
     <ul>${recovery.map(r => `<li>Operation ${e(r.operation)} · ${e(r.state)} · ${r.bytes} bytes retained / reserved${r.state === 'reserved' ? `<form method="post" enctype="multipart/form-data" action="/guide/testimonials/recover/${e(r.operation)}"><input type="hidden" name="csrf" value="${e(csrf)}"><input type="hidden" name="operation" value="${crypto.randomUUID()}"><button class="button button-secondary">Check original upload</button></form>` : r.actor_id===actorId ? ` · <a href="/guide/testimonials/${e(r.content_id)}?upload=${e(r.operation)}">Continue with retained photo</a>` : ' · Original editor can continue with this retained photo.'}</li>`).join('')}</ul><p>Showing up to 25 oldest unlinked uploads.</p></section>` : ''}`;

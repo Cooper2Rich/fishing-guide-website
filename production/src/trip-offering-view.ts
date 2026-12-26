@@ -22,9 +22,10 @@ const seasonLabel = (trip: TripOffering) => trip.kind === 'electronics' || trip.
   openTripSeasons(trip).length ? 'Seasonal' : 'Season dates not set for booking';
 
 function transition(trip: TripOffering, catalog: TripCatalog, csrf: string, action: 'publish' | 'unpublish' | 'remove'): string {
+  const label = action === 'publish' ? 'Publish' : action === 'unpublish' ? 'Unpublish' : 'Remove trip';
   return `<form method="post" action="${editTripPath(trip.id)}">${versionInputs(trip,catalog,csrf)}
     ${action === 'remove' ? '<label><input type="checkbox" name="confirm" value="remove" required> Remove this trip from the workspace and website</label>' : ''}
-    <button class="button button-secondary" name="action" value="${action}">${action === 'publish' ? 'Publish' : action === 'unpublish' ? 'Unpublish' : 'Remove trip'}</button></form>`;
+    <button class="button button-secondary" name="action" value="${action}" aria-label="${label} ${e(trip.name || 'Untitled trip')}">${label}</button></form>`;
 }
 export function tripRemoveBody(trip: TripOffering, catalog: TripCatalog, csrf: string, error = ''): string {
   return `${error ? `<p role="alert">${e(error)}</p>` : ''}<h2>Remove ${e(trip.name || 'this trip')}</h2>
@@ -41,7 +42,7 @@ export function tripListBody(catalog: TripCatalog, csrf: string, tab: 'published
     ${rows.length ? `<ul class="workspace-testimonials">${rows.map(trip => `<li>${trip.photo ? `<img src="${privateTripPhoto(trip.id,trip.version,trip.photo.key)}" alt="${e(trip.photo.alt)}" width="96" height="72" loading="lazy">` : ''}
       <div><strong>${e(trip.name || 'Untitled trip')}</strong><p>${trip.kind === 'electronics' ? `${e(trip.meetingArea || 'Meeting area unset')} · ${trip.appointment === null ? 'Price unset' : formatUsd(trip.appointment)}` :
       `${e(trip.lakes.map(lake => lake.name).join(', ') || 'Lakes unset')} · ${trip.halfDay === null ? 'Half day unavailable' : 'Half day ' + formatUsd(trip.halfDay)} · ${trip.fullDay === null ? 'Full day unavailable' : 'Full day ' + formatUsd(trip.fullDay)}`}</p><p>${seasonLabel(trip)}</p>
-      <a href="${editTripPath(trip.id)}">Edit</a> · <a href="${editTripPath(trip.id)}/remove">Remove</a>${transition(trip,catalog,csrf,tab === 'published' ? 'unpublish' : 'publish')}</div></li>`).join('')}</ul>` : '<p>No trips in this list.</p>'}
+      <a href="${editTripPath(trip.id)}" aria-label="Edit ${e(trip.name || 'Untitled trip')}">Edit</a> · <a href="${editTripPath(trip.id)}/remove" aria-label="Remove ${e(trip.name || 'Untitled trip')}">Remove</a>${transition(trip,catalog,csrf,tab === 'published' ? 'unpublish' : 'publish')}</div></li>`).join('')}</ul>` : '<p>No trips in this list.</p>'}
     <h2>Shared third-angler price</h2><form method="post" action="${tripsPath}">${versionInputs({version:0},catalog,csrf)}
       <div class="field"><label for="third-angler">Additional third angler (USD)</label><input id="third-angler" name="thirdAngler" inputmode="decimal" required value="${e(fields.thirdAngler ?? decimalUsd(catalog.thirdAnglerCents))}"></div>
       <button class="button button-primary" name="action" value="third-angler">Save shared price</button></form>`;
@@ -111,6 +112,6 @@ export function tripEditorBody(
     <div class="field"><label>Photo credit <input name="credit" maxlength="200" value="${field('credit',savedPhoto?.credit ?? '')}"></label></div>
     <label><input type="checkbox" name="permission" value="1"${draft.permission === '1' ? ' checked' : ''}> The business has permission to publish a new upload.</label>
     <button class="button button-primary" name="action" value="save">${trip.version ? 'Save trip' : 'Save unpublished draft'}</button>${recover}</form>
-    ${trip.version ? `<div class="workspace-actions">${transition(trip,catalog,csrf,trip.state === 'published' ? 'unpublish' : 'publish')}<a href="${editTripPath(trip.id)}/remove">Remove</a></div>` : ''}
+    ${trip.version ? `<div class="workspace-actions">${transition(trip,catalog,csrf,trip.state === 'published' ? 'unpublish' : 'publish')}<a href="${editTripPath(trip.id)}/remove" aria-label="Remove ${e(trip.name || 'Untitled trip')}">Remove</a></div>` : ''}
     ${seasonForms(trip,catalog,csrf,tyson,fields,review)}<script src="/assets/site-photos.js" defer></script>`;
 }

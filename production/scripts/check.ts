@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join, posix, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { run as runTests } from 'node:test';
 import { fileURLToPath, URL } from 'node:url';
 
@@ -59,6 +59,18 @@ export function testFilePassed(summary: FileSummary | undefined, failed: boolean
   return summary?.success === true && summary.counts.tests > 0 && !failed;
 }
 
+function failureDetail(error: unknown) {
+  if (typeof error !== 'object' || error === null || !('stack' in error) || typeof error.stack !== 'string') return String(error);
+  return error.stack.split('\n').flatMap(line => {
+    if (!line.startsWith('    at ')) return [line];
+    const location = line.match(/(?:\(|\s)((?:file:\/\/\/|[A-Za-z]:[\\/]|\/).+):\d+:\d+\)?$/)?.[1];
+    if (!location) return [];
+    const path = relative(root, location.startsWith('file:') ? fileURLToPath(location) : location).split(sep).join('/');
+    if (isAbsolute(path) || path.startsWith('../') || path.split('/').includes('node_modules')) return [];
+    return [line.replace(location, () => path)];
+  }).join('\n');
+}
+
 async function checkTests(files: string[], concurrency: number): Promise<Result[]> {
   const weight = (path: string) => path.endsWith('/provider-runtime.test.ts') ? 2 : Number(path.endsWith('-d1.test.ts'));
   const reports = new Map<string, FileReport>(files.map(path => [path, { failures: [], diagnostics: [], stderr: '' }]));
@@ -74,7 +86,7 @@ async function checkTests(files: string[], concurrency: number): Promise<Result[
     if (event.type === 'test:diagnostic' && (event.data.level === 'error' || event.data.message.startsWith('Error:'))) report?.diagnostics.push(event.data.message);
     if (event.type === 'test:fail') {
       const { name, line, details: { error } } = event.data;
-      (report?.failures ?? unassigned).push(`${file ?? name}:${line ?? 1} ${name}\n  ${String(error.cause ?? error)}`);
+      (report?.failures ?? unassigned).push(`${file ?? name}:${line ?? 1} ${name}\n  ${failureDetail(error.cause ?? error)}`);
     }
   }
   const results = [...reports].map(([item, { summary, failures, diagnostics, stderr }]) => {

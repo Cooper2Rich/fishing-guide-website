@@ -11,7 +11,7 @@
     "dev": "node scripts/wrangler.ts dev",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tools.json && tsc -p tsconfig.browser.json --noEmit",
     "build:browser": "node scripts/build-assets.ts",
-    "lint": "oxlint --deny-warnings .",
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives .",
     "test": "node scripts/check.ts --all test",
     "build": "node scripts/wrangler.ts build && node scripts/public-review.ts build",
     "db:migrate": "node scripts/wrangler.ts db-migrate",

@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join, posix } from 'node:path';
+import { join, posix, relative, resolve, sep } from 'node:path';
+import { run as runTests } from 'node:test';
 import { fileURLToPath, URL } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -15,6 +16,9 @@ const installedLock = 'node_modules/.package-lock.json';
 const localTypeScript = /^(?:src|test)\/.*\.ts$/;
 const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 const key = (...inputs: unknown[]) => hash(JSON.stringify(inputs));
+type Result = { item: string; ok: boolean; output: string; testCount?: number };
+type FileSummary = { success: boolean; counts: { tests: number } };
+type FileReport = { summary?: FileSummary; failures: string[]; diagnostics: string[]; stderr: string };
 
 function filesAt(directory: string, omit?: RegExp, prefix = ''): string[] {
   return readdirSync(join(directory, prefix), { withFileTypes: true }).flatMap(entry => {
@@ -29,7 +33,7 @@ function fingerprint(directory: string, files: string[]) {
 }
 
 function projectFiles() {
-  const files = filesAt(root, excluded).filter(path => /^(src|test)\//.test(path) || !/\.(md|log)$/.test(path));
+  const files = filesAt(root, excluded).filter(path => /^(src|test|public)\//.test(path) || !/\.(md|log)$/.test(path));
   if (existsSync(join(root, installedLock))) files.push(installedLock);
   return files.sort();
 }
@@ -51,54 +55,48 @@ export function dependencies(entry: string, graph: ReadonlyMap<string, string[]>
   return [...visited].sort();
 }
 
-export function testSummary(output: string) {
-  const summary = output.match(/^1\.\.\d+\r?\n# tests (\d+)\r?\n# suites \d+\r?\n# pass \d+\r?\n# fail (\d+)\r?\n# cancelled (\d+)\r?\n# skipped \d+\r?\n# todo \d+\r?\n# duration_ms [\d.]+$/m);
-  if (summary) return { count: Number(summary[1]), ok: summary[2] === '0' && summary[3] === '0' };
+export function testFilePassed(summary: FileSummary | undefined, failed: boolean) {
+  return summary?.success === true && summary.counts.tests > 0 && !failed;
 }
 
-export function testFailureOutput(output: string) {
-  if (!testSummary(output)) return `The test process ended before its summary. A test, or code it ran, may have called process.exit().\n${output}`;
-  const passing = /^# Subtest: [^\r\n]*\r?\n((?:[ \t][^\r\n]*\r?\n|# (?!Subtest:)[^\r\n]*\r?\n)*)ok \d+ - [^\r\n]*\r?\n {2}---\r?\n(?: {2}[^\r\n]*\r?\n)*? {2}\.\.\.\r?\n/gm;
-  return output.replace(passing, (block: string, body: string) => {
-    if (/^[ \t]+not ok \d+/m.test(body)) return block;
-    return body.match(/^[ \t]*# (?!Subtest:)[^\r\n]*\r?\n/gm)?.join('') ?? '';
-  });
-}
-
-function testBatches(files: string[], count: number) {
-  const weight = (path: string) => path.endsWith('/provider-runtime.test.ts') ? 6 : path.endsWith('-d1.test.ts') ? 4 : 1;
-  const batches = Array.from({ length: Math.min(count, files.length) }, () => ({ files: [] as string[], weight: 0 }));
-  for (const path of [...files].sort((a, b) => weight(b) - weight(a))) {
-    const batch = batches.reduce((lightest, candidate) => candidate.weight < lightest.weight ? candidate : lightest);
-    batch.files.push(path);
-    batch.weight += weight(path);
-  }
-  return batches.map(batch => batch.files);
-}
-
-function commands(limit: number) {
-  const env = { ...process.env, NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmpdir(), 'tyson-node-compile-cache') };
-  const waiting: (() => void)[] = [];
-  let active = 0;
-  return async (args: string[], extraEnv?: NodeJS.ProcessEnv) => {
-    if (active < limit) active++;
-    else await new Promise<void>(resolve => { waiting.push(resolve); });
-    try {
-      return await new Promise<{ ok: boolean; stdout: string; stderr: string }>(resolve => {
-        const child = spawn(process.execPath, args, { cwd: root, env: { ...env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
-        let stdout = '';
-        let stderr = '';
-        child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
-        child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
-        child.on('error', error => { stderr += `${error.message}\n`; });
-        child.on('close', (code, signal) => resolve({ ok: code === 0, stdout, stderr: stderr || (stdout ? '' : `Exited with ${signal ?? code}\n`) }));
-      });
-    } finally {
-      const next = waiting.shift();
-      if (next) next();
-      else active--;
+async function checkTests(files: string[], concurrency: number): Promise<Result[]> {
+  const weight = (path: string) => path.endsWith('/provider-runtime.test.ts') ? 2 : Number(path.endsWith('-d1.test.ts'));
+  const reports = new Map<string, FileReport>(files.map(path => [path, { failures: [], diagnostics: [], stderr: '' }]));
+  const unassigned: string[] = [];
+  const stream = runTests({ files: files.sort((a, b) => weight(b) - weight(a)), cwd: root, isolation: 'process', concurrency, timeout: 180_000 });
+  for await (const event of stream) {
+    if (event.type !== 'test:summary' && event.type !== 'test:fail' && event.type !== 'test:stderr' && event.type !== 'test:diagnostic') continue;
+    const file = event.data.file && relative(root, resolve(root, event.data.file)).split(sep).join('/');
+    const report = file ? reports.get(file) : undefined;
+    if (event.type === 'test:summary' && report) report.summary = event.data;
+    if (event.type === 'test:stderr' && report) report.stderr += event.data.message;
+    // Node reports errors from activity after a test finishes as diagnostics.
+    if (event.type === 'test:diagnostic' && (event.data.level === 'error' || event.data.message.startsWith('Error:'))) report?.diagnostics.push(event.data.message);
+    if (event.type === 'test:fail') {
+      const { name, line, details: { error } } = event.data;
+      (report?.failures ?? unassigned).push(`${file ?? name}:${line ?? 1} ${name}\n  ${String(error.cause ?? error)}`);
     }
-  };
+  }
+  const results = [...reports].map(([item, { summary, failures, diagnostics, stderr }]) => {
+    const ok = testFilePassed(summary, failures.length > 0);
+    if (!summary) failures.push(`${item} ended before reporting its result. A test, or code it ran, may have called process.exit().`);
+    else if (!failures.length && !ok) failures.push(summary.counts.tests === 0 ? `${item} reported no tests.` : `${item} reported a failure.`);
+    const output = ok ? '' : [...failures, ...diagnostics, stderr.trimEnd()].filter(Boolean).join('\n');
+    return { item, ok: ok && !unassigned.length, output, testCount: summary?.counts.tests ?? 0 };
+  });
+  if (unassigned.length) results.push({ item: '', ok: false, output: unassigned.join('\n'), testCount: 0 });
+  return results;
+}
+
+function command(item: string, args: string[], env?: NodeJS.ProcessEnv) {
+  return new Promise<Result>(resolve => {
+    const child = spawn(process.execPath, args, { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    child.stdout.setEncoding('utf8').on('data', chunk => { output += chunk; });
+    child.stderr.setEncoding('utf8').on('data', chunk => { output += chunk; });
+    child.on('error', error => { output += `${error.message}\n`; });
+    child.on('close', (code, signal) => resolve({ item, ok: code === 0, output: output || `Exited with ${signal ?? code}\n` }));
+  });
 }
 
 async function main(args: string[]) {
@@ -107,11 +105,10 @@ async function main(args: string[]) {
   const selected = new Set(requested.length ? requested : steps);
   const all = args.includes('--all') || Boolean(process.env.CI && process.env.CI !== 'false');
   const limit = Math.min(8, Math.max(3, availableParallelism() - 1));
-  const run = commands(limit);
+  process.env.NODE_COMPILE_CACHE ??= join(tmpdir(), 'tyson-node-compile-cache');
   const needsBrowser = ['browser', 'test', 'worker', 'public-review'].some(name => selected.has(name));
 
   const files = projectFiles();
-  const source = files.filter(path => path.startsWith('src/'));
   const tests = files.filter(path => path.startsWith('test/') && path.endsWith('.test.ts'));
   const contents = new Map(files.map(path => [path, readFileSync(join(root, path))]));
   const digests = new Map(files.map(path => [path, hash(contents.get(path)!)]));
@@ -121,14 +118,10 @@ async function main(args: string[]) {
   const paths = new Set(files);
   const graph = new Map(files.filter(path => path.endsWith('.ts')).map(path => [path, references(path, contents.get(path)!.toString(), paths)]));
   const transitiveKey = (entry: string) => key(shared, hashes(dependencies(entry, graph)));
-  // For bundle resolution, track file names and import specifiers. --all and CI always run both dry runs.
-  const imports = /\b(?:from\s*|(?:import|require)\s*(?:\(\s*)?)(['"`])([^'"`\r\n]+)\1/g;
-  const bundle = key(shared, source.map(path => [path, [...contents.get(path)!.toString().matchAll(imports)].map(match => match[2])]));
 
   let previous: Record<string, string> = {};
   try { previous = JSON.parse(readFileSync(cachePath, 'utf8')) ?? {}; } catch { /* A missing or invalid cache is a cold run. */ }
   const passed = { ...previous };
-  type Result = Awaited<ReturnType<typeof run>> & { items: string[]; testCount?: number };
   let failed = false;
   let ran = false;
   async function step(name: string, keys: Record<string, string>, execute: (pending: string[]) => Promise<Result[]>) {
@@ -138,51 +131,41 @@ async function main(args: string[]) {
     const start = performance.now();
     const results = await execute(pending);
     const failures = results.filter(result => !result.ok);
-    for (const result of results) for (const item of result.items) {
-      if (result.ok) passed[item] = keys[item]!;
+    for (const { item, ok } of results) {
+      if (ok) passed[item] = keys[item]!;
       else if (passed[item] === keys[item]) delete passed[item];
     }
     const count = results.reduce((total, result) => total + (result.testCount ?? 0), 0);
     const summary = name === 'test' ? ` (${count} tests in ${pending.length}/${tests.length} files)` : '';
     console.log(`${name} ${failures.length ? 'failed' : 'passed'} ${(performance.now() - start).toFixed(0)} ms${summary}`);
-    for (const { stdout, stderr } of failures) process.stderr.write([stdout.trimEnd(), stderr.trimEnd()].filter(Boolean).join('\n') + '\n');
+    for (const { output } of failures) if (output) process.stderr.write(output.trimEnd() + '\n');
     failed ||= failures.length > 0;
     return failures.length === 0;
   }
 
   const assetKey = () => existsSync(assets) ? fingerprint(assets, filesAt(assets)) : 'missing';
-  const browser = needsBrowser ? step('browser', { browser: key(shared, assetKey()) }, async items => {
-    const result = await run(['scripts/build-assets.ts'], { TYSON_CHECK_BROWSER_BUILT: '0' });
-    return [{ ...result, items }];
-  }).then(ok => { if (ok) passed.browser = key(shared, assetKey()); return ok; }) : Promise.resolve(true);
-  const lint = selected.has('lint') && step('lint', { lint: full }, async items => [
-    { ...await run(['node_modules/oxlint/bin/oxlint', '--deny-warnings', '.']), items },
+  const browser = needsBrowser ? step('browser', { browser: key(shared, assetKey()) }, async () => [
+    await command('browser', ['scripts/build-assets.ts'], { TYSON_CHECK_BROWSER_BUILT: '0' }),
+  ]).then(ok => { if (ok) passed.browser = key(shared, assetKey()); return ok; }) : Promise.resolve(true);
+  const lint = selected.has('lint') && step('lint', { lint: full }, async () => [
+    await command('lint', ['node_modules/oxlint/bin/oxlint', '--deny-warnings', '--report-unused-disable-directives', '.']),
   ]);
-  const typecheck = selected.has('typecheck') && step('typecheck', { typecheck: full }, async items => {
-    const results = await Promise.all([run([tsc, '-p', 'tsconfig.json']), run([tsc, '-p', 'tsconfig.tools.json'])]);
+  const typecheck = selected.has('typecheck') && step('typecheck', { typecheck: full }, async () => {
+    const results = await Promise.all(['tsconfig.json', 'tsconfig.tools.json', 'tsconfig.browser.json'].map(config => command('typecheck', [tsc, '-p', config, '--noEmit'])));
     const failures = results.filter(result => !result.ok);
-    return [{ ok: !failures.length, stdout: failures.map(result => result.stdout).join('\n'), stderr: failures.map(result => result.stderr).join('\n'), items }];
+    return [{ item: 'typecheck', ok: !failures.length, output: failures.map(result => result.output).join('\n') }];
   });
   const browserReady = await browser;
   const builds = ['worker', 'public-review'].filter(name => selected.has(name)).map(name => {
     if (!browserReady) { console.log(`${name} blocked by browser build`); return; }
-    // Pages also executes source to render and validate the release package.
-    const inputs = name === 'worker' ? bundle : key(bundle, transitiveKey('scripts/public-review.ts'));
+    const inputs = transitiveKey(name === 'worker' ? 'src/index.ts' : 'scripts/public-review.ts');
     const script = name === 'worker' ? 'wrangler' : name;
-    return step(name, { [name]: inputs }, async items => [
-      { ...await run([`scripts/${script}.ts`, 'build'], { TYSON_CHECK_BROWSER_BUILT: '1' }), items },
+    return step(name, { [name]: inputs }, async () => [
+      await command(name, [`scripts/${script}.ts`, 'build'], { TYSON_CHECK_BROWSER_BUILT: '1' }),
     ]);
   });
   if (selected.has('test') && !browserReady) console.log('test blocked by browser build');
-  const test = selected.has('test') && browserReady && step('test', Object.fromEntries(tests.map(path => [path, transitiveKey(path)])), async pending => {
-    const batches = testBatches(pending, Math.min(4, limit));
-    return Promise.all(batches.map(async items => {
-      const result = await run(['--test', '--test-isolation=none', '--test-reporter=tap', '--test-timeout=180000', ...items]);
-      const summary = testSummary(result.stdout);
-      const ok = result.ok && summary?.ok === true;
-      return { ...result, ok, stdout: ok ? result.stdout : testFailureOutput(result.stdout), items, testCount: summary?.count ?? 0 };
-    }));
-  });
+  const test = selected.has('test') && browserReady && step('test', Object.fromEntries(tests.map(path => [path, transitiveKey(path)])), pending => checkTests(pending, limit));
   await Promise.all([lint, typecheck, test, ...builds]);
   if (ran) {
     if (fingerprint(root, projectFiles()) !== key(hashes(files))) {
@@ -200,4 +183,5 @@ async function main(args: string[]) {
   process.exitCode = failed ? 1 : 0;
 }
 
+if (import.meta.main === undefined) throw new Error('The production check requires Node.js 24.2 or newer.');
 if (import.meta.main) await main(process.argv.slice(2));
